@@ -1,0 +1,19 @@
+﻿using System;
+using System.Collections.Generic;
+
+namespace IllustrationManagerBackend.Domain;
+
+public class Illustration
+{
+    public Guid Id { get; set; }
+    public string? Title { get; set; }
+    public string? Description { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public string? Source { get; set; }
+    public bool IsFavorite { get; set; }
+
+    public ICollection<IllustrationFile> Files { get; set; } = new List<IllustrationFile>();
+    public ICollection<IllustrationTag> IllustrationTags { get; set; } = new List<IllustrationTag>();
+}
+

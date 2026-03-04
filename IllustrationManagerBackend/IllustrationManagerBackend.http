@@ -1,0 +1,11 @@
+@IllustrationManagerBackend_HostAddress = http://localhost:5194
+
+###
+POST {{IllustrationManagerBackend_HostAddress}}/api/import/run
+Accept: application/json
+
+###
+GET {{IllustrationManagerBackend_HostAddress}}/api/import/status/a54fd77a-802c-4bfa-bb92-9fba67b327fa
+Accept: application/json
+
+###
