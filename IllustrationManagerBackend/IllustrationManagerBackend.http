@@ -1,5 +1,6 @@
 @IllustrationManagerBackend_HostAddress = http://localhost:5194
 @illustrationId = 79c060c5-c5d0-4ab3-99ce-4648fd7f8f23
+@fileId = 1b7467f2-bc58-47ad-84b1-0f3450fd988d
 
 ### 导入本地插图资源
 POST {{IllustrationManagerBackend_HostAddress}}/api/import/run
@@ -32,3 +33,11 @@ Accept: application/json
 ### 从回收站恢复插图
 POST {{IllustrationManagerBackend_HostAddress}}/api/illustrations/{{illustrationId}}/restore
 Accept: application/json
+
+### 获取缩略图图片（按文件 Id）
+GET {{IllustrationManagerBackend_HostAddress}}/api/images/{{fileId}}/thumbnail
+Accept: image/jpeg
+
+### 获取原图图片（按文件 Id）
+GET {{IllustrationManagerBackend_HostAddress}}/api/images/{{fileId}}/full
+Accept: image/jpeg
