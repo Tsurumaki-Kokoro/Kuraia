@@ -5,7 +5,12 @@ POST {{IllustrationManagerBackend_HostAddress}}/api/import/run
 Accept: application/json
 
 ###
-GET {{IllustrationManagerBackend_HostAddress}}/api/import/status/a54fd77a-802c-4bfa-bb92-9fba67b327fa
+GET {{IllustrationManagerBackend_HostAddress}}/api/import/status/e8ee6061-0fad-4223-b6b2-d972088486bb
+Accept: application/json
+
+###
+
+GET {{IllustrationManagerBackend_HostAddress}}/api/illustrations?page=1&pageSize=10
 Accept: application/json
 
 ###
