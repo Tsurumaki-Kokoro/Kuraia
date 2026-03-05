@@ -59,3 +59,59 @@ public class PagedResult<T>
     public long TotalItems { get; set; }
     public List<T> Items { get; set; } = new();
 }
+
+public class IllustrationTimelineItemDto
+{
+    public Guid Id { get; set; }
+    public bool IsFavorite { get; set; }
+    public IllustrationTimelineFileDto? MainFile { get; set; }
+    public List<IllustrationTimelineTagDto> Tags { get; set; } = new();
+}
+
+public class IllustrationTimelineFileDto
+{
+    public Guid Id { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public double? AspectRatio { get; set; }
+}
+
+public class IllustrationTimelineTagDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = null!;
+    public string? Category { get; set; }
+}
+
+public class IllustrationTimelineDayDto
+{
+    public string Day { get; set; } = null!; // e.g. "2026-01-31"
+    public List<IllustrationTimelineItemDto> List { get; set; } = new();
+}
+
+public class IllustrationTimelineExtraDto
+{
+    // Key: day boundary ISO string (e.g. "2026-01-31T16:00:00.000Z"), Value: aggregated info
+    public Dictionary<string, IllustrationTimelineExtraDayInfoDto> Days { get; set; } = new();
+}
+
+public class IllustrationTimelineExtraDayInfoDto
+{
+    public int Count { get; set; }
+    public int Year { get; set; }
+    public int Month { get; set; }
+    public DateTimeOffset M { get; set; }
+}
+
+public class IllustrationTimelineDuplicateFilesDto
+{
+    // Key: checksum/hash, Value: list of illustration IDs
+    public Dictionary<string, List<Guid>> DuplicateFiles { get; set; } = new();
+}
+
+public class IllustrationTimelineResultDto
+{
+    public List<IllustrationTimelineDayDto> Result { get; set; } = new();
+    public IllustrationTimelineExtraDto Extra { get; set; } = new();
+    public IllustrationTimelineDuplicateFilesDto DuplicateFiles { get; set; } = new();
+}

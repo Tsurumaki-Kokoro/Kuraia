@@ -21,7 +21,10 @@ namespace IllustrationManagerBackend.Migrations
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     Source = table.Column<string>(type: "text", nullable: true),
-                    IsFavorite = table.Column<bool>(type: "boolean", nullable: false)
+                    IsFavorite = table.Column<bool>(type: "boolean", nullable: false),
+                    IsDeleted = table.Column<bool>(type: "boolean", nullable: false),
+                    DeletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    DeletedBy = table.Column<string>(type: "text", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -58,8 +61,7 @@ namespace IllustrationManagerBackend.Migrations
                     AspectRatio = table.Column<double>(type: "double precision", nullable: true),
                     ColorSpace = table.Column<string>(type: "text", nullable: true),
                     ThumbnailPath = table.Column<string>(type: "text", nullable: true),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    LastScannedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    LastModified = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     IsMissing = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>

@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using IllustrationManagerBackend.Application.Illustrations;
 using IllustrationManagerBackend.Services.Illustrations;
 using Microsoft.AspNetCore.Mvc;
@@ -54,6 +50,39 @@ public class IllustrationsController : ControllerBase
 
         var result = await _illustrationQueryService.GetIllustrationsAsync(query, cancellationToken);
         return Ok(result);
+    }
+
+    [HttpGet("timeline")]
+    public async Task<ActionResult<IllustrationTimelineResultDto>> GetIllustrationsTimeline(
+        [FromQuery] int? fromYear = null,
+        [FromQuery] int? fromMonth = null,
+        [FromQuery] List<Guid>? tagIds = null,
+        [FromQuery] List<string>? tagNames = null,
+        [FromQuery] string? category = null,
+        [FromQuery] bool? isFavorite = null,
+        [FromQuery(Name = "search")] string? searchText = null,
+        [FromQuery] bool includeDeleted = false,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new IllustrationQueryParameters
+        {
+            Page = 1,
+            PageSize = int.MaxValue,
+            SortBy = "createdAt",
+            SortDirection = "desc",
+            TagIds = tagIds,
+            TagNames = tagNames,
+            Category = category,
+            IsFavorite = isFavorite,
+            Search = searchText,
+            IncludeDeleted = includeDeleted,
+            OnlyDeleted = false,
+            FromYear = fromYear,
+            FromMonth = fromMonth
+        };
+
+        var paged = await _illustrationQueryService.GetIllustrationsTimelineAsync(query, cancellationToken);
+        return Ok(paged.Items.FirstOrDefault() ?? new IllustrationTimelineResultDto());
     }
 
     [HttpGet("trash")]
@@ -109,7 +138,7 @@ public class IllustrationsController : ControllerBase
         [FromRoute] Guid id,
         CancellationToken cancellationToken = default)
     {
-        var deletedBy = User?.Identity?.Name;
+        var deletedBy = User.Identity?.Name;
 
         var success = await _illustrationCommandService.SoftDeleteIllustrationAsync(id, deletedBy, cancellationToken);
         if (!success)

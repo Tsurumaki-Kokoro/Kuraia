@@ -4,6 +4,7 @@ using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.FileSystem;
 using IllustrationManagerBackend.Services.Images;
 using Microsoft.EntityFrameworkCore;
+using System.IO;
 
 namespace IllustrationManagerBackend.Application.Import;
 
@@ -23,6 +24,7 @@ internal sealed class ImportItem
     public required string Checksum { get; init; }
     public required ImageMetadata Metadata { get; init; }
     public required string ThumbnailRelativePath { get; init; }
+    public required DateTimeOffset LastModified { get; init; }
 
     public bool IsExistingFile { get; init; }
     public IllustrationFile? ExistingFile { get; init; }
@@ -134,6 +136,8 @@ public class IllustrationImportService
 
                 var checksum = await _fileHashService.ComputeChecksumAsync(sourcePath, ct);
 
+                var lastModified = File.GetLastWriteTimeUtc(sourcePath);
+
                 // 这里不访问 DbContext，仅做 I/O 和计算
                 var (metadata, thumbRelative) = await _imageMetadataService.ProcessImageAsync(file, ct);
 
@@ -145,7 +149,8 @@ public class IllustrationImportService
                     Metadata = metadata,
                     ThumbnailRelativePath = thumbRelative,
                     IsExistingFile = false,
-                    ExistingFile = null
+                    ExistingFile = null,
+                    LastModified = lastModified
                 };
 
                 await writer.WriteAsync(item, ct);
@@ -176,6 +181,9 @@ public class IllustrationImportService
             var metadata = item.Metadata;
             var thumbRelative = item.ThumbnailRelativePath;
 
+            // 使用生产阶段传入的 LastModified，避免依赖 FileInfoModel 内部实现
+            var lastModified = item.LastModified;
+
             // 先按 FilePath 在内存中查找
             filesByPath.TryGetValue(file.RelativePath, out var existingFile);
 
@@ -187,7 +195,6 @@ public class IllustrationImportService
                     continue;
                 }
 
-                // 文件内容变化：更新相关信息（使用生产阶段已经生成好的 metadata 和 thumbnail）
                 existingFile.Checksum = checksum;
                 existingFile.FileSizeBytes = file.Length;
                 existingFile.Width = metadata.Width;
@@ -195,7 +202,8 @@ public class IllustrationImportService
                 existingFile.AspectRatio = metadata.Width > 0 ? (double)metadata.Width / metadata.Height : null;
                 existingFile.ColorSpace = metadata.ColorSpace;
                 existingFile.ThumbnailPath = thumbRelative;
-                existingFile.LastScannedAt = DateTimeOffset.UtcNow;
+                existingFile.LastModified = lastModified;
+                existingFile.IsMissing = false;
 
                 result.UpdatedFiles++;
                 processedSinceLastSave++;
@@ -215,14 +223,12 @@ public class IllustrationImportService
                 continue;
             }
 
-            // 新文件：按 checksum 在内存中查找是否存在相同内容
             filesByChecksum.TryGetValue(checksum, out var duplicate);
 
             Illustration illustration;
 
             if (duplicate is not null)
             {
-                // 相同内容，复用插图实体，增加一个文件记录
                 illustration = duplicate.Illustration;
             }
             else
@@ -231,8 +237,8 @@ public class IllustrationImportService
                 {
                     Id = Guid.NewGuid(),
                     Title = Path.GetFileNameWithoutExtension(file.FileName),
-                    CreatedAt = DateTimeOffset.UtcNow,
-                    UpdatedAt = DateTimeOffset.UtcNow,
+                    CreatedAt = lastModified,
+                    UpdatedAt = lastModified,
                     Source = file.RootName,
                     IsFavorite = false
                 };
@@ -257,8 +263,7 @@ public class IllustrationImportService
                 AspectRatio = metadata.Width > 0 ? (double)metadata.Width / metadata.Height : null,
                 ColorSpace = metadata.ColorSpace,
                 ThumbnailPath = thumbRelative,
-                CreatedAt = DateTimeOffset.UtcNow,
-                LastScannedAt = DateTimeOffset.UtcNow,
+                LastModified = lastModified,
                 IsMissing = false
             };
 

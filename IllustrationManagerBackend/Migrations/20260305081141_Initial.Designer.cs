@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace IllustrationManagerBackend.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20260305064547_AddSoftDelete")]
-    partial class AddSoftDelete
+    [Migration("20260305081141_Initial")]
+    partial class Initial
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -79,9 +79,6 @@ namespace IllustrationManagerBackend.Migrations
                     b.Property<string>("ColorSpace")
                         .HasColumnType("text");
 
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<string>("FileExtension")
                         .IsRequired()
                         .HasColumnType("text");
@@ -112,7 +109,7 @@ namespace IllustrationManagerBackend.Migrations
                     b.Property<bool>("IsMissing")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTimeOffset>("LastScannedAt")
+                    b.Property<DateTimeOffset>("LastModified")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ThumbnailPath")

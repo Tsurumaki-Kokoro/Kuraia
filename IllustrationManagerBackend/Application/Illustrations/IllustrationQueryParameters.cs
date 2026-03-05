@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace IllustrationManagerBackend.Application.Illustrations;
 
 public class IllustrationQueryParameters
@@ -20,4 +17,8 @@ public class IllustrationQueryParameters
     // Soft delete filters
     public bool IncludeDeleted { get; set; }
     public bool OnlyDeleted { get; set; }
+
+    // 时间线分页使用的时间游标：从哪一年哪一月开始向前取
+    public int? FromYear { get; set; }
+    public int? FromMonth { get; set; }
 }

@@ -21,8 +21,8 @@ public class IllustrationFile
 
     public string? ThumbnailPath { get; set; }
 
-    public DateTimeOffset CreatedAt { get; set; }
-    public DateTimeOffset LastScannedAt { get; set; }
+    // 使用文件本身的修改时间作为统一的时间戳
+    public DateTimeOffset LastModified { get; set; }
+
     public bool IsMissing { get; set; }
 }
-

@@ -1,6 +1,6 @@
 @IllustrationManagerBackend_HostAddress = http://localhost:5194
 @illustrationId = 79c060c5-c5d0-4ab3-99ce-4648fd7f8f23
-@fileId = 1b7467f2-bc58-47ad-84b1-0f3450fd988d
+@fileId = eee3444f-1d3a-4bf7-b375-6360fbb0206e
 
 ### 导入本地插图资源
 POST {{IllustrationManagerBackend_HostAddress}}/api/import/run
@@ -9,6 +9,9 @@ Accept: application/json
 ### 获取导入状态
 GET {{IllustrationManagerBackend_HostAddress}}/api/import/status/e8ee6061-0fad-4223-b6b2-d972088486bb
 Accept: application/json
+
+### 时间线
+GET {{IllustrationManagerBackend_HostAddress}}/api/illustrations/timeline?fromYear=2020&fromMonth=5
 
 ### 获取插图列表（正常资源，排除已删除）
 GET {{IllustrationManagerBackend_HostAddress}}/api/illustrations?page=1&pageSize=10

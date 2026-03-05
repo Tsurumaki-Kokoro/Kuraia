@@ -15,4 +15,8 @@ public interface IIllustrationQueryService
         Guid id,
         bool includeDeleted = false,
         CancellationToken cancellationToken = default);
+
+    Task<PagedResult<IllustrationTimelineResultDto>> GetIllustrationsTimelineAsync(
+        IllustrationQueryParameters query,
+        CancellationToken cancellationToken = default);
 }

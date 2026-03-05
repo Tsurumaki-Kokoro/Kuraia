@@ -76,9 +76,6 @@ namespace IllustrationManagerBackend.Migrations
                     b.Property<string>("ColorSpace")
                         .HasColumnType("text");
 
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<string>("FileExtension")
                         .IsRequired()
                         .HasColumnType("text");
@@ -109,7 +106,7 @@ namespace IllustrationManagerBackend.Migrations
                     b.Property<bool>("IsMissing")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTimeOffset>("LastScannedAt")
+                    b.Property<DateTimeOffset>("LastModified")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ThumbnailPath")
