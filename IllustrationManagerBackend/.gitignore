@@ -4,3 +4,7 @@ obj/
 /packages/
 riderModule.iml
 /_ReSharper.Caches/
+
+database.db
+database.db-shm
+database.db-wal
