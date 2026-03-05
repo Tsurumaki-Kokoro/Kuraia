@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using IllustrationManagerBackend.Application.Illustrations;
@@ -9,5 +10,9 @@ public interface IIllustrationQueryService
     Task<PagedResult<IllustrationListItemDto>> GetIllustrationsAsync(
         IllustrationQueryParameters query,
         CancellationToken cancellationToken = default);
-}
 
+    Task<IllustrationDetailDto?> GetIllustrationByIdAsync(
+        Guid id,
+        bool includeDeleted = false,
+        CancellationToken cancellationToken = default);
+}

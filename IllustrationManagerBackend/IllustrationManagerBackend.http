@@ -1,16 +1,34 @@
 @IllustrationManagerBackend_HostAddress = http://localhost:5194
+@illustrationId = 79c060c5-c5d0-4ab3-99ce-4648fd7f8f23
 
-###
+### 导入本地插图资源
 POST {{IllustrationManagerBackend_HostAddress}}/api/import/run
 Accept: application/json
 
-###
+### 获取导入状态
 GET {{IllustrationManagerBackend_HostAddress}}/api/import/status/e8ee6061-0fad-4223-b6b2-d972088486bb
 Accept: application/json
 
-###
-
+### 获取插图列表（正常资源，排除已删除）
 GET {{IllustrationManagerBackend_HostAddress}}/api/illustrations?page=1&pageSize=10
 Accept: application/json
 
-###
+### 获取插图详情（正常资源，排除已删除）
+GET {{IllustrationManagerBackend_HostAddress}}/api/illustrations/{{illustrationId}}
+Accept: application/json
+
+### 获取插图详情（包含已删除资源）
+GET {{IllustrationManagerBackend_HostAddress}}/api/illustrations/{{illustrationId}}?includeDeleted=true
+Accept: application/json
+
+### 获取回收站插图列表
+GET {{IllustrationManagerBackend_HostAddress}}/api/illustrations/trash?page=1&pageSize=10
+Accept: application/json
+
+### 软删除插图（移动到回收站）
+DELETE {{IllustrationManagerBackend_HostAddress}}/api/illustrations/{{illustrationId}}
+Accept: application/json
+
+### 从回收站恢复插图
+POST {{IllustrationManagerBackend_HostAddress}}/api/illustrations/{{illustrationId}}/restore
+Accept: application/json

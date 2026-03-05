@@ -56,6 +56,7 @@ public class Program
 
         // 插画查询服务
         builder.Services.AddScoped<IIllustrationQueryService, IllustrationQueryService>();
+        builder.Services.AddScoped<IIllustrationCommandService, IllustrationCommandService>();
 
         var app = builder.Build();
 

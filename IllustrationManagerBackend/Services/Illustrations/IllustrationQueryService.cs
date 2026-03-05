@@ -29,6 +29,16 @@ public class IllustrationQueryService : IIllustrationQueryService
 
         var illustrations = _dbContext.Illustrations.AsQueryable();
 
+        // Soft delete filtering
+        if (query.OnlyDeleted)
+        {
+            illustrations = illustrations.Where(i => i.IsDeleted);
+        }
+        else if (!query.IncludeDeleted)
+        {
+            illustrations = illustrations.Where(i => !i.IsDeleted);
+        }
+
         // Filtering
         if (query.IsFavorite.HasValue)
         {
@@ -133,5 +143,55 @@ public class IllustrationQueryService : IIllustrationQueryService
             TotalPages = totalPages,
             Items = items
         };
+    }
+
+    public async Task<IllustrationDetailDto?> GetIllustrationByIdAsync(
+        Guid id,
+        bool includeDeleted = false,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _dbContext.Illustrations.AsQueryable();
+
+        if (!includeDeleted)
+        {
+            query = query.Where(i => !i.IsDeleted);
+        }
+
+        return await query
+            .Where(i => i.Id == id)
+            .Select(i => new IllustrationDetailDto
+            {
+                Id = i.Id,
+                Title = i.Title,
+                Description = i.Description,
+                CreatedAt = i.CreatedAt,
+                UpdatedAt = i.UpdatedAt,
+                IsFavorite = i.IsFavorite,
+                IsDeleted = i.IsDeleted,
+                DeletedAt = i.DeletedAt,
+                DeletedBy = i.DeletedBy,
+                Files = i.Files
+                    .OrderBy(f => f.CreatedAt)
+                    .Select(f => new IllustrationFileSummaryDto
+                    {
+                        Id = f.Id,
+                        FilePath = f.FilePath,
+                        FileName = f.FileName,
+                        ThumbnailPath = f.ThumbnailPath,
+                        Width = f.Width,
+                        Height = f.Height,
+                        AspectRatio = f.AspectRatio
+                    })
+                    .ToList(),
+                Tags = i.IllustrationTags
+                    .Select(it => new IllustrationTagDto
+                    {
+                        Id = it.TagId,
+                        Name = it.Tag.Name,
+                        Category = it.Tag.Category
+                    })
+                    .ToList()
+            })
+            .FirstOrDefaultAsync(cancellationToken);
     }
 }

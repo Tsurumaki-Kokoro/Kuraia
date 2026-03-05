@@ -34,6 +34,23 @@ public class IllustrationListItemDto
     public List<IllustrationTagDto> Tags { get; set; } = new();
 }
 
+public class IllustrationDetailDto
+{
+    public Guid Id { get; set; }
+    public string? Title { get; set; }
+    public string? Description { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public bool IsFavorite { get; set; }
+
+    public bool IsDeleted { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public string? DeletedBy { get; set; }
+
+    public List<IllustrationFileSummaryDto> Files { get; set; } = new();
+    public List<IllustrationTagDto> Tags { get; set; } = new();
+}
+
 public class PagedResult<T>
 {
     public int Page { get; set; }
@@ -42,4 +59,3 @@ public class PagedResult<T>
     public long TotalItems { get; set; }
     public List<T> Items { get; set; } = new();
 }
-

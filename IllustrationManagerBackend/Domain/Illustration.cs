@@ -13,7 +13,11 @@ public class Illustration
     public string? Source { get; set; }
     public bool IsFavorite { get; set; }
 
+    // Soft delete
+    public bool IsDeleted { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
+    public string? DeletedBy { get; set; }
+
     public ICollection<IllustrationFile> Files { get; set; } = new List<IllustrationFile>();
     public ICollection<IllustrationTag> IllustrationTags { get; set; } = new List<IllustrationTag>();
 }
-

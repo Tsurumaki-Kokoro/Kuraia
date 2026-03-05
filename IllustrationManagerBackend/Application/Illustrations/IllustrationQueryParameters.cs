@@ -16,5 +16,8 @@ public class IllustrationQueryParameters
     public string? Category { get; set; }
     public bool? IsFavorite { get; set; }
     public string? Search { get; set; }
-}
 
+    // Soft delete filters
+    public bool IncludeDeleted { get; set; }
+    public bool OnlyDeleted { get; set; }
+}
