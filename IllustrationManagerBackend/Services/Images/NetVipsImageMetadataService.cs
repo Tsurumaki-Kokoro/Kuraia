@@ -12,6 +12,10 @@ public class NetVipsImageMetadataService : IImageMetadataService
 {
     private readonly IThumbnailPathService _thumbnailPathService;
 
+    // 最大缩略图边长与 JPEG 质量可以后续抽到配置，这里先用常量集中管理
+    private const int MaxThumbnailSize = 512;
+    private const int JpegQuality = 80;
+
     public NetVipsImageMetadataService(IThumbnailPathService thumbnailPathService)
     {
         _thumbnailPathService = thumbnailPathService;
@@ -30,6 +34,9 @@ public class NetVipsImageMetadataService : IImageMetadataService
             throw new FileNotFoundException($"Source image not found: {sourcePath}");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // 先读取原图以获取精确的元数据（宽高、色彩空间、格式）
         using var image = Image.NewFromFile(sourcePath, access: Enums.Access.Sequential);
 
         var width = image.Width;
@@ -52,21 +59,30 @@ public class NetVipsImageMetadataService : IImageMetadataService
             Directory.CreateDirectory(thumbDir);
         }
 
-        // 生成缩略图：最长边固定，比如 512，保持比例
-        const int maxSize = 512;
-        var scale = Math.Min((double)maxSize / width, (double)maxSize / height);
-        if (scale > 1.0)
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // 如果缩略图已存在且大小大于 0，则认为有效，直接跳过重建
+        var thumbFileInfo = new FileInfo(thumbPhysical);
+        if (thumbFileInfo.Exists && thumbFileInfo.Length > 0)
         {
-            scale = 1.0; // 不放大，只缩小
+            var metadata = new ImageMetadata(width, height, colorSpace, format);
+            await Task.CompletedTask;
+            return (metadata, thumbRelative);
         }
 
-        // 使用 NetVips resize
-        using var thumb = image.Resize(scale);
+        // 使用 NetVips Thumbnail 在解码阶段做降采样，避免先完整解码再缩放
+        // 这里使用最长边 MaxThumbnailSize，并保持纵横比
+        using var thumb = Image.Thumbnail(sourcePath, MaxThumbnailSize, size: Enums.Size.Down);
 
-        // 写入 JPEG（只写入 GeneratedDataRoot 下的路径）
-        thumb.WriteToFile(thumbPhysical);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        var metadata = new ImageMetadata(
+        // 写入 JPEG（只写入 GeneratedDataRoot 下的路径），显式设置 JPEG 质量
+        thumb.WriteToFile(thumbPhysical, new VOption
+        {
+            { "Q", JpegQuality }
+        });
+
+        var resultMetadata = new ImageMetadata(
             width,
             height,
             colorSpace,
@@ -75,6 +91,6 @@ public class NetVipsImageMetadataService : IImageMetadataService
         // 模拟异步
         await Task.CompletedTask;
 
-        return (metadata, thumbRelative);
+        return (resultMetadata, thumbRelative);
     }
 }
