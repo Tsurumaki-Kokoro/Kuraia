@@ -12,7 +12,7 @@ public class IllustrationFile
     public long FileSizeBytes { get; set; }
 
     public string Checksum { get; set; } = null!;
-    public string HashAlgorithm { get; set; } = "SHA256";
+    public string HashAlgorithm { get; set; } = null!;
 
     public int Width { get; set; }
     public int Height { get; set; }

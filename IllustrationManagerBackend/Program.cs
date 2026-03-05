@@ -5,6 +5,7 @@ using IllustrationManagerBackend.Services.FileSystem;
 using IllustrationManagerBackend.Services.Images;
 using IllustrationManagerBackend.Services.Import;
 using IllustrationManagerBackend.Services.Paths;
+using IllustrationManagerBackend.Services.Illustrations;
 using Microsoft.EntityFrameworkCore;
 
 namespace IllustrationManagerBackend;
@@ -20,11 +21,12 @@ public class Program
         builder.Services.AddOpenApi();
         builder.Services.AddControllers();
 
-        // register EF Core + SQLite and options
+        // register EF Core + PostgreSQL provider
         builder.Services.AddDbContext<AppDbContext>(options =>
         {
-            var connectionString = builder.Configuration.GetConnectionString("Default") ?? "Data Source=illustration_manager.db";
-            options.UseSqlite(connectionString);
+            // PostgreSQL Connection
+            var connectionString = builder.Configuration.GetConnectionString("Default");
+            options.UseNpgsql(connectionString);
         });
 
         // 单根配置（当前使用）
@@ -51,6 +53,9 @@ public class Program
         // 导入后台任务队列和服务
         builder.Services.AddSingleton<IImportJobQueue, InMemoryImportJobQueue>();
         builder.Services.AddHostedService<ImportBackgroundService>();
+
+        // 插画查询服务
+        builder.Services.AddScoped<IIllustrationQueryService, IllustrationQueryService>();
 
         var app = builder.Build();
 

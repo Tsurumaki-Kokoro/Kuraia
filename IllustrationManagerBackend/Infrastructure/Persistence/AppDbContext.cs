@@ -36,6 +36,10 @@ public class AppDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<IllustrationFile>()
+            .Property(f => f.HashAlgorithm)
+            .HasDefaultValue("SHA256");
+
+        modelBuilder.Entity<IllustrationFile>()
             .HasIndex(f => f.Checksum);
 
         modelBuilder.Entity<IllustrationFile>()
