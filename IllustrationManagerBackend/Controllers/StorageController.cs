@@ -1,0 +1,42 @@
+using IllustrationManagerBackend.Application.Storage;
+using IllustrationManagerBackend.Services.Storage;
+using Microsoft.AspNetCore.Mvc;
+
+namespace IllustrationManagerBackend.Controllers;
+
+[ApiController]
+[Route("api/storage-roots")]
+public class StorageController : ControllerBase
+{
+    private readonly IStorageService _storageService;
+
+    public StorageController(IStorageService storageService)
+    {
+        _storageService = storageService;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<List<StorageRootStatDto>>> GetRootStats(CancellationToken cancellationToken = default)
+    {
+        var stats = await _storageService.GetRootStatsAsync(cancellationToken);
+        return Ok(stats);
+    }
+
+    [HttpPost("scan-missing")]
+    public async Task<ActionResult<ScanMissingResultDto>> ScanMissing(CancellationToken cancellationToken = default)
+    {
+        var result = await _storageService.ScanMissingFilesAsync(cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("{rootName}/browse")]
+    public async Task<ActionResult<BrowseResultDto>> BrowseDirectory(
+        [FromRoute] string rootName,
+        [FromQuery] string path = "",
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _storageService.BrowseDirectoryAsync(rootName, path, cancellationToken);
+        if (result is null) return NotFound();
+        return Ok(result);
+    }
+}

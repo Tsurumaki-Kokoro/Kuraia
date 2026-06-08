@@ -30,6 +30,11 @@ public class IllustrationsController : ControllerBase
         [FromQuery] string? category = null,
         [FromQuery] bool? isFavorite = null,
         [FromQuery(Name = "search")] string? searchText = null,
+        [FromQuery] List<Guid>? authorIds = null,
+        [FromQuery] List<string>? authorNames = null,
+        [FromQuery] string? source = null,
+        [FromQuery] bool? hasMissingFiles = null,
+        [FromQuery] bool? hasDuplicates = null,
         [FromQuery] bool includeDeleted = false,
         CancellationToken cancellationToken = default)
     {
@@ -45,7 +50,12 @@ public class IllustrationsController : ControllerBase
             IsFavorite = isFavorite,
             Search = searchText,
             IncludeDeleted = includeDeleted,
-            OnlyDeleted = false
+            OnlyDeleted = false,
+            AuthorIds = authorIds,
+            AuthorNames = authorNames,
+            Source = source,
+            HasMissingFiles = hasMissingFiles,
+            HasDuplicates = hasDuplicates
         };
 
         var result = await _illustrationQueryService.GetIllustrationsAsync(query, cancellationToken);
@@ -61,6 +71,11 @@ public class IllustrationsController : ControllerBase
         [FromQuery] string? category = null,
         [FromQuery] bool? isFavorite = null,
         [FromQuery(Name = "search")] string? searchText = null,
+        [FromQuery] List<Guid>? authorIds = null,
+        [FromQuery] List<string>? authorNames = null,
+        [FromQuery] string? source = null,
+        [FromQuery] bool? hasMissingFiles = null,
+        [FromQuery] bool? hasDuplicates = null,
         [FromQuery] bool includeDeleted = false,
         CancellationToken cancellationToken = default)
     {
@@ -78,7 +93,12 @@ public class IllustrationsController : ControllerBase
             IncludeDeleted = includeDeleted,
             OnlyDeleted = false,
             FromYear = fromYear,
-            FromMonth = fromMonth
+            FromMonth = fromMonth,
+            AuthorIds = authorIds,
+            AuthorNames = authorNames,
+            Source = source,
+            HasMissingFiles = hasMissingFiles,
+            HasDuplicates = hasDuplicates
         };
 
         var paged = await _illustrationQueryService.GetIllustrationsTimelineAsync(query, cancellationToken);
@@ -96,6 +116,11 @@ public class IllustrationsController : ControllerBase
         [FromQuery] string? category = null,
         [FromQuery] bool? isFavorite = null,
         [FromQuery(Name = "search")] string? searchText = null,
+        [FromQuery] List<Guid>? authorIds = null,
+        [FromQuery] List<string>? authorNames = null,
+        [FromQuery] string? source = null,
+        [FromQuery] bool? hasMissingFiles = null,
+        [FromQuery] bool? hasDuplicates = null,
         CancellationToken cancellationToken = default)
     {
         var query = new IllustrationQueryParameters
@@ -110,7 +135,12 @@ public class IllustrationsController : ControllerBase
             IsFavorite = isFavorite,
             Search = searchText,
             IncludeDeleted = false,
-            OnlyDeleted = true
+            OnlyDeleted = true,
+            AuthorIds = authorIds,
+            AuthorNames = authorNames,
+            Source = source,
+            HasMissingFiles = hasMissingFiles,
+            HasDuplicates = hasDuplicates
         };
 
         var result = await _illustrationQueryService.GetIllustrationsAsync(query, cancellationToken);
@@ -133,6 +163,34 @@ public class IllustrationsController : ControllerBase
         return Ok(illustration);
     }
 
+    [HttpPut("{id}")]
+    public async Task<ActionResult<IllustrationDetailDto>> UpdateIllustration(
+        [FromRoute] Guid id,
+        [FromBody] UpdateIllustrationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _illustrationCommandService.UpdateIllustrationAsync(id, request, cancellationToken);
+        if (result is null) return NotFound();
+        return Ok(result);
+    }
+
+    [HttpPost("bulk")]
+    public async Task<ActionResult<BulkIllustrationResult>> BulkUpdateIllustrations(
+        [FromBody] BulkIllustrationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var deletedBy = User.Identity?.Name;
+            var result = await _illustrationCommandService.BulkUpdateIllustrationsAsync(request, deletedBy, cancellationToken);
+            return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteIllustration(
         [FromRoute] Guid id,
@@ -149,6 +207,22 @@ public class IllustrationsController : ControllerBase
         return NoContent();
     }
 
+    [HttpDelete("{id}/permanent")]
+    public async Task<IActionResult> HardDeleteIllustration(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _illustrationCommandService.HardDeleteIllustrationAsync(id, cancellationToken);
+
+        return result switch
+        {
+            HardDeleteIllustrationResult.NotFound => NotFound(),
+            HardDeleteIllustrationResult.Active => Conflict(new { error = "Illustration must be moved to trash before it can be permanently deleted." }),
+            HardDeleteIllustrationResult.Deleted => NoContent(),
+            _ => StatusCode(StatusCodes.Status500InternalServerError)
+        };
+    }
+
     [HttpPost("{id}/restore")]
     public async Task<IActionResult> RestoreIllustration(
         [FromRoute] Guid id,
@@ -160,6 +234,48 @@ public class IllustrationsController : ControllerBase
             return NotFound();
         }
 
+        return NoContent();
+    }
+
+    [HttpPost("{id}/tags")]
+    public async Task<IActionResult> AddTag(
+        [FromRoute] Guid id,
+        [FromBody] AddTagRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var success = await _illustrationCommandService.AddTagAsync(id, request.TagId, cancellationToken);
+        if (!success) return NotFound();
+        return Ok();
+    }
+
+    [HttpDelete("{id}/tags/{tagId}")]
+    public async Task<IActionResult> RemoveTag(
+        [FromRoute] Guid id,
+        [FromRoute] Guid tagId,
+        CancellationToken cancellationToken = default)
+    {
+        await _illustrationCommandService.RemoveTagAsync(id, tagId, cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("{id}/authors")]
+    public async Task<IActionResult> AddAuthor(
+        [FromRoute] Guid id,
+        [FromBody] AddAuthorRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var success = await _illustrationCommandService.AddAuthorAsync(id, request.AuthorId, cancellationToken);
+        if (!success) return NotFound();
+        return Ok();
+    }
+
+    [HttpDelete("{id}/authors/{authorId}")]
+    public async Task<IActionResult> RemoveAuthor(
+        [FromRoute] Guid id,
+        [FromRoute] Guid authorId,
+        CancellationToken cancellationToken = default)
+    {
+        await _illustrationCommandService.RemoveAuthorAsync(id, authorId, cancellationToken);
         return NoContent();
     }
 }

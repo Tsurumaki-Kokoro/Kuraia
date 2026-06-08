@@ -7,7 +7,7 @@ POST {{IllustrationManagerBackend_HostAddress}}/api/import/run
 Accept: application/json
 
 ### 获取导入状态
-GET {{IllustrationManagerBackend_HostAddress}}/api/import/status/e8ee6061-0fad-4223-b6b2-d972088486bb
+GET {{IllustrationManagerBackend_HostAddress}}/api/import/status/06d72160-f47c-4b33-a334-65d6e91296fb
 Accept: application/json
 
 ### 时间线

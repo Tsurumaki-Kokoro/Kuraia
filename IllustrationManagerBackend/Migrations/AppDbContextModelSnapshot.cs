@@ -22,6 +22,36 @@ namespace IllustrationManagerBackend.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.Author", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AvatarPath")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Authors");
+                });
+
             modelBuilder.Entity("IllustrationManagerBackend.Domain.Illustration", b =>
                 {
                     b.Property<Guid>("Id")
@@ -58,6 +88,21 @@ namespace IllustrationManagerBackend.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Illustrations");
+                });
+
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationAuthor", b =>
+                {
+                    b.Property<Guid>("IllustrationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("IllustrationId", "AuthorId");
+
+                    b.HasIndex("AuthorId");
+
+                    b.ToTable("IllustrationAuthors");
                 });
 
             modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationFile", b =>
@@ -163,6 +208,25 @@ namespace IllustrationManagerBackend.Migrations
                     b.ToTable("Tags");
                 });
 
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationAuthor", b =>
+                {
+                    b.HasOne("IllustrationManagerBackend.Domain.Author", "Author")
+                        .WithMany("IllustrationAuthors")
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("IllustrationManagerBackend.Domain.Illustration", "Illustration")
+                        .WithMany("IllustrationAuthors")
+                        .HasForeignKey("IllustrationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Illustration");
+                });
+
             modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationFile", b =>
                 {
                     b.HasOne("IllustrationManagerBackend.Domain.Illustration", "Illustration")
@@ -193,9 +257,16 @@ namespace IllustrationManagerBackend.Migrations
                     b.Navigation("Tag");
                 });
 
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.Author", b =>
+                {
+                    b.Navigation("IllustrationAuthors");
+                });
+
             modelBuilder.Entity("IllustrationManagerBackend.Domain.Illustration", b =>
                 {
                     b.Navigation("Files");
+
+                    b.Navigation("IllustrationAuthors");
 
                     b.Navigation("IllustrationTags");
                 });

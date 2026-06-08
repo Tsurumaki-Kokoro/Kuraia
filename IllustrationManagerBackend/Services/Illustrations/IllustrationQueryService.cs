@@ -67,6 +67,47 @@ public class IllustrationQueryService : IIllustrationQueryService
                 (i.Description != null && EF.Functions.Like(i.Description, $"%{search}%")));
         }
 
+        if (query.AuthorIds is { Count: > 0 })
+        {
+            var authorIds = query.AuthorIds;
+            illustrations = illustrations.Where(i => i.IllustrationAuthors.Any(ia => authorIds.Contains(ia.AuthorId)));
+        }
+
+        if (query.AuthorNames is { Count: > 0 })
+        {
+            var authorNames = query.AuthorNames.Select(n => n.ToLower()).ToList();
+            illustrations = illustrations.Where(i => i.IllustrationAuthors.Any(ia => authorNames.Contains(ia.Author.Name.ToLower())));
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Source))
+        {
+            var source = query.Source;
+            illustrations = illustrations.Where(i => i.Source == source);
+        }
+
+        if (query.HasMissingFiles == true)
+        {
+            illustrations = illustrations.Where(i => i.Files.Any(f => f.IsMissing));
+        }
+
+        if (query.HasDuplicates == true)
+        {
+            var duplicateChecksums = await _dbContext.IllustrationFiles
+                .GroupBy(f => f.Checksum)
+                .Where(g => g.Count() > 1)
+                .Select(g => g.Key)
+                .ToListAsync(cancellationToken);
+
+            if (duplicateChecksums.Count > 0)
+            {
+                illustrations = illustrations.Where(i => i.Files.Any(f => duplicateChecksums.Contains(f.Checksum)));
+            }
+            else
+            {
+                illustrations = illustrations.Where(i => false);
+            }
+        }
+
         // Sorting - rely on provider mapping for DateTimeOffset
         var sortBy = (query.SortBy ?? "createdAt").ToLowerInvariant();
         var sortDirection = (query.SortDirection ?? "desc").ToLowerInvariant();
@@ -106,6 +147,7 @@ public class IllustrationQueryService : IIllustrationQueryService
                 Description = i.Description,
                 CreatedAt = i.CreatedAt,
                 UpdatedAt = i.UpdatedAt,
+                DeletedAt = i.DeletedAt,
                 IsFavorite = i.IsFavorite,
                 MainFile = i.Files
                     .OrderBy(f => f.LastModified)
@@ -117,7 +159,10 @@ public class IllustrationQueryService : IIllustrationQueryService
                         ThumbnailPath = f.ThumbnailPath,
                         Width = f.Width,
                         Height = f.Height,
-                        AspectRatio = f.AspectRatio
+                        AspectRatio = f.AspectRatio,
+                        FileSizeBytes = f.FileSizeBytes,
+                        FileExtension = f.FileExtension,
+                        IsMissing = f.IsMissing
                     })
                     .FirstOrDefault(),
                 Tags = i.IllustrationTags
@@ -126,6 +171,14 @@ public class IllustrationQueryService : IIllustrationQueryService
                         Id = it.TagId,
                         Name = it.Tag.Name,
                         Category = it.Tag.Category
+                    })
+                    .ToList(),
+                Authors = i.IllustrationAuthors
+                    .Select(ia => new IllustrationAuthorDto
+                    {
+                        Id = ia.AuthorId,
+                        Name = ia.Author.Name,
+                        AvatarPath = ia.Author.AvatarPath
                     })
                     .ToList()
             })
@@ -190,6 +243,47 @@ public class IllustrationQueryService : IIllustrationQueryService
             illustrations = illustrations.Where(i =>
                 (i.Title != null && EF.Functions.Like(i.Title, $"%{search}%")) ||
                 (i.Description != null && EF.Functions.Like(i.Description, $"%{search}%")));
+        }
+
+        if (query.AuthorIds is { Count: > 0 })
+        {
+            var authorIds = query.AuthorIds;
+            illustrations = illustrations.Where(i => i.IllustrationAuthors.Any(ia => authorIds.Contains(ia.AuthorId)));
+        }
+
+        if (query.AuthorNames is { Count: > 0 })
+        {
+            var authorNames = query.AuthorNames.Select(n => n.ToLower()).ToList();
+            illustrations = illustrations.Where(i => i.IllustrationAuthors.Any(ia => authorNames.Contains(ia.Author.Name.ToLower())));
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Source))
+        {
+            var source = query.Source;
+            illustrations = illustrations.Where(i => i.Source == source);
+        }
+
+        if (query.HasMissingFiles == true)
+        {
+            illustrations = illustrations.Where(i => i.Files.Any(f => f.IsMissing));
+        }
+
+        if (query.HasDuplicates == true)
+        {
+            var duplicateChecksums = await _dbContext.IllustrationFiles
+                .GroupBy(f => f.Checksum)
+                .Where(g => g.Count() > 1)
+                .Select(g => g.Key)
+                .ToListAsync(cancellationToken);
+
+            if (duplicateChecksums.Count > 0)
+            {
+                illustrations = illustrations.Where(i => i.Files.Any(f => duplicateChecksums.Contains(f.Checksum)));
+            }
+            else
+            {
+                illustrations = illustrations.Where(i => false);
+            }
         }
 
         // 先按创建时间倒序排序（最新在前）
@@ -405,7 +499,10 @@ public class IllustrationQueryService : IIllustrationQueryService
                             ThumbnailPath = f.ThumbnailPath,
                             Width = f.Width,
                             Height = f.Height,
-                            AspectRatio = f.AspectRatio
+                            AspectRatio = f.AspectRatio,
+                            FileSizeBytes = f.FileSizeBytes,
+                            FileExtension = f.FileExtension,
+                            IsMissing = f.IsMissing
                         })
                         .ToList(),
                     Tags = i.IllustrationTags
@@ -414,6 +511,14 @@ public class IllustrationQueryService : IIllustrationQueryService
                             Id = it.TagId,
                             Name = it.Tag.Name,
                             Category = it.Tag.Category
+                        })
+                        .ToList(),
+                    Authors = i.IllustrationAuthors
+                        .Select(ia => new IllustrationAuthorDto
+                        {
+                            Id = ia.AuthorId,
+                            Name = ia.Author.Name,
+                            AvatarPath = ia.Author.AvatarPath
                         })
                         .ToList()
                 }),

@@ -1,0 +1,3 @@
+This skill definition is provided for use, adaptation, and redistribution within this repository and in derivative local assistant configurations for the same project.
+
+Do not remove attribution to the original repository context when reusing the skill as part of this project configuration.

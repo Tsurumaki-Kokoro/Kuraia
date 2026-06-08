@@ -20,4 +20,5 @@ public class Illustration
 
     public ICollection<IllustrationFile> Files { get; set; } = new List<IllustrationFile>();
     public ICollection<IllustrationTag> IllustrationTags { get; set; } = new List<IllustrationTag>();
+    public ICollection<IllustrationAuthor> IllustrationAuthors { get; set; } = new List<IllustrationAuthor>();
 }

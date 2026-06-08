@@ -14,6 +14,12 @@ public class IllustrationQueryParameters
     public bool? IsFavorite { get; set; }
     public string? Search { get; set; }
 
+    public List<Guid>? AuthorIds { get; set; }
+    public List<string>? AuthorNames { get; set; }
+    public string? Source { get; set; }
+    public bool? HasMissingFiles { get; set; }
+    public bool? HasDuplicates { get; set; }
+
     // Soft delete filters
     public bool IncludeDeleted { get; set; }
     public bool OnlyDeleted { get; set; }

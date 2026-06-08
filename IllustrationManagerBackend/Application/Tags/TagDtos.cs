@@ -1,0 +1,34 @@
+using System;
+using IllustrationManagerBackend.Application.Json;
+
+namespace IllustrationManagerBackend.Application.Tags;
+
+public class TagListItemDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = null!;
+    public string? Category { get; set; }
+    public int UsageCount { get; set; }
+}
+
+public class TagQueryParameters
+{
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+    public string? Search { get; set; }
+    public string? Category { get; set; }
+    public string? SortBy { get; set; } = "name";
+    public string? SortDirection { get; set; } = "asc";
+}
+
+public class CreateTagRequest
+{
+    public string Name { get; set; } = null!;
+    public string? Category { get; set; }
+}
+
+public class UpdateTagRequest
+{
+    public OptionalValue<string?> Name { get; set; }
+    public OptionalValue<string?> Category { get; set; }
+}

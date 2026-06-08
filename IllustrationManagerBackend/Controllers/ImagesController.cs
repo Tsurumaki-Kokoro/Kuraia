@@ -3,7 +3,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using IllustrationManagerBackend.Configuration;
-using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Paths;
 using Microsoft.AspNetCore.Mvc;
@@ -19,15 +18,18 @@ public class ImagesController : ControllerBase
     private readonly AppDbContext _dbContext;
     private readonly IThumbnailPathService _thumbnailPathService;
     private readonly StorageOptions _storageOptions;
+    private readonly StorageRootOptions _storageRootOptions;
 
     public ImagesController(
         AppDbContext dbContext,
         IThumbnailPathService thumbnailPathService,
-        IOptions<StorageOptions> storageOptions)
+        IOptions<StorageOptions> storageOptions,
+        IOptions<StorageRootOptions> storageRootOptions)
     {
         _dbContext = dbContext;
         _thumbnailPathService = thumbnailPathService;
         _storageOptions = storageOptions.Value;
+        _storageRootOptions = storageRootOptions.Value;
     }
 
     /// <summary>
@@ -38,21 +40,28 @@ public class ImagesController : ControllerBase
     {
         var file = await _dbContext.IllustrationFiles
             .AsNoTracking()
-            .FirstOrDefaultAsync(f => f.Id == fileId, cancellationToken);
+            .Where(f => f.Id == fileId)
+            .Select(f => new
+            {
+                f.FilePath,
+                f.FileExtension,
+                Source = f.Illustration.Source
+            })
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (file == null)
         {
             return NotFound();
         }
 
-        if (string.IsNullOrWhiteSpace(_storageOptions.RootDirectory))
+        var rootDirectory = ResolveRootDirectory(file.Source);
+        if (string.IsNullOrWhiteSpace(rootDirectory))
         {
-            return Problem("StorageOptions.RootDirectory is not configured.");
+            return Problem("Storage root is not configured for this image.");
         }
 
-        // FilePath 是相对于 RootDirectory 的路径
         var physicalPath = Path.Combine(
-            _storageOptions.RootDirectory,
+            rootDirectory,
             file.FilePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar));
 
         if (!System.IO.File.Exists(physicalPath))
@@ -124,5 +133,20 @@ public class ImagesController : ControllerBase
             _ => null
         };
     }
-}
 
+    private string? ResolveRootDirectory(string? rootName)
+    {
+        if (!string.IsNullOrWhiteSpace(rootName))
+        {
+            var configuredRoot = _storageRootOptions.Roots.FirstOrDefault(r => r.Name == rootName);
+            if (configuredRoot != null)
+            {
+                return configuredRoot.RootDirectory;
+            }
+        }
+
+        return _storageRootOptions.Roots.Count == 0 || string.IsNullOrWhiteSpace(rootName)
+            ? _storageOptions.RootDirectory
+            : null;
+    }
+}

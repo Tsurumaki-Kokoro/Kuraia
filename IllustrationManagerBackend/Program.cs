@@ -1,11 +1,16 @@
 using IllustrationManagerBackend.Application.Import;
 using IllustrationManagerBackend.Configuration;
 using IllustrationManagerBackend.Infrastructure.Persistence;
+using IllustrationManagerBackend.Services.Authors;
+using IllustrationManagerBackend.Services.Duplicates;
 using IllustrationManagerBackend.Services.FileSystem;
 using IllustrationManagerBackend.Services.Images;
 using IllustrationManagerBackend.Services.Import;
-using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Illustrations;
+using IllustrationManagerBackend.Services.Paths;
+using IllustrationManagerBackend.Services.Stats;
+using IllustrationManagerBackend.Services.Storage;
+using IllustrationManagerBackend.Services.Tags;
 using Microsoft.EntityFrameworkCore;
 
 namespace IllustrationManagerBackend;
@@ -20,6 +25,13 @@ public class Program
         // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
         builder.Services.AddOpenApi();
         builder.Services.AddControllers();
+
+        // CORS (personal tool — allow any origin)
+        builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
+            p.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
+
+        // Health checks
+        builder.Services.AddHealthChecks();
 
         // register EF Core + PostgreSQL provider
         builder.Services.AddDbContext<AppDbContext>(options =>
@@ -58,6 +70,13 @@ public class Program
         builder.Services.AddScoped<IIllustrationQueryService, IllustrationQueryService>();
         builder.Services.AddScoped<IIllustrationCommandService, IllustrationCommandService>();
 
+        // New services
+        builder.Services.AddScoped<IAuthorService, AuthorService>();
+        builder.Services.AddScoped<ITagService, TagService>();
+        builder.Services.AddScoped<IDuplicateService, DuplicateService>();
+        builder.Services.AddScoped<IStorageService, StorageService>();
+        builder.Services.AddScoped<IStatsService, StatsService>();
+
         var app = builder.Build();
 
         // Configure the HTTP request pipeline.
@@ -66,9 +85,11 @@ public class Program
             app.MapOpenApi();
         }
 
+        app.UseCors();
         app.UseHttpsRedirection();
 
         app.MapControllers();
+        app.MapHealthChecks("/health");
 
         // 导入 API (kept for compatibility if needed)
         // app.MapImportEndpoints();

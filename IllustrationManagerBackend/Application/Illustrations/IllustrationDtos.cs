@@ -10,6 +10,13 @@ public class IllustrationTagDto
     public string? Category { get; set; }
 }
 
+public class IllustrationAuthorDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = null!;
+    public string? AvatarPath { get; set; }
+}
+
 public class IllustrationFileSummaryDto
 {
     public Guid Id { get; set; }
@@ -19,6 +26,9 @@ public class IllustrationFileSummaryDto
     public int Width { get; set; }
     public int Height { get; set; }
     public double? AspectRatio { get; set; }
+    public long FileSizeBytes { get; set; }
+    public string FileExtension { get; set; } = null!;
+    public bool IsMissing { get; set; }
 }
 
 public class IllustrationListItemDto
@@ -28,10 +38,12 @@ public class IllustrationListItemDto
     public string? Description { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset? DeletedAt { get; set; }
     public bool IsFavorite { get; set; }
 
     public IllustrationFileSummaryDto? MainFile { get; set; }
     public List<IllustrationTagDto> Tags { get; set; } = new();
+    public List<IllustrationAuthorDto> Authors { get; set; } = new();
 }
 
 public class IllustrationDetailDto
@@ -49,6 +61,7 @@ public class IllustrationDetailDto
 
     public List<IllustrationFileSummaryDto> Files { get; set; } = new();
     public List<IllustrationTagDto> Tags { get; set; } = new();
+    public List<IllustrationAuthorDto> Authors { get; set; } = new();
 }
 
 public class PagedResult<T>

@@ -13,6 +13,8 @@ public class AppDbContext : DbContext
     public DbSet<IllustrationFile> IllustrationFiles => Set<IllustrationFile>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<IllustrationTag> IllustrationTags => Set<IllustrationTag>();
+    public DbSet<Author> Authors => Set<Author>();
+    public DbSet<IllustrationAuthor> IllustrationAuthors => Set<IllustrationAuthor>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -44,6 +46,25 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<IllustrationFile>()
             .HasIndex(f => f.FilePath)
+            .IsUnique();
+
+        modelBuilder.Entity<IllustrationAuthor>()
+            .HasKey(ia => new { ia.IllustrationId, ia.AuthorId });
+
+        modelBuilder.Entity<IllustrationAuthor>()
+            .HasOne(ia => ia.Illustration)
+            .WithMany(i => i.IllustrationAuthors)
+            .HasForeignKey(ia => ia.IllustrationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<IllustrationAuthor>()
+            .HasOne(ia => ia.Author)
+            .WithMany(a => a.IllustrationAuthors)
+            .HasForeignKey(ia => ia.AuthorId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Author>()
+            .HasIndex(a => a.Name)
             .IsUnique();
     }
 }

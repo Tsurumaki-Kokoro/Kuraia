@@ -1,0 +1,356 @@
+// ---- Generic ----
+export interface PagedResult<T> {
+  page: number
+  pageSize: number
+  totalPages: number
+  totalItems: number
+  items: T[]
+}
+
+// ---- Illustrations ----
+export interface IllustrationTagDto {
+  id: string
+  name: string
+  category?: string
+}
+
+export interface IllustrationAuthorDto {
+  id: string
+  name: string
+  avatarPath?: string
+}
+
+export interface IllustrationFileSummaryDto {
+  id: string
+  filePath: string
+  fileName: string
+  thumbnailPath?: string
+  width: number
+  height: number
+  aspectRatio?: number
+  fileSizeBytes: number
+  fileExtension: string
+  isMissing: boolean
+}
+
+export interface IllustrationListItemDto {
+  id: string
+  title?: string
+  description?: string
+  createdAt: string
+  updatedAt: string
+  deletedAt?: string
+  isFavorite: boolean
+  mainFile?: IllustrationFileSummaryDto
+  tags: IllustrationTagDto[]
+  authors: IllustrationAuthorDto[]
+}
+
+export interface IllustrationDetailDto {
+  id: string
+  title?: string
+  description?: string
+  createdAt: string
+  updatedAt: string
+  isFavorite: boolean
+  isDeleted: boolean
+  deletedAt?: string
+  deletedBy?: string
+  mainFile?: IllustrationFileSummaryDto
+  files: IllustrationFileSummaryDto[]
+  tags: IllustrationTagDto[]
+  authors: IllustrationAuthorDto[]
+}
+
+export interface IllustrationQueryParams {
+  page?: number
+  pageSize?: number
+  sortBy?: string
+  sortDirection?: string
+  search?: string
+  tagIds?: string[]
+  tagNames?: string[]
+  category?: string
+  isFavorite?: boolean
+  authorIds?: string[]
+  authorNames?: string[]
+  source?: string
+  hasMissingFiles?: boolean
+  hasDuplicates?: boolean
+  includeDeleted?: boolean
+  fromYear?: number
+  fromMonth?: number
+}
+
+export interface UpdateIllustrationRequest {
+  title?: string
+  description?: string
+  isFavorite?: boolean
+}
+
+export type BulkIllustrationAction =
+  | 'favorite'
+  | 'unfavorite'
+  | 'add-tags'
+  | 'remove-tags'
+  | 'add-authors'
+  | 'remove-authors'
+  | 'trash'
+  | 'restore'
+
+export interface BulkIllustrationRequest {
+  illustrationIds: string[]
+  action: BulkIllustrationAction
+  tagIds?: string[]
+  authorIds?: string[]
+}
+
+export interface BulkIllustrationResult {
+  requested: number
+  affected: number
+  notFound: number
+}
+
+export interface AddTagRequest {
+  tagId: string
+}
+
+export interface AddAuthorRequest {
+  authorId: string
+}
+
+// ---- Timeline ----
+export interface IllustrationTimelineItemDto {
+  id: string
+  isFavorite: boolean
+  mainFile?: IllustrationTimelineFileDto
+  tags: IllustrationTimelineTagDto[]
+}
+
+export interface IllustrationTimelineFileDto {
+  id: string
+  width: number
+  height: number
+  aspectRatio?: number
+}
+
+export interface IllustrationTimelineTagDto {
+  id: string
+  name: string
+  category?: string
+}
+
+export interface IllustrationTimelineDayDto {
+  day: string
+  list: IllustrationTimelineItemDto[]
+}
+
+export interface IllustrationTimelineExtraDayInfoDto {
+  count: number
+  year: number
+  month: number
+  m: string
+}
+
+export interface IllustrationTimelineExtraDto {
+  days: Record<string, IllustrationTimelineExtraDayInfoDto>
+}
+
+export interface IllustrationTimelineDuplicateFilesDto {
+  duplicateFiles: Record<string, string[]>
+}
+
+export interface IllustrationTimelineResultDto {
+  result: IllustrationTimelineDayDto[]
+  extra: IllustrationTimelineExtraDto
+  duplicateFiles: IllustrationTimelineDuplicateFilesDto
+}
+
+// ---- Tags ----
+export interface TagListItemDto {
+  id: string
+  name: string
+  category?: string
+  usageCount: number
+}
+
+export interface TagQueryParams {
+  page?: number
+  pageSize?: number
+  search?: string
+  category?: string
+  sortBy?: string
+  sortDirection?: string
+}
+
+export interface CreateTagRequest {
+  name: string
+  category?: string
+}
+
+export interface UpdateTagRequest {
+  name?: string
+  category?: string
+}
+
+// ---- Authors ----
+export interface AuthorListItemDto {
+  id: string
+  name: string
+  description?: string
+  avatarPath?: string
+  createdAt: string
+  updatedAt: string
+  illustrationCount: number
+}
+
+export interface AuthorDetailDto {
+  id: string
+  name: string
+  description?: string
+  avatarPath?: string
+  createdAt: string
+  updatedAt: string
+  illustrationCount: number
+}
+
+export interface AuthorQueryParams {
+  page?: number
+  pageSize?: number
+  search?: string
+  sortBy?: string
+  sortDirection?: string
+}
+
+export interface CreateAuthorRequest {
+  name: string
+  description?: string
+  avatarPath?: string
+}
+
+export interface UpdateAuthorRequest {
+  name?: string
+  description?: string
+  avatarPath?: string
+}
+
+// ---- Duplicates ----
+export interface DuplicateIllustrationDto {
+  fileId: string
+  illustrationId: string
+  title?: string
+  fileName: string
+  filePath: string
+  fileSizeBytes: number
+  width: number
+  height: number
+  thumbnailPath?: string
+}
+
+export interface DuplicateGroupDto {
+  checksum: string
+  count: number
+  totalSizeBytes: number
+  files: DuplicateIllustrationDto[]
+}
+
+// ---- Stats ----
+export interface BasicCountsDto {
+  totalIllustrations: number
+  activeIllustrations: number
+  totalFiles: number
+  favoriteCount: number
+  deletedCount: number
+  missingFileCount: number
+  untaggedCount: number
+  unattributedCount: number
+  duplicateGroupCount: number
+  duplicateFileCount: number
+}
+
+export interface TagUsageDto {
+  id: string
+  name: string
+  category?: string
+  usageCount: number
+}
+
+export interface AuthorUsageDto {
+  id: string
+  name: string
+  illustrationCount: number
+}
+
+export interface FileExtensionStatDto {
+  extension: string
+  count: number
+  totalSizeBytes: number
+}
+
+export interface TagCategoryCountDto {
+  category?: string
+  count: number
+}
+
+export interface FileStatsDto {
+  byExtension: FileExtensionStatDto[]
+  averageWidth?: number
+  averageHeight?: number
+}
+
+export interface StatsDto {
+  basicCounts: BasicCountsDto
+  topTags: TagUsageDto[]
+  tagCategoryCounts: TagCategoryCountDto[]
+  topAuthors: AuthorUsageDto[]
+  fileStats: FileStatsDto
+}
+
+// ---- Storage ----
+export interface StorageRootStatDto {
+  name: string
+  rootDirectory: string
+  fileCount: number
+  missingFileCount: number
+  isConfigured: boolean
+}
+
+export interface ScanMissingResultDto {
+  totalScanned: number
+  newlyMissing: number
+  newlyFound: number
+}
+
+export interface BrowseEntryDto {
+  name: string
+  relativePath: string
+  isDirectory: boolean
+  hasIllustration: boolean
+  fileSizeBytes?: number
+}
+
+export interface BrowseResultDto {
+  rootName: string
+  path: string
+  entries: BrowseEntryDto[]
+}
+
+// ---- Import ----
+export type ImportJobStatus = 'Pending' | 'Running' | 'Completed' | 'Failed'
+
+export interface ImportResult {
+  newIllustrations: number
+  newFiles: number
+  updatedFiles: number
+  skippedExisting: number
+}
+
+export interface ImportJob {
+  id: string
+  status: ImportJobStatus
+  queuedAt: string
+  startedAt?: string
+  completedAt?: string
+  error?: string
+  result?: ImportResult
+}
