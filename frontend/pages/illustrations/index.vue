@@ -1,262 +1,452 @@
 <template>
-  <div class="workbench-page">
-    <PageHeader
-      title="Illustrations"
-      eyebrow="Library workbench"
-      description="Browse, triage, and organize the archive without leaving the image grid."
-    >
-      <template #meta>
-        <UBadge variant="soft" color="neutral" :label="`${(data?.totalItems ?? 0).toLocaleString()} results`" />
-        <UBadge v-if="selectedIds.length" variant="soft" color="primary" :label="`${selectedIds.length} selected`" />
-        <UBadge v-if="activeFilterCount" variant="soft" color="neutral" :label="`${activeFilterCount} filters`" />
-      </template>
-      <template #actions>
-        <UButton to="/import" label="Import" icon="i-heroicons-arrow-up-tray" color="neutral" variant="outline" />
-        <UButton to="/duplicates" label="Review duplicates" icon="i-heroicons-document-duplicate" color="neutral" variant="outline" />
-      </template>
-    </PageHeader>
+  <div class="gallery-page">
+    <section class="gallery-toolbar">
+      <div class="gallery-scope">
+        <UIcon name="i-heroicons-photo" class="h-5 w-5" />
+        <USelect v-model="selectedSource" :items="sourceOptions" class="w-40" />
+      </div>
 
-    <section class="flat-panel-strong p-3">
-      <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
-        <div class="grid flex-1 gap-2 md:grid-cols-[minmax(16rem,1.3fr)_minmax(10rem,0.8fr)_minmax(10rem,0.8fr)]">
-          <UInput
-            v-model="search"
-            placeholder="Search title or description"
-            icon="i-heroicons-magnifying-glass"
-          />
-          <USelectMenu
-            v-model="selectedTags"
-            v-model:search-term="tagSearch"
-            :items="tagOptions"
-            value-key="value"
-            multiple
-            :search-input="{ placeholder: 'Search tags...' }"
-            placeholder="Tags"
-          />
-          <USelectMenu
-            v-model="selectedAuthors"
-            v-model:search-term="authorSearch"
-            :items="authorOptions"
-            value-key="value"
-            multiple
-            :search-input="{ placeholder: 'Search authors...' }"
-            placeholder="Authors"
-          />
+      <UInput
+        v-model="search"
+        class="gallery-search"
+        icon="i-heroicons-magnifying-glass"
+        placeholder="Search illustrations, notes, or context"
+      />
+
+      <div class="gallery-actions">
+        <UButton
+          icon="i-heroicons-arrow-path"
+          class="gallery-icon-button"
+          color="neutral"
+          variant="ghost"
+          aria-label="Refresh"
+          title="Refresh"
+          :loading="initialPending || loadingMore || indexPending"
+          @click="refreshAll"
+        />
+        <UButton
+          to="/import"
+          icon="i-heroicons-cloud-arrow-up"
+          class="gallery-icon-button"
+          color="neutral"
+          variant="ghost"
+          aria-label="Import"
+          title="Import"
+        />
+        <UButton
+          icon="i-heroicons-calendar-days"
+          class="gallery-icon-button"
+          color="neutral"
+          variant="ghost"
+          aria-label="Jump date"
+          title="Jump date"
+          @click="timeNavOpen = true"
+        />
+        <UButton
+          icon="i-heroicons-adjustments-horizontal"
+          class="gallery-icon-button"
+          color="neutral"
+          variant="ghost"
+          aria-label="Filters"
+          title="Filters"
+          @click="filtersOpen = true"
+        >
+          <template v-if="activeFilterCount" #trailing>
+            <span class="gallery-action-dot">{{ activeFilterCount }}</span>
+          </template>
+        </UButton>
+      </div>
+    </section>
+
+    <section class="gallery-subbar">
+      <div class="min-w-0">
+        <p class="flat-kicker">Timeline</p>
+        <h1 class="gallery-month-title">{{ currentMonthLabel }}</h1>
+      </div>
+
+      <div class="gallery-view-controls">
+        <div class="segmented-control">
+          <button
+            v-for="mode in viewModes"
+            :key="mode.value"
+            type="button"
+            :class="viewMode === mode.value ? 'segmented-control-on' : ''"
+            @click="viewMode = mode.value"
+          >
+            <UIcon :name="mode.icon" class="h-4 w-4" />
+            <span>{{ mode.label }}</span>
+          </button>
         </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" class="filter-toggle" :class="{ 'filter-toggle-on': showFavorites }" @click="showFavorites = !showFavorites">
-            <UIcon name="i-heroicons-star" class="h-4 w-4" /> Favorites
+        <div class="segmented-control segmented-control-icons">
+          <button
+            type="button"
+            :class="density === 'comfortable' ? 'segmented-control-on' : ''"
+            aria-label="Comfortable density"
+            @click="density = 'comfortable'"
+          >
+            <UIcon name="i-heroicons-squares-2x2" class="h-4 w-4" />
           </button>
-          <button type="button" class="filter-toggle" :class="{ 'filter-toggle-on': showMissing }" @click="showMissing = !showMissing">
-            <UIcon name="i-heroicons-exclamation-triangle" class="h-4 w-4" /> Missing
-          </button>
-          <button type="button" class="filter-toggle" :class="{ 'filter-toggle-on': showDuplicates }" @click="showDuplicates = !showDuplicates">
-            <UIcon name="i-heroicons-document-duplicate" class="h-4 w-4" /> Dupes
+          <button
+            type="button"
+            :class="density === 'dense' ? 'segmented-control-on' : ''"
+            aria-label="Dense density"
+            @click="density = 'dense'"
+          >
+            <UIcon name="i-heroicons-view-columns" class="h-4 w-4" />
           </button>
         </div>
       </div>
+    </section>
 
-      <div class="mt-3 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div v-if="activeFilterCount" class="flex flex-wrap items-center gap-1.5">
-          <span class="flat-kicker mr-1">Active</span>
-          <button v-if="search" type="button" class="filter-chip" @click="search = ''">
-            "{{ search }}" <span class="filter-chip-x">x</span>
+    <div v-if="activeFilterCount" class="gallery-filter-strip">
+      <button v-if="search" type="button" class="filter-chip" @click="search = ''">
+        "{{ search }}" <span class="filter-chip-x">x</span>
+      </button>
+      <button v-if="selectedSource !== allSourcesValue" type="button" class="filter-chip" @click="selectedSource = allSourcesValue">
+        {{ selectedSource }} <span class="filter-chip-x">x</span>
+      </button>
+      <button v-for="tagId in selectedTags" :key="tagId" type="button" class="filter-chip" @click="removeTag(tagId)">
+        {{ tagLabel(tagId) }} <span class="filter-chip-x">x</span>
+      </button>
+      <button v-for="authorId in selectedAuthors" :key="authorId" type="button" class="filter-chip" @click="removeAuthor(authorId)">
+        {{ authorLabel(authorId) }} <span class="filter-chip-x">x</span>
+      </button>
+      <button v-if="showFavorites" type="button" class="filter-chip" @click="showFavorites = false">Favorites <span class="filter-chip-x">x</span></button>
+      <button v-if="showMissing" type="button" class="filter-chip" @click="showMissing = false">Missing <span class="filter-chip-x">x</span></button>
+      <button v-if="showDuplicates" type="button" class="filter-chip" @click="showDuplicates = false">Duplicates <span class="filter-chip-x">x</span></button>
+      <button type="button" class="text-[12px] underline" style="color: var(--app-muted);" @click="clearFilters">Clear all</button>
+    </div>
+
+    <div class="gallery-layout">
+      <main class="gallery-main">
+        <div v-if="memoryCards.length" class="memory-strip">
+          <button
+            v-for="memory in memoryCards"
+            :key="`${memory.year}-${memory.date}`"
+            type="button"
+            class="memory-card"
+            @click="jumpToMemory(memory)"
+          >
+            <span class="memory-card-collage">
+              <img
+                v-for="fileId in memory.coverFileIds.slice(0, 3)"
+                :key="fileId"
+                :src="`/api/images/${fileId}/thumbnail`"
+                alt=""
+                loading="lazy"
+              >
+            </span>
+            <span class="memory-card-text">
+              <strong>{{ memory.label }}</strong>
+              <small>{{ memory.count }} illustrations</small>
+            </span>
           </button>
-          <button v-for="tagId in selectedTags" :key="tagId" type="button" class="filter-chip" @click="removeTag(tagId)">
-            {{ tagLabel(tagId) }} <span class="filter-chip-x">x</span>
-          </button>
-          <button v-for="authorId in selectedAuthors" :key="authorId" type="button" class="filter-chip" @click="removeAuthor(authorId)">
-            {{ authorLabel(authorId) }} <span class="filter-chip-x">x</span>
-          </button>
-          <button v-if="showFavorites" type="button" class="filter-chip" @click="showFavorites = false">Favorites <span class="filter-chip-x">x</span></button>
-          <button v-if="showMissing" type="button" class="filter-chip" @click="showMissing = false">Missing <span class="filter-chip-x">x</span></button>
-          <button v-if="showDuplicates" type="button" class="filter-chip" @click="showDuplicates = false">Duplicates <span class="filter-chip-x">x</span></button>
-          <button type="button" class="text-[12px] underline" style="color: var(--app-muted);" @click="clearFilters">Clear all</button>
-        </div>
-        <div v-else class="text-[12px]" style="color: var(--app-muted);">
-          Tip: combine tags, authors, favorites, missing files, and duplicates.
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <USelect v-model="sortBy" :items="sortOptions" class="w-40" />
+        <div v-if="initialPending" class="space-y-5">
+          <USkeleton v-for="n in 4" :key="n" class="h-52 rounded-lg" />
+        </div>
+
+        <EmptyState
+          v-else-if="!timelineDays.length"
+          icon="i-heroicons-photo"
+          title="No illustrations found"
+          description="Jump to another date, clear filters, or import more files."
+        >
+          <template #actions>
+            <UButton label="Jump date" color="neutral" variant="outline" @click="timeNavOpen = true" />
+            <UButton label="Clear filters" color="primary" @click="clearFilters" />
+          </template>
+        </EmptyState>
+
+        <div v-else-if="viewMode === 'timeline'" class="space-y-10">
+          <section
+            v-for="monthGroup in timelineMonthGroups"
+            :key="monthGroup.key"
+            class="gallery-month-section"
+            :data-timeline-month="monthGroup.key"
+          >
+            <div class="gallery-month-header">
+              <div>
+                <p class="flat-kicker">Month</p>
+                <h2>{{ monthGroup.label }}</h2>
+              </div>
+              <button type="button" class="tool-button" @click="selectMonthGroup(monthGroup)">
+                <UIcon name="i-heroicons-check-circle" class="h-4 w-4" />
+                Select month
+              </button>
+            </div>
+
+            <div class="space-y-7">
+              <section v-for="day in monthGroup.days" :key="day.day" class="gallery-day">
+                <div class="gallery-day-header">
+                  <div>
+                    <p class="flat-kicker">Day</p>
+                    <h3>{{ formatTimelineDay(day.day) }}</h3>
+                  </div>
+                  <button type="button" class="tool-button" @click="selectDay(day)">
+                    <UIcon name="i-heroicons-check-circle" class="h-4 w-4" />
+                    Select day
+                  </button>
+                </div>
+
+                <JustifiedTimelineGrid
+                  :items="day.list"
+                  :density="density"
+                  :selected-ids="selectedSet"
+                  :duplicate-ids="duplicateIds"
+                  @open="openQuickView"
+                  @toggle-select="toggleSelected($event.id)"
+                  @toggle-favorite="toggleFavorite"
+                />
+              </section>
+            </div>
+          </section>
+        </div>
+
+        <section v-else class="gallery-day">
+          <div class="gallery-day-header">
+            <div>
+              <p class="flat-kicker">Loaded timeline</p>
+              <h2>{{ currentMonthLabel }}</h2>
+            </div>
+            <button type="button" class="tool-button" @click="selectLoadedItems">
+              <UIcon name="i-heroicons-check-circle" class="h-4 w-4" />
+              Select loaded
+            </button>
+          </div>
+
+          <JustifiedTimelineGrid
+            :items="allItems"
+            :density="density"
+            :selected-ids="selectedSet"
+            :duplicate-ids="duplicateIds"
+            @open="openQuickView"
+            @toggle-select="toggleSelected($event.id)"
+            @toggle-favorite="toggleFavorite"
+          />
+        </section>
+
+        <div ref="loadMoreTrigger" class="gallery-load-sentinel">
+          <div v-if="loadingMore" class="flex items-center justify-center gap-2 text-sm" style="color: var(--app-muted);">
+            <UIcon name="i-heroicons-arrow-path" class="h-4 w-4 animate-spin" />
+            Loading earlier illustrations
+          </div>
           <UButton
-            :icon="sortDir === 'asc' ? 'i-heroicons-arrow-up' : 'i-heroicons-arrow-down'"
+            v-else-if="hasMoreTimeline"
+            label="Load earlier"
             color="neutral"
             variant="outline"
-            aria-label="Toggle sort direction"
-            @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
+            icon="i-heroicons-arrow-down"
+            @click="loadMoreTimeline"
           />
-          <div class="flex rounded-md border bg-white p-0.5" style="border-color: var(--app-border);">
+          <p v-else-if="timelineDays.length" class="text-center text-xs font-semibold uppercase tracking-[0.18em]" style="color: var(--app-muted);">
+            End of library
+          </p>
+          <p v-if="timelineError" class="mt-2 text-center text-sm text-red-600">
+            {{ timelineError }}
+          </p>
+        </div>
+      </main>
+
+      <aside class="gallery-rail">
+        <div class="gallery-rail-track">
+          <div v-for="year in timelineIndex?.years ?? []" :key="year.year" class="gallery-rail-year">
             <button
-              v-for="mode in viewModes"
-              :key="mode.value"
               type="button"
-              class="flex h-8 w-8 items-center justify-center rounded"
-              :class="viewMode === mode.value ? 'bg-neutral-950 text-white' : 'text-neutral-500 hover:bg-neutral-100'"
-              :aria-label="mode.label"
-              @click="viewMode = mode.value"
+              :class="activeTimelineYear === year.year ? 'gallery-rail-year-on' : ''"
+              @click="jumpToMonth(year.year, year.months[0]?.month ?? 1)"
             >
-              <UIcon :name="mode.icon" class="h-4 w-4" />
+              {{ year.year }}
+            </button>
+            <div class="gallery-rail-months">
+              <button
+                v-for="month in year.months"
+                :key="`${year.year}-${month.month}`"
+                type="button"
+                :title="`${year.year}-${String(month.month).padStart(2, '0')} · ${month.count}`"
+                :class="[
+                  activeTimelineMonth === monthKey(year.year, month.month) ? 'gallery-rail-month-on' : '',
+                  loadedMonthKeys.has(monthKey(year.year, month.month)) ? 'gallery-rail-month-loaded' : '',
+                ]"
+                @click="jumpToMonth(year.year, month.month)"
+              />
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <section v-if="selectedIds.length" class="selection-bar">
+      <div class="flex items-center gap-2">
+        <UBadge color="primary" variant="solid" :label="`${selectedIds.length} selected`" />
+        <UButton label="Clear" color="neutral" variant="ghost" size="sm" @click="clearSelection" />
+      </div>
+      <div class="selection-actions">
+        <USelectMenu
+          v-model="bulkTagIds"
+          :items="tagOptions"
+          value-key="value"
+          multiple
+          :search-input="{ placeholder: 'Search tags...' }"
+          placeholder="Tags"
+          class="w-40"
+        />
+        <UButton icon="i-heroicons-tag" label="Add tags" color="neutral" variant="outline" size="sm" :disabled="!bulkTagIds.length || bulkBusy" @click="runBulk('add-tags')" />
+        <USelectMenu
+          v-model="bulkAuthorIds"
+          :items="authorOptions"
+          value-key="value"
+          multiple
+          :search-input="{ placeholder: 'Search authors...' }"
+          placeholder="Authors"
+          class="w-44"
+        />
+        <UButton icon="i-heroicons-user-plus" label="Add authors" color="neutral" variant="outline" size="sm" :disabled="!bulkAuthorIds.length || bulkBusy" @click="runBulk('add-authors')" />
+        <UButton icon="i-heroicons-star" label="Favorite" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('favorite')" />
+        <UButton icon="i-heroicons-trash" label="Trash" color="error" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('trash')" />
+      </div>
+    </section>
+
+    <USlideover v-model:open="filtersOpen" title="Filters" description="Narrow the current timeline without leaving the gallery." :ui="{ content: 'max-w-md' }">
+      <template #body>
+        <div class="space-y-5">
+          <UFormField label="Tags">
+            <USelectMenu
+              v-model="selectedTags"
+              v-model:search-term="tagSearch"
+              :items="tagOptions"
+              value-key="value"
+              multiple
+              :search-input="{ placeholder: 'Search tags...' }"
+              placeholder="Filter tags"
+            />
+          </UFormField>
+          <UFormField label="Authors">
+            <USelectMenu
+              v-model="selectedAuthors"
+              v-model:search-term="authorSearch"
+              :items="authorOptions"
+              value-key="value"
+              multiple
+              :search-input="{ placeholder: 'Search authors...' }"
+              placeholder="Filter authors"
+            />
+          </UFormField>
+
+          <div class="space-y-2">
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showFavorites }" @click="showFavorites = !showFavorites">
+              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-star" class="h-4 w-4" /> Favorites</span>
+              <UIcon v-if="showFavorites" name="i-heroicons-check" class="h-4 w-4" />
+            </button>
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMissing }" @click="showMissing = !showMissing">
+              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-exclamation-triangle" class="h-4 w-4" /> Missing files</span>
+              <UIcon v-if="showMissing" name="i-heroicons-check" class="h-4 w-4" />
+            </button>
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showDuplicates }" @click="showDuplicates = !showDuplicates">
+              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-document-duplicate" class="h-4 w-4" /> Duplicates</span>
+              <UIcon v-if="showDuplicates" name="i-heroicons-check" class="h-4 w-4" />
             </button>
           </div>
         </div>
-      </div>
-    </section>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-between gap-2">
+          <UButton label="Clear all" color="neutral" variant="outline" @click="clearFilters" />
+          <UButton label="Close" color="primary" @click="filtersOpen = false" />
+        </div>
+      </template>
+    </USlideover>
 
-    <section
-      v-if="selectedIds.length"
-      class="flat-panel-strong sticky top-2 z-20 p-3 shadow-sm"
+    <USlideover
+      v-model:open="timeNavOpen"
+      side="bottom"
+      title="Timeline"
+      description="Jump to another month in the gallery."
     >
-      <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div class="flex flex-wrap items-center gap-2">
-          <UBadge color="primary" variant="solid" :label="`${selectedIds.length} selected`" />
-          <UButton label="Select page" color="neutral" variant="outline" icon="i-heroicons-check-circle" @click="selectCurrentPage" />
-          <UButton label="Clear" color="neutral" variant="ghost" @click="selectedIds = []" />
+      <template #body>
+        <div class="grid max-h-[60vh] gap-4 overflow-y-auto pb-3 sm:grid-cols-2">
+          <section v-for="year in timelineIndex?.years ?? []" :key="year.year" class="rounded-lg border p-3" style="border-color: var(--app-border);">
+            <div class="mb-3 flex items-center justify-between">
+              <strong class="text-sm">{{ year.year }}</strong>
+              <span class="text-xs" style="color: var(--app-muted);">{{ year.count }} items</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button
+                v-for="month in year.months"
+                :key="`${year.year}-${month.month}`"
+                type="button"
+                class="tool-button justify-center"
+                :class="{ 'tool-button-on': activeTimelineMonth === monthKey(year.year, month.month) }"
+                @click="jumpToMonth(year.year, month.month); timeNavOpen = false"
+              >
+                {{ monthShort(month.month) }}
+              </button>
+            </div>
+          </section>
         </div>
-
-        <div class="flex flex-wrap items-center gap-2">
-          <USelectMenu
-            v-model="bulkTagIds"
-            :items="tagOptions"
-            value-key="value"
-            multiple
-            :search-input="{ placeholder: 'Search tags...' }"
-            placeholder="Bulk tags"
-            class="w-40"
-          />
-          <UButton label="Add tags" color="neutral" variant="outline" :disabled="!bulkTagIds.length || bulkBusy" @click="runBulk('add-tags')" />
-          <USelectMenu
-            v-model="bulkAuthorIds"
-            :items="authorOptions"
-            value-key="value"
-            multiple
-            :search-input="{ placeholder: 'Search authors...' }"
-            placeholder="Bulk authors"
-            class="w-44"
-          />
-          <UButton label="Add authors" color="neutral" variant="outline" :disabled="!bulkAuthorIds.length || bulkBusy" @click="runBulk('add-authors')" />
-          <UButton icon="i-heroicons-star" label="Favorite" color="neutral" variant="outline" :loading="bulkBusy" @click="runBulk('favorite')" />
-          <UButton icon="i-heroicons-trash" label="Trash" color="error" variant="outline" :loading="bulkBusy" @click="runBulk('trash')" />
-        </div>
-      </div>
-    </section>
-
-    <Panel :title="resultTitle" eyebrow="Results">
-      <div v-if="pending">
-        <div v-if="viewMode !== 'table'" :class="gridClass">
-          <USkeleton v-for="n in 16" :key="n" class="aspect-[4/5] rounded-lg" />
-        </div>
-        <div v-else class="space-y-2">
-          <USkeleton v-for="n in 10" :key="n" class="h-14 rounded-lg" />
-        </div>
-      </div>
-
-      <EmptyState
-        v-else-if="!items.length"
-        icon="i-heroicons-photo"
-        title="No illustrations found"
-        description="Adjust filters, review storage, or import more files into the archive."
-      >
-        <template #actions>
-          <UButton to="/import" label="Go to import" color="primary" />
-        </template>
-      </EmptyState>
-
-      <div v-else-if="viewMode !== 'table'" :class="gridClass">
-        <IllustrationCard
-          v-for="item in items"
-          :key="item.id"
-          :illustration="item"
-          selectable
-          :compact="viewMode === 'compact'"
-          :selected="selectedSet.has(item.id)"
-          @select="openQuickView"
-          @toggle-select="toggleSelected(item.id)"
-          @toggle-favorite="toggleFavorite(item)"
-        />
-      </div>
-
-      <UTable
-        v-else
-        :data="tableRows"
-        :columns="tableCols"
-        :ui="{ root: 'overflow-x-auto', th: 'text-xs', td: 'align-middle' }"
-      >
-        <template #selected-cell="{ row }">
-          <UCheckbox :model-value="selectedSet.has(row.original.id)" @update:model-value="toggleSelected(row.original.id)" />
-        </template>
-        <template #title-cell="{ row }">
-          <button type="button" class="flex items-center gap-3 text-left" @click="openQuickView(row.original)">
-            <span class="image-tile h-12 w-12 shrink-0 overflow-hidden rounded border" style="border-color: var(--app-border);">
-              <img v-if="row.original.mainFile" :src="`/api/images/${row.original.mainFile.id}/thumbnail`" :alt="row.original.title || ''" class="h-full w-full object-cover" loading="lazy">
-            </span>
-            <span class="min-w-0">
-              <span class="block truncate text-sm font-semibold" style="color: var(--app-ink);">{{ row.original.title || row.original.mainFile?.fileName || '(untitled)' }}</span>
-              <span class="block truncate font-mono text-[11px]" style="color: var(--app-muted);">{{ row.original.mainFile?.filePath || 'No file' }}</span>
-            </span>
-          </button>
-        </template>
-        <template #favorite-cell="{ row }">
-          <UButton
-            :icon="row.original.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'"
-            :color="row.original.isFavorite ? 'warning' : 'neutral'"
-            variant="ghost"
-            aria-label="Toggle favorite"
-            @click="toggleFavorite(row.original)"
-          />
-        </template>
-        <template #tags-cell="{ row }">
-          <div class="flex flex-wrap gap-1">
-            <UBadge v-for="tag in row.original.tags.slice(0, 3)" :key="tag.id" :label="tag.name" size="xs" color="neutral" variant="soft" />
-            <UBadge v-if="row.original.tags.length > 3" :label="`+${row.original.tags.length - 3}`" size="xs" color="neutral" variant="soft" />
-          </div>
-        </template>
-      </UTable>
-
-      <div v-if="data && data.totalPages > 1" class="mt-5 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-        <p class="text-[12px]" style="color: var(--app-muted);">
-          Page {{ data.page }} of {{ data.totalPages }} · {{ data.totalItems.toLocaleString() }} items
-        </p>
-        <UPagination v-model:page="page" :total="data.totalItems" :items-per-page="pageSize" show-edges />
-      </div>
-    </Panel>
+      </template>
+    </USlideover>
 
     <QuickView
       v-model:open="quickViewOpen"
-      :items="items"
+      :item-ids="allItemIds"
       :current-index="quickViewIndex"
+      :tag-options="tagOptions"
+      :author-options="authorOptions"
       @navigate="quickViewIndex = $event"
-      @toggle-favorite="handleQuickViewFavorite"
-      @trash="trashOne"
+      @changed="refreshAll"
+      @trashed="handleTrashed"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import type { IllustrationListItemDto, IllustrationQueryParams, TagListItemDto, AuthorListItemDto, BulkIllustrationRequest, BulkIllustrationResult } from '~/types/api'
-import { formatDate, formatFileSize } from '~/utils/format'
-import { normalizeQuery, readQueryArray, readQueryBoolean, readQueryNumber, readQueryString } from '~/utils/query'
+import { useIntersectionObserver } from '@vueuse/core'
+import type {
+  AuthorListItemDto,
+  BulkIllustrationRequest,
+  BulkIllustrationResult,
+  BulkIllustrationAction,
+  IllustrationQueryParams,
+  IllustrationTimelineDayDto,
+  IllustrationTimelineIndexDto,
+  IllustrationTimelineItemDto,
+  IllustrationTimelineMemoryDto,
+  IllustrationTimelineWindowDto,
+  IllustrationTimelineWindowMonthDto,
+  PagedResult,
+  StorageRootStatDto,
+  TagListItemDto,
+} from '~/types/api'
+import { formatDateShort } from '~/utils/format'
+import { buildQuery, normalizeQuery, readQueryArray, readQueryBoolean, readQueryNumber, readQueryString } from '~/utils/query'
 
-type ViewMode = 'grid' | 'compact' | 'table'
-type BulkAction = 'favorite' | 'unfavorite' | 'add-tags' | 'remove-tags' | 'add-authors' | 'remove-authors' | 'trash' | 'restore'
+type ViewMode = 'timeline' | 'mosaic'
+type Density = 'comfortable' | 'dense'
+interface TimelineMonthGroup {
+  key: string
+  year: number
+  month: number
+  label: string
+  days: IllustrationTimelineDayDto[]
+}
 
-const { viewMode } = storeToRefs(useAppStore())
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const { put, post, del } = useApi()
+const { put, post } = useApi()
 
-const pageSize = 40
-const defaultSortBy = 'createdAt'
-const defaultSortDir = 'desc'
-const validSortKeys = new Set(['createdAt', 'updatedAt', 'title', 'isFavorite'])
-const validViewModes = new Set<ViewMode>(['grid', 'compact', 'table'])
+const now = new Date()
+const allSourcesValue = '__all__'
+const validViewModes = new Set<ViewMode>(['timeline', 'mosaic'])
+const validDensity = new Set<Density>(['comfortable', 'dense'])
 
-const page = ref(1)
-const sortBy = ref(defaultSortBy)
-const sortDir = ref<'asc' | 'desc'>(defaultSortDir)
+const cursor = ref(new Date(now.getFullYear(), now.getMonth(), 1))
+const viewMode = ref<ViewMode>('timeline')
+const density = ref<Density>('comfortable')
 const search = ref('')
+const selectedSource = ref(allSourcesValue)
 const selectedTags = ref<string[]>([])
 const selectedAuthors = ref<string[]>([])
 const showFavorites = ref(false)
@@ -264,21 +454,47 @@ const showMissing = ref(false)
 const showDuplicates = ref(false)
 const tagSearch = ref('')
 const authorSearch = ref('')
+const filtersOpen = ref(false)
+const timeNavOpen = ref(false)
 const selectedIds = ref<string[]>([])
 const bulkTagIds = ref<string[]>([])
 const bulkAuthorIds = ref<string[]>([])
 const bulkBusy = ref(false)
 const quickViewOpen = ref(false)
 const quickViewIndex = ref(0)
+const timelineWindows = ref<IllustrationTimelineWindowDto[]>([])
+const initialPending = ref(false)
+const loadingMore = ref(false)
+const timelineError = ref<string | null>(null)
+const hasMoreTimeline = ref(false)
+const nextCursor = ref<{ year: number; month: number } | null>(null)
+const activeTimelineMonth = ref('')
+const loadMoreTrigger = ref<HTMLElement | null>(null)
 let isApplyingRouteQuery = false
+let isReplacingRoute = false
+let timelineLoadGeneration = 0
+let routeReplaceTimer: ReturnType<typeof setTimeout> | undefined
+let monthObserver: IntersectionObserver | undefined
 
-const { data: tagData } = useLazyFetch<{ items: TagListItemDto[] }>('/api/tags', {
-  query: computed(() => ({ page: 1, pageSize: 80, search: tagSearch.value || undefined })),
+const cursorYear = computed(() => cursor.value.getFullYear())
+const cursorMonth = computed(() => cursor.value.getMonth() + 1)
+const routeHasCursor = computed(() => route.query.fromYear !== undefined || route.query.fromMonth !== undefined)
+
+const { data: roots } = useLazyFetch<StorageRootStatDto[]>('/api/storage-roots')
+const { data: tagData } = useLazyFetch<PagedResult<TagListItemDto>>('/api/tags', {
+  query: computed(() => ({ page: 1, pageSize: 100, search: tagSearch.value || undefined, sortBy: 'name', sortDirection: 'asc' })),
+})
+const { data: authorData } = useLazyFetch<PagedResult<AuthorListItemDto>>('/api/authors', {
+  query: computed(() => ({ page: 1, pageSize: 100, search: authorSearch.value || undefined, sortBy: 'name', sortDirection: 'asc' })),
 })
 
-const { data: authorData } = useLazyFetch<{ items: AuthorListItemDto[] }>('/api/authors', {
-  query: computed(() => ({ page: 1, pageSize: 80, search: authorSearch.value || undefined })),
-})
+const sourceOptions = computed(() => [
+  { label: 'All libraries', value: allSourcesValue },
+  ...((roots.value ?? []).map(root => ({
+    label: root.name,
+    value: root.name,
+  }))),
+])
 
 const tagOptions = computed(() => (tagData.value?.items ?? []).map(tag => ({
   label: tag.category ? `${tag.name} · ${tag.category}` : tag.name,
@@ -293,6 +509,7 @@ const authorOptions = computed(() => (authorData.value?.items ?? []).map(author 
 const activeFilterCount = computed(() =>
   [
     Boolean(search.value),
+    selectedSource.value !== allSourcesValue,
     selectedTags.value.length > 0,
     selectedAuthors.value.length > 0,
     showFavorites.value,
@@ -301,12 +518,9 @@ const activeFilterCount = computed(() =>
   ].filter(Boolean).length,
 )
 
-const queryParams = computed<IllustrationQueryParams>(() => ({
-  page: page.value,
-  pageSize,
-  sortBy: sortBy.value,
-  sortDirection: sortDir.value,
+const filterParams = computed<IllustrationQueryParams>(() => ({
   search: search.value || undefined,
+  source: selectedSource.value !== allSourcesValue ? selectedSource.value : undefined,
   isFavorite: showFavorites.value || undefined,
   tagIds: selectedTags.value.length ? selectedTags.value : undefined,
   authorIds: selectedAuthors.value.length ? selectedAuthors.value : undefined,
@@ -314,58 +528,144 @@ const queryParams = computed<IllustrationQueryParams>(() => ({
   hasDuplicates: showDuplicates.value || undefined,
 }))
 
-const { data, pending, refresh } = useLazyFetch<{ items: IllustrationListItemDto[]; totalItems: number; totalPages: number; page: number }>(
-  '/api/illustrations',
-  {
-    query: queryParams,
-    watch: [queryParams],
-  },
+const timelineIndexUrl = computed(() => `/api/illustrations/timeline/index${buildQuery(filterParams.value)}`)
+
+const { data: timelineIndex, pending: indexPending, refresh: refreshIndex } = useLazyFetch<IllustrationTimelineIndexDto>(timelineIndexUrl, {
+  watch: [timelineIndexUrl],
+})
+
+const timelineDays = computed(() => timelineWindows.value.flatMap(window => window.result))
+const allItems = computed(() => timelineDays.value.flatMap(day => day.list))
+const allItemIds = computed(() => allItems.value.map(item => item.id))
+const selectedSet = computed(() => new Set(selectedIds.value))
+const memoryCards = computed(() => timelineIndex.value?.memories.filter(memory => memory.coverFileIds.length) ?? [])
+const duplicateIds = computed(() => {
+  const groups = timelineWindows.value.flatMap(window => Object.values(window.duplicateFiles.duplicateFiles))
+  return new Set(groups.filter(ids => ids.length > 1).flat())
+})
+const loadedMonths = computed(() => {
+  const seen = new Set<string>()
+  const months: IllustrationTimelineWindowMonthDto[] = []
+  for (const window of timelineWindows.value) {
+    for (const month of window.months) {
+      const key = monthKey(month.year, month.month)
+      if (seen.has(key)) continue
+      seen.add(key)
+      months.push(month)
+    }
+  }
+  return months
+})
+const loadedMonthKeys = computed(() => new Set(loadedMonths.value.map(month => monthKey(month.year, month.month))))
+const timelineMonthGroups = computed<TimelineMonthGroup[]>(() => {
+  const groups = new Map<string, TimelineMonthGroup>()
+  for (const day of timelineDays.value) {
+    const { year, month } = parseDayParts(day.day)
+    const key = monthKey(year, month)
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        year,
+        month,
+        label: formatTimelineMonth(year, month),
+        days: [],
+      })
+    }
+    groups.get(key)!.days.push(day)
+  }
+  return Array.from(groups.values())
+})
+const activeTimelineYear = computed(() => parseMonthKey(activeTimelineMonth.value)?.year)
+
+const currentMonthLabel = computed(() =>
+  activeTimelineMonth.value
+    ? formatTimelineMonth(parseMonthKey(activeTimelineMonth.value)!.year, parseMonthKey(activeTimelineMonth.value)!.month)
+    : new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(cursor.value),
 )
 
-const items = computed(() => data.value?.items ?? [])
-const selectedSet = computed(() => new Set(selectedIds.value))
-const resultTitle = computed(() => viewMode.value === 'table' ? 'Table' : viewMode.value === 'compact' ? 'Compact grid' : 'Image grid')
-const gridClass = computed(() => viewMode.value === 'compact'
-  ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-7'
-  : 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5')
-
 const viewModes = [
-  { value: 'grid' as const, label: 'Image grid', icon: 'i-heroicons-squares-2x2' },
-  { value: 'compact' as const, label: 'Compact grid', icon: 'i-heroicons-view-columns' },
-  { value: 'table' as const, label: 'Table', icon: 'i-heroicons-list-bullet' },
-]
-
-const sortOptions = [
-  { label: 'Created', value: 'createdAt' },
-  { label: 'Updated', value: 'updatedAt' },
-  { label: 'Title', value: 'title' },
-  { label: 'Favorites', value: 'isFavorite' },
+  { value: 'timeline' as const, label: 'Timeline', icon: 'i-heroicons-calendar-days' },
+  { value: 'mosaic' as const, label: 'Mosaic', icon: 'i-heroicons-squares-2x2' },
 ]
 
 function tagLabel(id: string) {
-  return tagOptions.value.find(t => t.value === id)?.label || id
+  return tagOptions.value.find(tag => tag.value === id)?.label || id
 }
 
 function authorLabel(id: string) {
-  return authorOptions.value.find(a => a.value === id)?.label || id
+  return authorOptions.value.find(author => author.value === id)?.label || id
 }
 
 function removeTag(id: string) {
-  selectedTags.value = selectedTags.value.filter(t => t !== id)
+  selectedTags.value = selectedTags.value.filter(tagId => tagId !== id)
 }
 
 function removeAuthor(id: string) {
-  selectedAuthors.value = selectedAuthors.value.filter(a => a !== id)
+  selectedAuthors.value = selectedAuthors.value.filter(authorId => authorId !== id)
 }
 
 function clearFilters() {
   search.value = ''
+  selectedSource.value = allSourcesValue
   selectedTags.value = []
   selectedAuthors.value = []
   showFavorites.value = false
   showMissing.value = false
   showDuplicates.value = false
-  page.value = 1
+}
+
+async function jumpToMonth(year: number, month: number) {
+  if (!month) return
+  const key = monthKey(year, month)
+  setActiveTimelineMonth(key)
+
+  if (loadedMonthKeys.value.has(key)) {
+    await nextTick()
+    scrollToMonth(key)
+    return
+  }
+
+  await resetTimelineWindow({ year, month })
+  await nextTick()
+  scrollToMonth(key)
+}
+
+function jumpToMemory(memory: IllustrationTimelineMemoryDto) {
+  const date = new Date(memory.date)
+  void jumpToMonth(memory.year, Number.isFinite(date.getMonth()) ? date.getMonth() + 1 : 1)
+}
+
+function formatTimelineDay(day: string) {
+  return formatDateShort(day)
+}
+
+function formatTimelineMonth(year: number, month: number) {
+  return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1))
+}
+
+function monthShort(month: number) {
+  return new Intl.DateTimeFormat('en', { month: 'short' }).format(new Date(2020, month - 1, 1))
+}
+
+function monthKey(year: number, month: number) {
+  return `${year}-${String(month).padStart(2, '0')}`
+}
+
+function parseMonthKey(key: string) {
+  const [yearPart, monthPart] = key.split('-')
+  const year = Number(yearPart)
+  const month = Number(monthPart)
+  return Number.isFinite(year) && Number.isFinite(month)
+    ? { year, month }
+    : null
+}
+
+function parseDayParts(day: string) {
+  const [yearPart, monthPart] = day.split('-')
+  return {
+    year: Number(yearPart),
+    month: Number(monthPart),
+  }
 }
 
 function toggleSelected(id: string) {
@@ -374,35 +674,38 @@ function toggleSelected(id: string) {
     : [...selectedIds.value, id]
 }
 
-function selectCurrentPage() {
-  selectedIds.value = Array.from(new Set([...selectedIds.value, ...items.value.map(item => item.id)]))
+function selectDay(day: IllustrationTimelineDayDto) {
+  selectedIds.value = Array.from(new Set([...selectedIds.value, ...day.list.map(item => item.id)]))
 }
 
-function openQuickView(item: IllustrationListItemDto) {
-  const idx = items.value.findIndex(i => i.id === item.id)
-  quickViewIndex.value = idx >= 0 ? idx : 0
+function selectMonthGroup(monthGroup: TimelineMonthGroup) {
+  selectedIds.value = Array.from(new Set([
+    ...selectedIds.value,
+    ...monthGroup.days.flatMap(day => day.list.map(item => item.id)),
+  ]))
+}
+
+function selectLoadedItems() {
+  selectedIds.value = Array.from(new Set([...selectedIds.value, ...allItemIds.value]))
+}
+
+function clearSelection() {
+  selectedIds.value = []
+}
+
+function openQuickView(item: IllustrationTimelineItemDto) {
+  const index = allItemIds.value.indexOf(item.id)
+  quickViewIndex.value = index >= 0 ? index : 0
   quickViewOpen.value = true
 }
 
-async function toggleFavorite(item: IllustrationListItemDto) {
+async function toggleFavorite(item: IllustrationTimelineItemDto) {
   await put(`/api/illustrations/${item.id}`, { isFavorite: !item.isFavorite })
   item.isFavorite = !item.isFavorite
-  refresh()
+  await refreshAll()
 }
 
-async function handleQuickViewFavorite(item: IllustrationListItemDto) {
-  await toggleFavorite(item)
-}
-
-async function trashOne(item: IllustrationListItemDto) {
-  await del(`/api/illustrations/${item.id}`)
-  toast.add({ title: 'Moved to trash', color: 'success' })
-  quickViewOpen.value = false
-  selectedIds.value = selectedIds.value.filter(id => id !== item.id)
-  refresh()
-}
-
-async function runBulk(action: BulkAction) {
+async function runBulk(action: BulkIllustrationAction) {
   if (!selectedIds.value.length) return
   bulkBusy.value = true
   try {
@@ -417,82 +720,261 @@ async function runBulk(action: BulkAction) {
     selectedIds.value = []
     bulkTagIds.value = []
     bulkAuthorIds.value = []
-    refresh()
+    await refreshAll()
   } finally {
     bulkBusy.value = false
   }
 }
 
+async function refreshAll() {
+  await Promise.all([
+    refreshIndex(),
+    resetTimelineWindow({ year: cursorYear.value, month: cursorMonth.value }),
+  ])
+}
+
+function handleTrashed(id: string) {
+  selectedIds.value = selectedIds.value.filter(selectedId => selectedId !== id)
+  refreshAll()
+}
+
+function buildTimelineWindowUrl(cursorTarget?: { year: number; month: number }) {
+  return `/api/illustrations/timeline/window${buildQuery({
+    ...filterParams.value,
+    cursorYear: cursorTarget?.year,
+    cursorMonth: cursorTarget?.month,
+    takeMonths: 3,
+  })}`
+}
+
+async function fetchTimelineWindow(cursorTarget?: { year: number; month: number }) {
+  return await $fetch<IllustrationTimelineWindowDto>(buildTimelineWindowUrl(cursorTarget))
+}
+
+function mergeTimelineWindow(window: IllustrationTimelineWindowDto) {
+  const existingKeys = new Set(loadedMonths.value.map(month => monthKey(month.year, month.month)))
+  const acceptedKeys = new Set(
+    window.months
+      .map(month => monthKey(month.year, month.month))
+      .filter(key => !existingKeys.has(key)),
+  )
+  const nextWindow = {
+    ...window,
+    months: window.months.filter(month => acceptedKeys.has(monthKey(month.year, month.month))),
+    result: window.result.filter(day => acceptedKeys.has(monthKey(parseDayParts(day.day).year, parseDayParts(day.day).month))),
+  }
+
+  if (nextWindow.months.length || nextWindow.result.length) {
+    timelineWindows.value = [...timelineWindows.value, nextWindow]
+  }
+
+  hasMoreTimeline.value = window.hasMore
+  nextCursor.value = window.nextCursorYear && window.nextCursorMonth
+    ? { year: window.nextCursorYear, month: window.nextCursorMonth }
+    : null
+}
+
+async function resetTimelineWindow(cursorTarget?: { year: number; month: number }) {
+  const generation = ++timelineLoadGeneration
+  initialPending.value = true
+  loadingMore.value = false
+  timelineError.value = null
+  timelineWindows.value = []
+  nextCursor.value = null
+  hasMoreTimeline.value = false
+
+  try {
+    const window = await fetchTimelineWindow(cursorTarget)
+    if (generation !== timelineLoadGeneration) return
+    timelineWindows.value = [window]
+    hasMoreTimeline.value = window.hasMore
+    nextCursor.value = window.nextCursorYear && window.nextCursorMonth
+      ? { year: window.nextCursorYear, month: window.nextCursorMonth }
+      : null
+
+    const firstMonth = window.months[0] ?? cursorTarget
+    if (firstMonth) {
+      setActiveTimelineMonth(monthKey(firstMonth.year, firstMonth.month))
+    }
+  } catch (error) {
+    if (generation !== timelineLoadGeneration) return
+    timelineError.value = error instanceof Error ? error.message : 'Failed to load timeline'
+  } finally {
+    if (generation === timelineLoadGeneration) {
+      initialPending.value = false
+    }
+  }
+}
+
+async function loadMoreTimeline() {
+  if (initialPending.value || loadingMore.value || !hasMoreTimeline.value || !nextCursor.value) return
+  loadingMore.value = true
+  timelineError.value = null
+
+  try {
+    const window = await fetchTimelineWindow(nextCursor.value)
+    mergeTimelineWindow(window)
+  } catch (error) {
+    timelineError.value = error instanceof Error ? error.message : 'Failed to load more'
+  } finally {
+    loadingMore.value = false
+  }
+}
+
+function scrollToMonth(key: string) {
+  document.querySelector(`[data-timeline-month="${key}"]`)?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start',
+  })
+}
+
+function setActiveTimelineMonth(key: string) {
+  const parsed = parseMonthKey(key)
+  if (!parsed) return
+  activeTimelineMonth.value = key
+  cursor.value = new Date(parsed.year, parsed.month - 1, 1)
+  scheduleRouteReplace()
+}
+
+function scheduleRouteReplace() {
+  if (isApplyingRouteQuery) return
+  if (routeReplaceTimer) clearTimeout(routeReplaceTimer)
+  routeReplaceTimer = setTimeout(() => {
+    void replaceRouteQuery()
+  }, 160)
+}
+
+async function replaceRouteQuery() {
+  const nextQuery = buildRouteQuery()
+  if (normalizeQuery(route.query) === normalizeQuery(nextQuery)) return
+  isReplacingRoute = true
+  try {
+    await router.replace({ query: nextQuery })
+    await nextTick()
+  } finally {
+    isReplacingRoute = false
+  }
+}
+
+function observeTimelineMonths() {
+  monthObserver?.disconnect()
+  if (!import.meta.client) return
+
+  const visibility = new Map<string, number>()
+  monthObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const key = (entry.target as HTMLElement).dataset.timelineMonth
+      if (!key) continue
+
+      if (entry.isIntersecting) {
+        visibility.set(key, Math.abs(entry.boundingClientRect.top - 128))
+      } else {
+        visibility.delete(key)
+      }
+    }
+
+    const nextKey = Array.from(visibility.entries()).sort((left, right) => left[1] - right[1])[0]?.[0]
+    if (nextKey && nextKey !== activeTimelineMonth.value) {
+      setActiveTimelineMonth(nextKey)
+    }
+  }, {
+    rootMargin: '-18% 0px -62% 0px',
+    threshold: [0, 0.1, 0.35],
+  })
+
+  document.querySelectorAll<HTMLElement>('[data-timeline-month]').forEach((element) => {
+    monthObserver?.observe(element)
+  })
+}
+
 function applyRouteQuery() {
   isApplyingRouteQuery = true
-  page.value = readQueryNumber(route.query.page, 1, 1)
+  const previousMonthKey = monthKey(cursorYear.value, cursorMonth.value)
 
-  const nextSortBy = readQueryString(route.query.sortBy, defaultSortBy)
-  sortBy.value = validSortKeys.has(nextSortBy) ? nextSortBy : defaultSortBy
-
-  const nextSortDir = readQueryString(route.query.sortDirection, defaultSortDir)
-  sortDir.value = nextSortDir === 'asc' ? 'asc' : 'desc'
-
+  cursor.value = new Date(
+    readQueryNumber(route.query.fromYear, now.getFullYear()),
+    readQueryNumber(route.query.fromMonth, now.getMonth() + 1, 1) - 1,
+    1,
+  )
   search.value = readQueryString(route.query.search)
+  selectedSource.value = readQueryString(route.query.source, allSourcesValue)
   selectedTags.value = readQueryArray(route.query.tagIds)
   selectedAuthors.value = readQueryArray(route.query.authorIds)
   showFavorites.value = readQueryBoolean(route.query.isFavorite)
   showMissing.value = readQueryBoolean(route.query.hasMissingFiles)
   showDuplicates.value = readQueryBoolean(route.query.hasDuplicates)
 
-  const nextViewMode = readQueryString(route.query.view, 'grid') as ViewMode
-  viewMode.value = validViewModes.has(nextViewMode) ? nextViewMode : 'grid'
-  void nextTick(() => { isApplyingRouteQuery = false })
+  const nextView = readQueryString(route.query.view, 'timeline') as ViewMode
+  viewMode.value = validViewModes.has(nextView) ? nextView : 'timeline'
+
+  const nextDensity = readQueryString(route.query.density, 'comfortable') as Density
+  density.value = validDensity.has(nextDensity) ? nextDensity : 'comfortable'
+
+  const nextMonthKey = monthKey(cursorYear.value, cursorMonth.value)
+  if (!isReplacingRoute && timelineWindows.value.length && previousMonthKey !== nextMonthKey) {
+    void resetTimelineWindow({ year: cursorYear.value, month: cursorMonth.value })
+  }
+
+  void nextTick(() => {
+    isApplyingRouteQuery = false
+  })
 }
 
 function buildRouteQuery() {
   return {
-    ...(page.value > 1 ? { page: String(page.value) } : {}),
+    fromYear: String(cursorYear.value),
+    fromMonth: String(cursorMonth.value),
     ...(search.value ? { search: search.value } : {}),
+    ...(selectedSource.value !== allSourcesValue ? { source: selectedSource.value } : {}),
     ...(selectedTags.value.length ? { tagIds: selectedTags.value } : {}),
     ...(selectedAuthors.value.length ? { authorIds: selectedAuthors.value } : {}),
     ...(showFavorites.value ? { isFavorite: 'true' } : {}),
     ...(showMissing.value ? { hasMissingFiles: 'true' } : {}),
     ...(showDuplicates.value ? { hasDuplicates: 'true' } : {}),
-    ...(sortBy.value !== defaultSortBy ? { sortBy: sortBy.value } : {}),
-    ...(sortDir.value !== defaultSortDir ? { sortDirection: sortDir.value } : {}),
-    ...(viewMode.value !== 'grid' ? { view: viewMode.value } : {}),
+    ...(viewMode.value !== 'timeline' ? { view: viewMode.value } : {}),
+    ...(density.value !== 'comfortable' ? { density: density.value } : {}),
   }
 }
 
 watch(() => route.query, applyRouteQuery, { immediate: true })
 
-watch([search, selectedTags, selectedAuthors, showFavorites, showMissing, showDuplicates, sortBy, sortDir], () => {
+watch([search, selectedSource, selectedTags, selectedAuthors, showFavorites, showMissing, showDuplicates], () => {
   if (isApplyingRouteQuery) return
-  page.value = 1
+  selectedIds.value = []
+  void resetTimelineWindow({ year: cursorYear.value, month: cursorMonth.value })
+  void replaceRouteQuery()
 }, { deep: true })
 
-watch([search, selectedTags, selectedAuthors, showFavorites, showMissing, showDuplicates, sortBy, sortDir, page, viewMode], () => {
+watch([viewMode, density], () => {
   if (isApplyingRouteQuery) return
-  const nextQuery = buildRouteQuery()
-  if (normalizeQuery(route.query) === normalizeQuery(nextQuery)) return
-  router.replace({ query: nextQuery })
+  void replaceRouteQuery()
+})
+
+watch(timelineMonthGroups, () => {
+  void nextTick(observeTimelineMonths)
 }, { deep: true })
 
-watch(items, () => {
-  const currentIds = new Set(items.value.map(item => item.id))
+watch(allItemIds, () => {
+  const currentIds = new Set(allItemIds.value)
   selectedIds.value = selectedIds.value.filter(id => currentIds.has(id))
 })
 
-const tableCols = [
-  { accessorKey: 'selected', header: '', cell: 'selected-cell' },
-  { accessorKey: 'title', header: 'Illustration', cell: 'title-cell' },
-  { accessorKey: 'favorite', header: '', cell: 'favorite-cell' },
-  { accessorKey: 'createdAtLabel', header: 'Created' },
-  { accessorKey: 'authorsLabel', header: 'Authors' },
-  { accessorKey: 'fileLabel', header: 'File' },
-  { accessorKey: 'tags', header: 'Tags', cell: 'tags-cell' },
-]
+useIntersectionObserver(loadMoreTrigger, ([entry]) => {
+  if (entry?.isIntersecting) {
+    void loadMoreTimeline()
+  }
+}, {
+  rootMargin: '900px 0px',
+})
 
-const tableRows = computed(() => items.value.map(item => ({
-  ...item,
-  createdAtLabel: formatDate(item.createdAt),
-  authorsLabel: item.authors.map(author => author.name).join(', ') || '-',
-  fileLabel: item.mainFile ? `${formatFileSize(item.mainFile.fileSizeBytes)} · ${item.mainFile.fileExtension}` : '-',
-})))
+onMounted(() => {
+  void resetTimelineWindow(routeHasCursor.value
+    ? { year: cursorYear.value, month: cursorMonth.value }
+    : undefined)
+})
+
+onBeforeUnmount(() => {
+  if (routeReplaceTimer) clearTimeout(routeReplaceTimer)
+  monthObserver?.disconnect()
+})
 </script>

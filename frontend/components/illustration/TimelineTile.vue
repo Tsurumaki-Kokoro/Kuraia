@@ -1,0 +1,138 @@
+<template>
+  <article
+    class="timeline-tile group"
+    :class="[layout === 'justified' ? 'timeline-tile-justified' : spanClass, selected ? 'timeline-tile-selected' : '']"
+    :style="tileStyle"
+  >
+    <button
+      type="button"
+      class="timeline-tile-media image-tile"
+      :class="layout === 'justified' ? '' : aspectClass"
+      @click="openTile"
+      @touchstart.passive="startLongPress"
+      @touchend="cancelLongPress"
+      @touchcancel="cancelLongPress"
+    >
+      <img
+        v-if="item.mainFile"
+        :src="`/api/images/${item.mainFile.id}/thumbnail`"
+        :alt="item.id"
+        class="h-full w-full object-cover"
+        loading="lazy"
+      >
+      <div v-else class="flex h-full items-center justify-center">
+        <UIcon name="i-heroicons-photo" class="h-8 w-8 text-neutral-400" />
+      </div>
+
+      <div class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2">
+        <div class="flex min-w-0 flex-wrap gap-1">
+          <span v-if="isDuplicate" class="timeline-tile-badge timeline-tile-badge-warning">
+            Duplicate
+          </span>
+          <span
+            v-for="tag in item.tags.slice(0, density === 'dense' ? 1 : 2)"
+            :key="tag.id"
+            class="timeline-tile-badge"
+          >
+            {{ tag.name }}
+          </span>
+          <span v-if="item.tags.length > (density === 'dense' ? 1 : 2)" class="timeline-tile-badge">
+            +{{ item.tags.length - (density === 'dense' ? 1 : 2) }}
+          </span>
+        </div>
+        <UIcon
+          v-if="item.isFavorite"
+          name="i-heroicons-star-solid"
+          class="h-4 w-4 shrink-0 text-amber-300 drop-shadow"
+        />
+      </div>
+    </button>
+
+    <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-2 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+      <button
+        type="button"
+        class="pointer-events-auto timeline-tile-icon"
+        :class="selected ? 'timeline-tile-icon-on' : ''"
+        :aria-pressed="selected"
+        aria-label="Toggle selection"
+        @click="$emit('toggleSelect', item)"
+      >
+        <UIcon :name="selected ? 'i-heroicons-check' : 'i-heroicons-plus'" class="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        class="pointer-events-auto timeline-tile-icon"
+        :class="item.isFavorite ? 'timeline-tile-icon-favorite' : ''"
+        :aria-pressed="item.isFavorite"
+        aria-label="Toggle favorite"
+        @click="$emit('toggleFavorite', item)"
+      >
+        <UIcon :name="item.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'" class="h-4 w-4" />
+      </button>
+    </div>
+  </article>
+</template>
+
+<script setup lang="ts">
+import type { CSSProperties } from 'vue'
+import type { IllustrationTimelineItemDto } from '~/types/api'
+
+const props = defineProps<{
+  item: IllustrationTimelineItemDto
+  selected?: boolean
+  isDuplicate?: boolean
+  density?: 'comfortable' | 'dense'
+  layout?: 'grid' | 'justified'
+  tileStyle?: CSSProperties
+}>()
+
+const emit = defineEmits<{
+  open: [item: IllustrationTimelineItemDto]
+  toggleSelect: [item: IllustrationTimelineItemDto]
+  toggleFavorite: [item: IllustrationTimelineItemDto]
+}>()
+
+let longPressTimer: ReturnType<typeof setTimeout> | undefined
+const suppressOpen = ref(false)
+
+const ratio = computed(() => props.item.mainFile?.aspectRatio || (
+  props.item.mainFile?.width && props.item.mainFile?.height
+    ? props.item.mainFile.width / props.item.mainFile.height
+    : 1
+))
+
+const aspectClass = computed(() => {
+  if (props.layout === 'justified') return ''
+  if (props.density === 'dense') return 'aspect-square'
+  if (ratio.value >= 1.45) return 'aspect-[16/9]'
+  if (ratio.value <= 0.72) return 'aspect-[3/4]'
+  return 'aspect-square'
+})
+
+const spanClass = computed(() => {
+  if (props.layout === 'justified') return ''
+  if (props.density === 'dense') return ''
+  if (ratio.value >= 1.65) return 'sm:col-span-2'
+  if (ratio.value <= 0.58) return 'row-span-2'
+  return ''
+})
+
+function openTile() {
+  if (suppressOpen.value) {
+    suppressOpen.value = false
+    return
+  }
+  emit('open', props.item)
+}
+
+function startLongPress() {
+  longPressTimer = setTimeout(() => {
+    suppressOpen.value = true
+    emit('toggleSelect', props.item)
+  }, 420)
+}
+
+function cancelLongPress() {
+  if (longPressTimer) clearTimeout(longPressTimer)
+}
+</script>
