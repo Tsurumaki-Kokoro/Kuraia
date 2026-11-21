@@ -27,4 +27,7 @@ public class IllustrationQueryParameters
     // 时间线分页使用的时间游标：从哪一年哪一月开始向前取
     public int? FromYear { get; set; }
     public int? FromMonth { get; set; }
+    public int? CursorYear { get; set; }
+    public int? CursorMonth { get; set; }
+    public int? TakeMonths { get; set; }
 }

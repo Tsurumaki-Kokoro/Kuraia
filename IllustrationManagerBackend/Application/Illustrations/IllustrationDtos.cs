@@ -128,3 +128,52 @@ public class IllustrationTimelineResultDto
     public IllustrationTimelineExtraDto Extra { get; set; } = new();
     public IllustrationTimelineDuplicateFilesDto DuplicateFiles { get; set; } = new();
 }
+
+public class IllustrationTimelineWindowDto
+{
+    public List<IllustrationTimelineWindowMonthDto> Months { get; set; } = new();
+    public List<IllustrationTimelineDayDto> Result { get; set; } = new();
+    public IllustrationTimelineExtraDto Extra { get; set; } = new();
+    public IllustrationTimelineDuplicateFilesDto DuplicateFiles { get; set; } = new();
+    public int? NextCursorYear { get; set; }
+    public int? NextCursorMonth { get; set; }
+    public bool HasMore { get; set; }
+}
+
+public class IllustrationTimelineWindowMonthDto
+{
+    public int Year { get; set; }
+    public int Month { get; set; }
+    public int Count { get; set; }
+}
+
+public class IllustrationTimelineIndexDto
+{
+    public long TotalItems { get; set; }
+    public List<IllustrationTimelineYearIndexDto> Years { get; set; } = new();
+    public List<IllustrationTimelineMemoryDto> Memories { get; set; } = new();
+}
+
+public class IllustrationTimelineYearIndexDto
+{
+    public int Year { get; set; }
+    public int Count { get; set; }
+    public Guid? CoverFileId { get; set; }
+    public List<IllustrationTimelineMonthIndexDto> Months { get; set; } = new();
+}
+
+public class IllustrationTimelineMonthIndexDto
+{
+    public int Month { get; set; }
+    public int Count { get; set; }
+    public Guid? CoverFileId { get; set; }
+}
+
+public class IllustrationTimelineMemoryDto
+{
+    public string Label { get; set; } = null!;
+    public int Year { get; set; }
+    public DateTimeOffset Date { get; set; }
+    public int Count { get; set; }
+    public List<Guid> CoverFileIds { get; set; } = new();
+}

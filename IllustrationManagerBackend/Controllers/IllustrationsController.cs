@@ -105,6 +105,94 @@ public class IllustrationsController : ControllerBase
         return Ok(paged.Items.FirstOrDefault() ?? new IllustrationTimelineResultDto());
     }
 
+    [HttpGet("timeline/window")]
+    public async Task<ActionResult<IllustrationTimelineWindowDto>> GetIllustrationsTimelineWindow(
+        [FromQuery] int? cursorYear = null,
+        [FromQuery] int? cursorMonth = null,
+        [FromQuery] int? takeMonths = null,
+        [FromQuery] int? fromYear = null,
+        [FromQuery] int? fromMonth = null,
+        [FromQuery] List<Guid>? tagIds = null,
+        [FromQuery] List<string>? tagNames = null,
+        [FromQuery] string? category = null,
+        [FromQuery] bool? isFavorite = null,
+        [FromQuery(Name = "search")] string? searchText = null,
+        [FromQuery] List<Guid>? authorIds = null,
+        [FromQuery] List<string>? authorNames = null,
+        [FromQuery] string? source = null,
+        [FromQuery] bool? hasMissingFiles = null,
+        [FromQuery] bool? hasDuplicates = null,
+        [FromQuery] bool includeDeleted = false,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new IllustrationQueryParameters
+        {
+            Page = 1,
+            PageSize = int.MaxValue,
+            SortBy = "createdAt",
+            SortDirection = "desc",
+            TagIds = tagIds,
+            TagNames = tagNames,
+            Category = category,
+            IsFavorite = isFavorite,
+            Search = searchText,
+            IncludeDeleted = includeDeleted,
+            OnlyDeleted = false,
+            FromYear = fromYear,
+            FromMonth = fromMonth,
+            CursorYear = cursorYear,
+            CursorMonth = cursorMonth,
+            TakeMonths = takeMonths,
+            AuthorIds = authorIds,
+            AuthorNames = authorNames,
+            Source = source,
+            HasMissingFiles = hasMissingFiles,
+            HasDuplicates = hasDuplicates
+        };
+
+        var result = await _illustrationQueryService.GetIllustrationsTimelineWindowAsync(query, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("timeline/index")]
+    public async Task<ActionResult<IllustrationTimelineIndexDto>> GetIllustrationsTimelineIndex(
+        [FromQuery] List<Guid>? tagIds = null,
+        [FromQuery] List<string>? tagNames = null,
+        [FromQuery] string? category = null,
+        [FromQuery] bool? isFavorite = null,
+        [FromQuery(Name = "search")] string? searchText = null,
+        [FromQuery] List<Guid>? authorIds = null,
+        [FromQuery] List<string>? authorNames = null,
+        [FromQuery] string? source = null,
+        [FromQuery] bool? hasMissingFiles = null,
+        [FromQuery] bool? hasDuplicates = null,
+        [FromQuery] bool includeDeleted = false,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new IllustrationQueryParameters
+        {
+            Page = 1,
+            PageSize = int.MaxValue,
+            SortBy = "createdAt",
+            SortDirection = "desc",
+            TagIds = tagIds,
+            TagNames = tagNames,
+            Category = category,
+            IsFavorite = isFavorite,
+            Search = searchText,
+            IncludeDeleted = includeDeleted,
+            OnlyDeleted = false,
+            AuthorIds = authorIds,
+            AuthorNames = authorNames,
+            Source = source,
+            HasMissingFiles = hasMissingFiles,
+            HasDuplicates = hasDuplicates
+        };
+
+        var result = await _illustrationQueryService.GetIllustrationsTimelineIndexAsync(query, cancellationToken);
+        return Ok(result);
+    }
+
     [HttpGet("trash")]
     public async Task<ActionResult<PagedResult<IllustrationListItemDto>>> GetDeletedIllustrations(
         [FromQuery] int page = 1,

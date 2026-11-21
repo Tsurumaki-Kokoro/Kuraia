@@ -1,4 +1,5 @@
 using IllustrationManagerBackend.Application.Illustrations;
+using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,90 +24,10 @@ public class IllustrationQueryService : IIllustrationQueryService
         var page = query.Page <= 0 ? 1 : query.Page;
         var pageSize = query.PageSize <= 0 ? DefaultPageSize : Math.Min(query.PageSize, MaxPageSize);
 
-        var illustrations = _dbContext.Illustrations.AsQueryable();
-
-        // Soft delete filtering
-        if (query.OnlyDeleted)
-        {
-            illustrations = illustrations.Where(i => i.IsDeleted);
-        }
-        else if (!query.IncludeDeleted)
-        {
-            illustrations = illustrations.Where(i => !i.IsDeleted);
-        }
-
-        // Filtering
-        if (query.IsFavorite.HasValue)
-        {
-            illustrations = illustrations.Where(i => i.IsFavorite == query.IsFavorite.Value);
-        }
-
-        if (query.TagIds is { Count: > 0 })
-        {
-            var tagIds = query.TagIds;
-            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => tagIds.Contains(it.TagId)));
-        }
-
-        if (query.TagNames is { Count: > 0 })
-        {
-            var tagNames = query.TagNames.Select(n => n.ToLower()).ToList();
-            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => tagNames.Contains(it.Tag.Name.ToLower())));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Category))
-        {
-            var category = query.Category;
-            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => it.Tag.Category == category));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var search = query.Search.Trim();
-            illustrations = illustrations.Where(i =>
-                (i.Title != null && EF.Functions.Like(i.Title, $"%{search}%")) ||
-                (i.Description != null && EF.Functions.Like(i.Description, $"%{search}%")));
-        }
-
-        if (query.AuthorIds is { Count: > 0 })
-        {
-            var authorIds = query.AuthorIds;
-            illustrations = illustrations.Where(i => i.IllustrationAuthors.Any(ia => authorIds.Contains(ia.AuthorId)));
-        }
-
-        if (query.AuthorNames is { Count: > 0 })
-        {
-            var authorNames = query.AuthorNames.Select(n => n.ToLower()).ToList();
-            illustrations = illustrations.Where(i => i.IllustrationAuthors.Any(ia => authorNames.Contains(ia.Author.Name.ToLower())));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Source))
-        {
-            var source = query.Source;
-            illustrations = illustrations.Where(i => i.Source == source);
-        }
-
-        if (query.HasMissingFiles == true)
-        {
-            illustrations = illustrations.Where(i => i.Files.Any(f => f.IsMissing));
-        }
-
-        if (query.HasDuplicates == true)
-        {
-            var duplicateChecksums = await _dbContext.IllustrationFiles
-                .GroupBy(f => f.Checksum)
-                .Where(g => g.Count() > 1)
-                .Select(g => g.Key)
-                .ToListAsync(cancellationToken);
-
-            if (duplicateChecksums.Count > 0)
-            {
-                illustrations = illustrations.Where(i => i.Files.Any(f => duplicateChecksums.Contains(f.Checksum)));
-            }
-            else
-            {
-                illustrations = illustrations.Where(i => false);
-            }
-        }
+        var illustrations = await ApplyFiltersAsync(
+            _dbContext.Illustrations.AsQueryable(),
+            query,
+            cancellationToken);
 
         // Sorting - rely on provider mapping for DateTimeOffset
         var sortBy = (query.SortBy ?? "createdAt").ToLowerInvariant();
@@ -201,9 +122,264 @@ public class IllustrationQueryService : IIllustrationQueryService
         var page = 1; // timeline 不再使用 page/pageSize，全部由时间游标控制
         var pageSize = int.MaxValue;
 
-        var illustrations = _dbContext.Illustrations.AsQueryable();
+        var illustrations = await ApplyFiltersAsync(
+            _dbContext.Illustrations.AsQueryable(),
+            query,
+            cancellationToken);
 
-        // Soft delete filtering
+        // 先按创建时间倒序排序（最新在前）
+        illustrations = illustrations.OrderByDescending(i => i.CreatedAt);
+
+        // 如果没有指定 FromYear/FromMonth，则默认使用当前年月
+        var baseTime = DateTimeOffset.UtcNow;
+        var targetYear = query.FromYear ?? baseTime.Year;
+        var targetMonth = query.FromMonth ?? baseTime.Month;
+
+        // 只查询指定年-月内的数据
+        var monthStart = new DateTimeOffset(targetYear, targetMonth, 1, 0, 0, 0, TimeSpan.Zero);
+        var nextMonthStart = monthStart.AddMonths(1);
+
+        illustrations = illustrations.Where(i => i.CreatedAt >= monthStart && i.CreatedAt < nextMonthStart);
+
+        var pageItems = await illustrations
+            .Select(i => new TimelineProjection
+            {
+                Id = i.Id,
+                IsFavorite = i.IsFavorite,
+                CreatedAt = i.CreatedAt,
+                Tags = i.IllustrationTags
+                    .Select(it => new TimelineTagProjection
+                    {
+                        TagId = it.TagId,
+                        Name = it.Tag.Name,
+                        Category = it.Tag.Category
+                    })
+                    .ToList(),
+                MainFile = i.Files
+                    .OrderBy(f => f.LastModified)
+                    .Select(f => new TimelineFileProjection
+                    {
+                        Id = f.Id,
+                        Width = f.Width,
+                        Height = f.Height,
+                        AspectRatio = f.AspectRatio
+                    })
+                    .FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+
+        var timelineResult = await BuildTimelineResultAsync(pageItems, cancellationToken);
+
+        return new PagedResult<IllustrationTimelineResultDto>
+        {
+            Page = page,
+            PageSize = pageSize,
+            TotalItems = pageItems.Count,
+            TotalPages = 1,
+            Items = new List<IllustrationTimelineResultDto> { timelineResult }
+        };
+    }
+
+    public async Task<IllustrationTimelineWindowDto> GetIllustrationsTimelineWindowAsync(
+        IllustrationQueryParameters query,
+        CancellationToken cancellationToken = default)
+    {
+        var takeMonths = Math.Clamp(query.TakeMonths ?? 3, 1, 6);
+
+        var illustrations = await ApplyFiltersAsync(
+            _dbContext.Illustrations.AsQueryable(),
+            query,
+            cancellationToken);
+
+        var createdAtRows = await illustrations
+            .Select(i => i.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        var monthCandidates = createdAtRows
+            .GroupBy(createdAt => new { createdAt.Year, createdAt.Month })
+            .Select(group => new IllustrationTimelineWindowMonthDto
+            {
+                Year = group.Key.Year,
+                Month = group.Key.Month,
+                Count = group.Count()
+            })
+            .OrderByDescending(month => month.Year)
+            .ThenByDescending(month => month.Month)
+            .ToList();
+
+        if (monthCandidates.Count == 0)
+        {
+            return new IllustrationTimelineWindowDto();
+        }
+
+        var cursorYear = query.CursorYear ?? query.FromYear;
+        var cursorMonth = query.CursorMonth ?? query.FromMonth;
+        var startIndex = 0;
+
+        if (cursorYear.HasValue && cursorMonth.HasValue)
+        {
+            var cursorStart = new DateTimeOffset(cursorYear.Value, cursorMonth.Value, 1, 0, 0, 0, TimeSpan.Zero);
+            startIndex = monthCandidates.FindIndex(month => GetMonthStart(month.Year, month.Month) <= cursorStart);
+
+            if (startIndex < 0)
+            {
+                return new IllustrationTimelineWindowDto();
+            }
+        }
+
+        var selectedMonths = monthCandidates
+            .Skip(startIndex)
+            .Take(takeMonths)
+            .ToList();
+
+        if (selectedMonths.Count == 0)
+        {
+            return new IllustrationTimelineWindowDto();
+        }
+
+        var selectedMonthSet = selectedMonths
+            .Select(month => (month.Year, month.Month))
+            .ToHashSet();
+
+        var newestMonthStart = GetMonthStart(selectedMonths[0].Year, selectedMonths[0].Month);
+        var oldestMonthStart = GetMonthStart(selectedMonths[^1].Year, selectedMonths[^1].Month);
+        var newestMonthEnd = newestMonthStart.AddMonths(1);
+
+        var pageItems = await illustrations
+            .Where(i => i.CreatedAt >= oldestMonthStart && i.CreatedAt < newestMonthEnd)
+            .OrderByDescending(i => i.CreatedAt)
+            .Select(i => new TimelineProjection
+            {
+                Id = i.Id,
+                IsFavorite = i.IsFavorite,
+                CreatedAt = i.CreatedAt,
+                Tags = i.IllustrationTags
+                    .Select(it => new TimelineTagProjection
+                    {
+                        TagId = it.TagId,
+                        Name = it.Tag.Name,
+                        Category = it.Tag.Category
+                    })
+                    .ToList(),
+                MainFile = i.Files
+                    .OrderBy(f => f.LastModified)
+                    .Select(f => new TimelineFileProjection
+                    {
+                        Id = f.Id,
+                        Width = f.Width,
+                        Height = f.Height,
+                        AspectRatio = f.AspectRatio
+                    })
+                    .FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+
+        pageItems = pageItems
+            .Where(item => selectedMonthSet.Contains((item.CreatedAt.Year, item.CreatedAt.Month)))
+            .ToList();
+
+        var timelineResult = await BuildTimelineResultAsync(pageItems, cancellationToken);
+        var nextMonthIndex = startIndex + selectedMonths.Count;
+        var nextMonth = nextMonthIndex < monthCandidates.Count ? monthCandidates[nextMonthIndex] : null;
+
+        return new IllustrationTimelineWindowDto
+        {
+            Months = selectedMonths,
+            Result = timelineResult.Result,
+            Extra = timelineResult.Extra,
+            DuplicateFiles = timelineResult.DuplicateFiles,
+            NextCursorYear = nextMonth?.Year,
+            NextCursorMonth = nextMonth?.Month,
+            HasMore = nextMonth != null
+        };
+    }
+
+    public async Task<IllustrationTimelineIndexDto> GetIllustrationsTimelineIndexAsync(
+        IllustrationQueryParameters query,
+        CancellationToken cancellationToken = default)
+    {
+        var illustrations = await ApplyFiltersAsync(
+            _dbContext.Illustrations.AsQueryable(),
+            query,
+            cancellationToken);
+
+        var rows = await illustrations
+            .OrderByDescending(i => i.CreatedAt)
+            .Select(i => new TimelineIndexProjection
+            {
+                CreatedAt = i.CreatedAt,
+                CoverFileId = i.Files
+                    .OrderBy(f => f.LastModified)
+                    .Select(f => (Guid?)f.Id)
+                    .FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+
+        var result = new IllustrationTimelineIndexDto
+        {
+            TotalItems = rows.Count
+        };
+
+        var yearGroups = rows
+            .GroupBy(r => r.CreatedAt.Year)
+            .OrderByDescending(g => g.Key)
+            .ToList();
+
+        foreach (var yearGroup in yearGroups)
+        {
+            result.Years.Add(new IllustrationTimelineYearIndexDto
+            {
+                Year = yearGroup.Key,
+                Count = yearGroup.Count(),
+                CoverFileId = yearGroup.Select(r => r.CoverFileId).FirstOrDefault(id => id.HasValue),
+                Months = yearGroup
+                    .GroupBy(r => r.CreatedAt.Month)
+                    .OrderByDescending(g => g.Key)
+                    .Select(g => new IllustrationTimelineMonthIndexDto
+                    {
+                        Month = g.Key,
+                        Count = g.Count(),
+                        CoverFileId = g.Select(r => r.CoverFileId).FirstOrDefault(id => id.HasValue)
+                    })
+                    .ToList()
+            });
+        }
+
+        var currentYear = DateTimeOffset.UtcNow.Year;
+        result.Memories = yearGroups
+            .Where(g => g.Key < currentYear)
+            .Take(6)
+            .Select(g =>
+            {
+                var yearsAgo = currentYear - g.Key;
+                var first = g.First();
+
+                return new IllustrationTimelineMemoryDto
+                {
+                    Label = yearsAgo == 1 ? "1 year ago" : $"{yearsAgo} years ago",
+                    Year = g.Key,
+                    Date = first.CreatedAt,
+                    Count = g.Count(),
+                    CoverFileIds = g
+                        .Select(r => r.CoverFileId)
+                        .Where(id => id.HasValue)
+                        .Select(id => id!.Value)
+                        .Distinct()
+                        .Take(3)
+                        .ToList()
+                };
+            })
+            .Where(m => m.CoverFileIds.Count > 0)
+            .ToList();
+
+        return result;
+    }
+
+    private async Task<IQueryable<Illustration>> ApplyFiltersAsync(
+        IQueryable<Illustration> illustrations,
+        IllustrationQueryParameters query,
+        CancellationToken cancellationToken)
+    {
         if (query.OnlyDeleted)
         {
             illustrations = illustrations.Where(i => i.IsDeleted);
@@ -213,7 +389,6 @@ public class IllustrationQueryService : IIllustrationQueryService
             illustrations = illustrations.Where(i => !i.IsDeleted);
         }
 
-        // Filtering
         if (query.IsFavorite.HasValue)
         {
             illustrations = illustrations.Where(i => i.IsFavorite == query.IsFavorite.Value);
@@ -276,164 +451,12 @@ public class IllustrationQueryService : IIllustrationQueryService
                 .Select(g => g.Key)
                 .ToListAsync(cancellationToken);
 
-            if (duplicateChecksums.Count > 0)
-            {
-                illustrations = illustrations.Where(i => i.Files.Any(f => duplicateChecksums.Contains(f.Checksum)));
-            }
-            else
-            {
-                illustrations = illustrations.Where(i => false);
-            }
+            illustrations = duplicateChecksums.Count > 0
+                ? illustrations.Where(i => i.Files.Any(f => duplicateChecksums.Contains(f.Checksum)))
+                : illustrations.Where(i => false);
         }
 
-        // 先按创建时间倒序排序（最新在前）
-        illustrations = illustrations.OrderByDescending(i => i.CreatedAt);
-
-        // 如果没有指定 FromYear/FromMonth，则默认使用当前年月
-        var baseTime = DateTimeOffset.UtcNow;
-        var targetYear = query.FromYear ?? baseTime.Year;
-        var targetMonth = query.FromMonth ?? baseTime.Month;
-
-        // 只查询指定年-月内的数据
-        var monthStart = new DateTimeOffset(targetYear, targetMonth, 1, 0, 0, 0, TimeSpan.Zero);
-        var nextMonthStart = monthStart.AddMonths(1);
-
-        illustrations = illustrations.Where(i => i.CreatedAt >= monthStart && i.CreatedAt < nextMonthStart);
-
-        var pageItems = await illustrations
-            .Select(i => new TimelineProjection
-            {
-                Id = i.Id,
-                IsFavorite = i.IsFavorite,
-                CreatedAt = i.CreatedAt,
-                Tags = i.IllustrationTags
-                    .Select(it => new TimelineTagProjection
-                    {
-                        TagId = it.TagId,
-                        Name = it.Tag.Name,
-                        Category = it.Tag.Category
-                    })
-                    .ToList(),
-                MainFile = i.Files
-                    .OrderBy(f => f.LastModified)
-                    .Select(f => new TimelineFileProjection
-                    {
-                        Id = f.Id,
-                        Width = f.Width,
-                        Height = f.Height,
-                        AspectRatio = f.AspectRatio
-                    })
-                    .FirstOrDefault()
-            })
-            .ToListAsync(cancellationToken);
-
-        // 按“年-月”分组，并按最新月份到最旧月份倒序（这里通常只有一个月）
-        var monthGroups = pageItems
-            .GroupBy(x => new { x.CreatedAt.Year, x.CreatedAt.Month })
-            .OrderByDescending(g => g.Key.Year)
-            .ThenByDescending(g => g.Key.Month)
-            .ToList();
-
-        var timelineResult = new IllustrationTimelineResultDto();
-
-        foreach (var monthGroup in monthGroups)
-        {
-            var year = monthGroup.Key.Year;
-            var month = monthGroup.Key.Month;
-
-            var dayGroups = monthGroup
-                .GroupBy(x => x.CreatedAt.Date)
-                .OrderByDescending(g => g.Key)
-                .ToList();
-
-            foreach (var group in dayGroups)
-            {
-                var day = group.Key;
-                var dayString = day.ToString("yyyy-MM-dd");
-                var dayBoundary = new DateTimeOffset(day.Year, day.Month, day.Day, 0, 0, 0, TimeSpan.Zero);
-
-                var dayDto = new IllustrationTimelineDayDto
-                {
-                    Day = dayString
-                };
-
-                foreach (var item in group)
-                {
-                    var timelineItem = new IllustrationTimelineItemDto
-                    {
-                        Id = item.Id,
-                        IsFavorite = item.IsFavorite,
-                        MainFile = item.MainFile == null
-                            ? null
-                            : new IllustrationTimelineFileDto
-                            {
-                                Id = item.MainFile.Id,
-                                Width = item.MainFile.Width,
-                                Height = item.MainFile.Height,
-                                AspectRatio = item.MainFile.AspectRatio
-                            },
-                        Tags = item.Tags
-                            .Select(t => new IllustrationTimelineTagDto
-                            {
-                                Id = t.TagId,
-                                Name = t.Name,
-                                Category = t.Category
-                            })
-                            .ToList()
-                    };
-
-                    dayDto.List.Add(timelineItem);
-                }
-
-                timelineResult.Result.Add(dayDto);
-
-                timelineResult.Extra.Days[dayBoundary.ToString("O")] = new IllustrationTimelineExtraDayInfoDto
-                {
-                    Count = group.Count(),
-                    Year = year,
-                    Month = month,
-                    M = dayBoundary
-                };
-            }
-        }
-
-        // Duplicate files 仍然基于当前月份内的主文件
-        var mainFileIds = pageItems
-            .Where(p => p.MainFile != null)
-            .Select(p => p.MainFile!.Id)
-            .ToList();
-
-        if (mainFileIds.Count > 0)
-        {
-            var fileChecksums = await _dbContext.IllustrationFiles
-                .Where(f => mainFileIds.Contains(f.Id))
-                .GroupBy(f => f.Checksum)
-                .Select(g => new DuplicateFileProjection
-                {
-                    Checksum = g.Key,
-                    IllustrationIds = g.Select(f => f.IllustrationId).Distinct().ToList()
-                })
-                .ToListAsync(cancellationToken);
-
-            foreach (var entry in fileChecksums)
-            {
-                if (!timelineResult.DuplicateFiles.DuplicateFiles.ContainsKey(entry.Checksum))
-                {
-                    timelineResult.DuplicateFiles.DuplicateFiles[entry.Checksum] = new List<Guid>();
-                }
-
-                timelineResult.DuplicateFiles.DuplicateFiles[entry.Checksum].AddRange(entry.IllustrationIds);
-            }
-        }
-
-        return new PagedResult<IllustrationTimelineResultDto>
-        {
-            Page = page,
-            PageSize = pageSize,
-            TotalItems = pageItems.Count,
-            TotalPages = 1,
-            Items = new List<IllustrationTimelineResultDto> { timelineResult }
-        };
+        return illustrations;
     }
 
     private sealed class TimelineProjection
@@ -464,6 +487,116 @@ public class IllustrationQueryService : IIllustrationQueryService
     {
         public string Checksum { get; init; } = null!;
         public List<Guid> IllustrationIds { get; init; } = new();
+    }
+
+    private sealed class TimelineIndexProjection
+    {
+        public DateTimeOffset CreatedAt { get; init; }
+        public Guid? CoverFileId { get; init; }
+    }
+
+    private static DateTimeOffset GetMonthStart(int year, int month)
+    {
+        return new DateTimeOffset(year, month, 1, 0, 0, 0, TimeSpan.Zero);
+    }
+
+    private async Task<IllustrationTimelineResultDto> BuildTimelineResultAsync(
+        IReadOnlyCollection<TimelineProjection> pageItems,
+        CancellationToken cancellationToken)
+    {
+        var timelineResult = new IllustrationTimelineResultDto();
+        var monthGroups = pageItems
+            .GroupBy(x => new { x.CreatedAt.Year, x.CreatedAt.Month })
+            .OrderByDescending(g => g.Key.Year)
+            .ThenByDescending(g => g.Key.Month)
+            .ToList();
+
+        foreach (var monthGroup in monthGroups)
+        {
+            var year = monthGroup.Key.Year;
+            var month = monthGroup.Key.Month;
+            var dayGroups = monthGroup
+                .GroupBy(x => x.CreatedAt.Date)
+                .OrderByDescending(g => g.Key)
+                .ToList();
+
+            foreach (var group in dayGroups)
+            {
+                var day = group.Key;
+                var dayBoundary = new DateTimeOffset(day.Year, day.Month, day.Day, 0, 0, 0, TimeSpan.Zero);
+                var dayDto = new IllustrationTimelineDayDto
+                {
+                    Day = day.ToString("yyyy-MM-dd")
+                };
+
+                foreach (var item in group)
+                {
+                    dayDto.List.Add(new IllustrationTimelineItemDto
+                    {
+                        Id = item.Id,
+                        IsFavorite = item.IsFavorite,
+                        MainFile = item.MainFile == null
+                            ? null
+                            : new IllustrationTimelineFileDto
+                            {
+                                Id = item.MainFile.Id,
+                                Width = item.MainFile.Width,
+                                Height = item.MainFile.Height,
+                                AspectRatio = item.MainFile.AspectRatio
+                            },
+                        Tags = item.Tags
+                            .Select(t => new IllustrationTimelineTagDto
+                            {
+                                Id = t.TagId,
+                                Name = t.Name,
+                                Category = t.Category
+                            })
+                            .ToList()
+                    });
+                }
+
+                timelineResult.Result.Add(dayDto);
+                timelineResult.Extra.Days[dayBoundary.ToString("O")] = new IllustrationTimelineExtraDayInfoDto
+                {
+                    Count = group.Count(),
+                    Year = year,
+                    Month = month,
+                    M = dayBoundary
+                };
+            }
+        }
+
+        var mainFileIds = pageItems
+            .Where(p => p.MainFile != null)
+            .Select(p => p.MainFile!.Id)
+            .ToList();
+
+        if (mainFileIds.Count == 0)
+        {
+            return timelineResult;
+        }
+
+        var fileChecksums = await _dbContext.IllustrationFiles
+            .Where(f => mainFileIds.Contains(f.Id))
+            .GroupBy(f => f.Checksum)
+            .Select(g => new DuplicateFileProjection
+            {
+                Checksum = g.Key,
+                IllustrationIds = g.Select(f => f.IllustrationId).Distinct().ToList()
+            })
+            .ToListAsync(cancellationToken);
+
+        foreach (var entry in fileChecksums)
+        {
+            if (!timelineResult.DuplicateFiles.DuplicateFiles.ContainsKey(entry.Checksum))
+            {
+                timelineResult.DuplicateFiles.DuplicateFiles[entry.Checksum] = new List<Guid>();
+            }
+
+            timelineResult.DuplicateFiles.DuplicateFiles[entry.Checksum].AddRange(entry.IllustrationIds);
+        }
+
+        return timelineResult;
     }
 
     public async Task<IllustrationDetailDto?> GetIllustrationByIdAsync(

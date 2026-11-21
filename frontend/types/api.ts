@@ -80,6 +80,9 @@ export interface IllustrationQueryParams {
   includeDeleted?: boolean
   fromYear?: number
   fromMonth?: number
+  cursorYear?: number
+  cursorMonth?: number
+  takeMonths?: number
 }
 
 export interface UpdateIllustrationRequest {
@@ -164,6 +167,49 @@ export interface IllustrationTimelineResultDto {
   result: IllustrationTimelineDayDto[]
   extra: IllustrationTimelineExtraDto
   duplicateFiles: IllustrationTimelineDuplicateFilesDto
+}
+
+export interface IllustrationTimelineWindowDto {
+  months: IllustrationTimelineWindowMonthDto[]
+  result: IllustrationTimelineDayDto[]
+  extra: IllustrationTimelineExtraDto
+  duplicateFiles: IllustrationTimelineDuplicateFilesDto
+  nextCursorYear?: number
+  nextCursorMonth?: number
+  hasMore: boolean
+}
+
+export interface IllustrationTimelineWindowMonthDto {
+  year: number
+  month: number
+  count: number
+}
+
+export interface IllustrationTimelineIndexDto {
+  totalItems: number
+  years: IllustrationTimelineYearIndexDto[]
+  memories: IllustrationTimelineMemoryDto[]
+}
+
+export interface IllustrationTimelineYearIndexDto {
+  year: number
+  count: number
+  coverFileId?: string
+  months: IllustrationTimelineMonthIndexDto[]
+}
+
+export interface IllustrationTimelineMonthIndexDto {
+  month: number
+  count: number
+  coverFileId?: string
+}
+
+export interface IllustrationTimelineMemoryDto {
+  label: string
+  year: number
+  date: string
+  count: number
+  coverFileIds: string[]
 }
 
 // ---- Tags ----

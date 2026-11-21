@@ -19,4 +19,12 @@ public interface IIllustrationQueryService
     Task<PagedResult<IllustrationTimelineResultDto>> GetIllustrationsTimelineAsync(
         IllustrationQueryParameters query,
         CancellationToken cancellationToken = default);
+
+    Task<IllustrationTimelineWindowDto> GetIllustrationsTimelineWindowAsync(
+        IllustrationQueryParameters query,
+        CancellationToken cancellationToken = default);
+
+    Task<IllustrationTimelineIndexDto> GetIllustrationsTimelineIndexAsync(
+        IllustrationQueryParameters query,
+        CancellationToken cancellationToken = default);
 }
