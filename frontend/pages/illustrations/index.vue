@@ -15,10 +15,10 @@
       </div>
 
       <UInput
-        v-model="search"
+        v-model="searchInput"
         class="gallery-search"
         icon="i-heroicons-magnifying-glass"
-        placeholder="Search illustrations, notes, or context"
+        placeholder="Search title, filename, tag, or author"
       />
 
       <div class="gallery-actions">
@@ -103,20 +103,105 @@
       </div>
     </section>
 
+    <div class="gallery-quick-filters">
+      <button
+        type="button"
+        class="quick-pill"
+        :class="{ 'quick-pill-on': showFavorites }"
+        @click="showFavorites = !showFavorites"
+      >
+        <UIcon :name="showFavorites ? 'i-heroicons-star-solid' : 'i-heroicons-star'" class="h-3.5 w-3.5" />
+        <span>Favorites</span>
+      </button>
+
+      <span class="quick-pill-divider" />
+
+      <button
+        v-for="opt in orientationOptions"
+        :key="opt.value"
+        type="button"
+        class="quick-pill"
+        :class="{ 'quick-pill-on': selectedOrientation === opt.value }"
+        @click="toggleOrientation(opt.value)"
+      >
+        <UIcon :name="opt.icon" class="h-3.5 w-3.5" />
+        <span>{{ opt.label }}</span>
+      </button>
+
+      <span class="quick-pill-divider" />
+
+      <button
+        v-for="preset in resolutionPresets"
+        :key="preset.value"
+        type="button"
+        class="quick-pill"
+        :class="{ 'quick-pill-on': selectedResolution === preset.value }"
+        @click="toggleResolution(preset.value)"
+      >
+        <span>{{ preset.label }}</span>
+      </button>
+
+      <span class="quick-pill-divider" />
+
+      <button
+        type="button"
+        class="quick-pill"
+        :class="{ 'quick-pill-on': showUntagged }"
+        @click="showUntagged = !showUntagged"
+      >
+        <UIcon name="i-heroicons-tag" class="h-3.5 w-3.5" />
+        <span>Untagged</span>
+      </button>
+
+      <button
+        type="button"
+        class="quick-pill"
+        :class="{ 'quick-pill-on': showMultiFile }"
+        @click="showMultiFile = !showMultiFile"
+      >
+        <UIcon name="i-heroicons-square-2-stack" class="h-3.5 w-3.5" />
+        <span>Multi-file</span>
+      </button>
+    </div>
+
     <div v-if="activeFilterCount" class="gallery-filter-strip">
-      <button v-if="search" type="button" class="filter-chip" @click="search = ''">
+      <button v-if="search" type="button" class="filter-chip" @click="search = ''; searchInput = ''">
         "{{ search }}" <span class="filter-chip-x">x</span>
       </button>
       <button v-if="selectedSource !== allSourcesValue" type="button" class="filter-chip" @click="selectedSource = allSourcesValue">
         {{ selectedSource }} <span class="filter-chip-x">x</span>
       </button>
-      <button v-for="tagId in selectedTags" :key="tagId" type="button" class="filter-chip" @click="removeTag(tagId)">
+      <button v-if="selectedOrientation" type="button" class="filter-chip" @click="selectedOrientation = ''">
+        {{ orientationLabel(selectedOrientation) }} <span class="filter-chip-x">x</span>
+      </button>
+      <button v-if="selectedResolution" type="button" class="filter-chip" @click="selectedResolution = ''">
+        {{ resolutionLabel(selectedResolution) }} <span class="filter-chip-x">x</span>
+      </button>
+      <button v-if="minWidth" type="button" class="filter-chip" @click="minWidth = undefined; minWidthInput = ''">
+        W ≥ {{ minWidth }} <span class="filter-chip-x">x</span>
+      </button>
+      <button v-if="minHeight" type="button" class="filter-chip" @click="minHeight = undefined; minHeightInput = ''">
+        H ≥ {{ minHeight }} <span class="filter-chip-x">x</span>
+      </button>
+      <button v-for="ext in selectedExtensions" :key="ext" type="button" class="filter-chip" @click="toggleExtension(ext)">
+        .{{ ext }} <span class="filter-chip-x">x</span>
+      </button>
+      <button v-if="selectedCategory" type="button" class="filter-chip" @click="selectedCategory = allCategoriesValue">
+        Category: {{ selectedCategory }} <span class="filter-chip-x">x</span>
+      </button>
+      <button v-for="tagId in selectedTags" :key="`inc-${tagId}`" type="button" class="filter-chip" @click="removeTag(tagId)">
         {{ tagLabel(tagId) }} <span class="filter-chip-x">x</span>
+      </button>
+      <button v-for="tagId in excludedTags" :key="`exc-${tagId}`" type="button" class="filter-chip" @click="removeExcludedTag(tagId)">
+        -{{ tagLabel(tagId) }} <span class="filter-chip-x">x</span>
       </button>
       <button v-for="authorId in selectedAuthors" :key="authorId" type="button" class="filter-chip" @click="removeAuthor(authorId)">
         {{ authorLabel(authorId) }} <span class="filter-chip-x">x</span>
       </button>
       <button v-if="showFavorites" type="button" class="filter-chip" @click="showFavorites = false">Favorites <span class="filter-chip-x">x</span></button>
+      <button v-if="showUntagged" type="button" class="filter-chip" @click="showUntagged = false">Untagged <span class="filter-chip-x">x</span></button>
+      <button v-if="showUnattributed" type="button" class="filter-chip" @click="showUnattributed = false">Unattributed <span class="filter-chip-x">x</span></button>
+      <button v-if="showMultiFile" type="button" class="filter-chip" @click="showMultiFile = false">Multi-file <span class="filter-chip-x">x</span></button>
       <button v-if="showMissing" type="button" class="filter-chip" @click="showMissing = false">Missing <span class="filter-chip-x">x</span></button>
       <button v-if="showDuplicates" type="button" class="filter-chip" @click="showDuplicates = false">Duplicates <span class="filter-chip-x">x</span></button>
       <button type="button" class="text-[12px] underline" style="color: var(--app-muted);" @click="clearFilters">Clear all</button>
@@ -189,6 +274,7 @@
                   @open="openQuickView"
                   @toggle-select="(item, event) => toggleSelected(item.id, event)"
                   @toggle-favorite="toggleFavorite"
+                  @filter-tag="addTagFilter"
                 />
               </section>
             </div>
@@ -205,6 +291,7 @@
             @open="openQuickView"
             @toggle-select="(item, event) => toggleSelected(item.id, event)"
             @toggle-favorite="toggleFavorite"
+            @filter-tag="addTagFilter"
           />
         </section>
 
@@ -305,46 +392,180 @@
       </div>
     </section>
 
-    <USlideover v-model:open="filtersOpen" title="Filters" description="Narrow the current timeline without leaving the gallery." :ui="{ content: 'max-w-md' }">
+    <USlideover v-model:open="filtersOpen" title="Filters" description="Refine by visual specs, tags, authors, and library health." :ui="{ content: 'max-w-md' }">
       <template #body>
         <div class="space-y-5">
-          <UFormField label="Tags">
-            <USelectMenu
-              v-model="selectedTags"
-              v-model:search-term="tagSearch"
-              :items="tagOptions"
-              value-key="value"
-              multiple
-              :search-input="{ placeholder: 'Search tags...' }"
-              placeholder="Filter tags"
-            />
-          </UFormField>
-          <UFormField label="Authors">
-            <USelectMenu
-              v-model="selectedAuthors"
-              v-model:search-term="authorSearch"
-              :items="authorOptions"
-              value-key="value"
-              multiple
-              :search-input="{ placeholder: 'Search authors...' }"
-              placeholder="Filter authors"
-            />
-          </UFormField>
+          <!-- 1. Visual Specs -->
+          <section class="filter-section">
+            <h3 class="filter-section-title">Visual specs</h3>
 
-          <div class="space-y-2">
-            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showFavorites }" @click="showFavorites = !showFavorites">
-              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-star" class="h-4 w-4" /> Favorites</span>
-              <UIcon v-if="showFavorites" name="i-heroicons-check" class="h-4 w-4" />
-            </button>
-            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMissing }" @click="showMissing = !showMissing">
-              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-exclamation-triangle" class="h-4 w-4" /> Missing files</span>
-              <UIcon v-if="showMissing" name="i-heroicons-check" class="h-4 w-4" />
-            </button>
-            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showDuplicates }" @click="showDuplicates = !showDuplicates">
-              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-document-duplicate" class="h-4 w-4" /> Duplicates</span>
-              <UIcon v-if="showDuplicates" name="i-heroicons-check" class="h-4 w-4" />
-            </button>
-          </div>
+            <UFormField label="Orientation">
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  class="quick-pill"
+                  :class="{ 'quick-pill-on': !selectedOrientation }"
+                  @click="selectedOrientation = ''"
+                >
+                  All
+                </button>
+                <button
+                  v-for="opt in orientationOptions"
+                  :key="opt.value"
+                  type="button"
+                  class="quick-pill"
+                  :class="{ 'quick-pill-on': selectedOrientation === opt.value }"
+                  @click="toggleOrientation(opt.value)"
+                >
+                  <UIcon :name="opt.icon" class="h-3.5 w-3.5" />
+                  <span>{{ opt.label }}</span>
+                </button>
+              </div>
+            </UFormField>
+
+            <UFormField label="Resolution (long edge)">
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  class="quick-pill"
+                  :class="{ 'quick-pill-on': !selectedResolution }"
+                  @click="selectedResolution = ''"
+                >
+                  Any
+                </button>
+                <button
+                  v-for="preset in resolutionPresets"
+                  :key="preset.value"
+                  type="button"
+                  class="quick-pill"
+                  :class="{ 'quick-pill-on': selectedResolution === preset.value }"
+                  @click="toggleResolution(preset.value)"
+                >
+                  <span>{{ preset.label }}</span>
+                </button>
+              </div>
+            </UFormField>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <UFormField label="Min width (px)">
+                <UInput v-model="minWidthInput" type="number" min="0" placeholder="e.g. 1920" />
+              </UFormField>
+              <UFormField label="Min height (px)">
+                <UInput v-model="minHeightInput" type="number" min="0" placeholder="e.g. 1080" />
+              </UFormField>
+            </div>
+
+            <UFormField label="File format">
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="ext in extensionOptions"
+                  :key="ext"
+                  type="button"
+                  class="quick-pill uppercase"
+                  :class="{ 'quick-pill-on': selectedExtensions.includes(ext) }"
+                  @click="toggleExtension(ext)"
+                >
+                  {{ ext }}
+                </button>
+              </div>
+            </UFormField>
+          </section>
+
+          <!-- 2. Tags & Authors -->
+          <section class="filter-section">
+            <h3 class="filter-section-title">Tags &amp; authors</h3>
+
+            <UFormField label="Include tags">
+              <div class="space-y-2">
+                <USelectMenu
+                  v-model="selectedTags"
+                  v-model:search-term="tagSearch"
+                  :items="tagOptions"
+                  value-key="value"
+                  multiple
+                  :search-input="{ placeholder: 'Search tags...' }"
+                  placeholder="Filter tags"
+                />
+                <div class="segmented-control w-full">
+                  <button
+                    type="button"
+                    class="flex-1"
+                    :class="tagMatchMode === 'all' ? 'segmented-control-on' : ''"
+                    @click="tagMatchMode = 'all'"
+                  >
+                    Match all (AND)
+                  </button>
+                  <button
+                    type="button"
+                    class="flex-1"
+                    :class="tagMatchMode === 'any' ? 'segmented-control-on' : ''"
+                    @click="tagMatchMode = 'any'"
+                  >
+                    Match any (OR)
+                  </button>
+                </div>
+              </div>
+            </UFormField>
+
+            <UFormField label="Exclude tags">
+              <USelectMenu
+                v-model="excludedTags"
+                v-model:search-term="tagSearch"
+                :items="tagOptions"
+                value-key="value"
+                multiple
+                :search-input="{ placeholder: 'Search tags to exclude...' }"
+                placeholder="Exclude tags"
+              />
+            </UFormField>
+
+            <UFormField label="Tag category">
+              <USelect v-model="selectedCategory" :items="categoryOptions" class="w-full" />
+            </UFormField>
+
+            <UFormField label="Authors">
+              <USelectMenu
+                v-model="selectedAuthors"
+                v-model:search-term="authorSearch"
+                :items="authorOptions"
+                value-key="value"
+                multiple
+                :search-input="{ placeholder: 'Search authors...' }"
+                placeholder="Filter authors"
+              />
+            </UFormField>
+          </section>
+
+          <!-- 3. Library Health -->
+          <section class="filter-section">
+            <h3 class="filter-section-title">Library health</h3>
+            <div class="space-y-2">
+              <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showFavorites }" @click="showFavorites = !showFavorites">
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-star" class="h-4 w-4" /> Favorites</span>
+                <UIcon v-if="showFavorites" name="i-heroicons-check" class="h-4 w-4" />
+              </button>
+              <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUntagged }" @click="showUntagged = !showUntagged">
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-tag" class="h-4 w-4" /> Untagged</span>
+                <UIcon v-if="showUntagged" name="i-heroicons-check" class="h-4 w-4" />
+              </button>
+              <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUnattributed }" @click="showUnattributed = !showUnattributed">
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-user" class="h-4 w-4" /> Unattributed</span>
+                <UIcon v-if="showUnattributed" name="i-heroicons-check" class="h-4 w-4" />
+              </button>
+              <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMultiFile }" @click="showMultiFile = !showMultiFile">
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-square-2-stack" class="h-4 w-4" /> Multi-file sets</span>
+                <UIcon v-if="showMultiFile" name="i-heroicons-check" class="h-4 w-4" />
+              </button>
+              <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMissing }" @click="showMissing = !showMissing">
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-exclamation-triangle" class="h-4 w-4" /> Missing files</span>
+                <UIcon v-if="showMissing" name="i-heroicons-check" class="h-4 w-4" />
+              </button>
+              <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showDuplicates }" @click="showDuplicates = !showDuplicates">
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-document-duplicate" class="h-4 w-4" /> Duplicates</span>
+                <UIcon v-if="showDuplicates" name="i-heroicons-check" class="h-4 w-4" />
+              </button>
+            </div>
+          </section>
         </div>
       </template>
       <template #footer>
@@ -394,12 +615,13 @@
       @navigate="quickViewIndex = $event"
       @changed="refreshAll"
       @trashed="handleTrashed"
+      @filter-tag="addTagFilter"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { useIntersectionObserver } from '@vueuse/core'
+import { useIntersectionObserver, watchDebounced } from '@vueuse/core'
 import type {
   AuthorListItemDto,
   BulkIllustrationRequest,
@@ -421,6 +643,8 @@ import { buildQuery, normalizeQuery, readQueryArray, readQueryBoolean, readQuery
 
 type ViewMode = 'timeline' | 'mosaic'
 type Density = 'comfortable' | 'dense'
+type Orientation = '' | 'landscape' | 'portrait' | 'square'
+type ResolutionPreset = '' | 'low' | 'hd' | '2k' | '4k'
 interface TimelineMonthGroup {
   key: string
   year: number
@@ -436,18 +660,50 @@ const { put, post } = useApi()
 
 const now = new Date()
 const allSourcesValue = '__all__'
+const allCategoriesValue = '__all__'
 const validViewModes = new Set<ViewMode>(['timeline', 'mosaic'])
 const validDensity = new Set<Density>(['comfortable', 'dense'])
+const validOrientations = new Set<Orientation>(['landscape', 'portrait', 'square'])
+const validResolutions = new Set<ResolutionPreset>(['low', 'hd', '2k', '4k'])
+
+const orientationOptions = [
+  { value: 'landscape' as const, label: 'Landscape', icon: 'i-heroicons-rectangle-group' },
+  { value: 'portrait' as const, label: 'Portrait', icon: 'i-heroicons-device-phone-mobile' },
+  { value: 'square' as const, label: 'Square', icon: 'i-heroicons-stop' },
+]
+
+const resolutionPresets = [
+  { value: 'hd' as const, label: 'HD', minLongEdge: 1920, maxLongEdge: undefined },
+  { value: '2k' as const, label: '2K+', minLongEdge: 2560, maxLongEdge: undefined },
+  { value: '4k' as const, label: '4K+', minLongEdge: 3840, maxLongEdge: undefined },
+  { value: 'low' as const, label: '< 1200px', minLongEdge: undefined, maxLongEdge: 1199 },
+]
+
+const extensionOptions = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 
 const cursor = ref(new Date(now.getFullYear(), now.getMonth(), 1))
 const viewMode = ref<ViewMode>('timeline')
 const density = ref<Density>('comfortable')
 const cleanMode = ref(false)
+const searchInput = ref('')
 const search = ref('')
 const selectedSource = ref(allSourcesValue)
+const selectedCategory = ref(allCategoriesValue)
 const selectedTags = ref<string[]>([])
+const excludedTags = ref<string[]>([])
+const tagMatchMode = ref<'all' | 'any'>('all')
 const selectedAuthors = ref<string[]>([])
+const selectedOrientation = ref<Orientation>('')
+const selectedResolution = ref<ResolutionPreset>('')
+const minWidthInput = ref('')
+const minHeightInput = ref('')
+const minWidth = ref<number | undefined>(undefined)
+const minHeight = ref<number | undefined>(undefined)
+const selectedExtensions = ref<string[]>([])
 const showFavorites = ref(false)
+const showUntagged = ref(false)
+const showUnattributed = ref(false)
+const showMultiFile = ref(false)
 const showMissing = ref(false)
 const showDuplicates = ref(false)
 const tagSearch = ref('')
@@ -479,6 +735,7 @@ const cursorMonth = computed(() => cursor.value.getMonth() + 1)
 const routeHasCursor = computed(() => route.query.fromYear !== undefined || route.query.fromMonth !== undefined)
 
 const { data: roots } = useLazyFetch<StorageRootStatDto[]>('/api/storage-roots')
+const { data: categoriesData } = useLazyFetch<string[]>('/api/tags/categories')
 const { data: tagData } = useLazyFetch<PagedResult<TagListItemDto>>('/api/tags', {
   query: computed(() => ({ page: 1, pageSize: 100, search: tagSearch.value || undefined, sortBy: 'name', sortDirection: 'asc' })),
 })
@@ -494,6 +751,14 @@ const sourceOptions = computed(() => [
   }))),
 ])
 
+const categoryOptions = computed(() => [
+  { label: 'All categories', value: allCategoriesValue },
+  ...((categoriesData.value ?? []).map(category => ({
+    label: category,
+    value: category,
+  }))),
+])
+
 const tagOptions = computed(() => (tagData.value?.items ?? []).map(tag => ({
   label: tag.category ? `${tag.name} · ${tag.category}` : tag.name,
   value: tag.id,
@@ -504,13 +769,27 @@ const authorOptions = computed(() => (authorData.value?.items ?? []).map(author 
   value: author.id,
 })))
 
+const activeResolutionPreset = computed(() =>
+  resolutionPresets.find(preset => preset.value === selectedResolution.value),
+)
+
 const activeFilterCount = computed(() =>
   [
     Boolean(search.value),
     selectedSource.value !== allSourcesValue,
+    selectedCategory.value !== allCategoriesValue,
     selectedTags.value.length > 0,
+    excludedTags.value.length > 0,
     selectedAuthors.value.length > 0,
+    Boolean(selectedOrientation.value),
+    Boolean(selectedResolution.value),
+    Boolean(minWidth.value),
+    Boolean(minHeight.value),
+    selectedExtensions.value.length > 0,
     showFavorites.value,
+    showUntagged.value,
+    showUnattributed.value,
+    showMultiFile.value,
     showMissing.value,
     showDuplicates.value,
   ].filter(Boolean).length,
@@ -519,9 +798,21 @@ const activeFilterCount = computed(() =>
 const filterParams = computed<IllustrationQueryParams>(() => ({
   search: search.value || undefined,
   source: selectedSource.value !== allSourcesValue ? selectedSource.value : undefined,
+  category: selectedCategory.value !== allCategoriesValue ? selectedCategory.value : undefined,
   isFavorite: showFavorites.value || undefined,
   tagIds: selectedTags.value.length ? selectedTags.value : undefined,
+  tagMatchMode: selectedTags.value.length > 1 ? tagMatchMode.value : undefined,
+  excludeTagIds: excludedTags.value.length ? excludedTags.value : undefined,
   authorIds: selectedAuthors.value.length ? selectedAuthors.value : undefined,
+  orientation: selectedOrientation.value || undefined,
+  minLongEdge: activeResolutionPreset.value?.minLongEdge,
+  maxLongEdge: activeResolutionPreset.value?.maxLongEdge,
+  minWidth: minWidth.value || undefined,
+  minHeight: minHeight.value || undefined,
+  extensions: selectedExtensions.value.length ? selectedExtensions.value : undefined,
+  untagged: showUntagged.value || undefined,
+  unattributed: showUnattributed.value || undefined,
+  hasMultipleFiles: showMultiFile.value || undefined,
   hasMissingFiles: showMissing.value || undefined,
   hasDuplicates: showDuplicates.value || undefined,
 }))
@@ -594,8 +885,40 @@ function authorLabel(id: string) {
   return authorOptions.value.find(author => author.value === id)?.label || id
 }
 
+function orientationLabel(value: Orientation) {
+  return orientationOptions.find(opt => opt.value === value)?.label || value
+}
+
+function resolutionLabel(value: ResolutionPreset) {
+  return resolutionPresets.find(preset => preset.value === value)?.label || value
+}
+
+function toggleOrientation(value: Exclude<Orientation, ''>) {
+  selectedOrientation.value = selectedOrientation.value === value ? '' : value
+}
+
+function toggleResolution(value: Exclude<ResolutionPreset, ''>) {
+  selectedResolution.value = selectedResolution.value === value ? '' : value
+}
+
+function toggleExtension(ext: string) {
+  selectedExtensions.value = selectedExtensions.value.includes(ext)
+    ? selectedExtensions.value.filter(item => item !== ext)
+    : [...selectedExtensions.value, ext]
+}
+
+function addTagFilter(tagId: string) {
+  if (!selectedTags.value.includes(tagId)) {
+    selectedTags.value = [...selectedTags.value, tagId]
+  }
+}
+
 function removeTag(id: string) {
   selectedTags.value = selectedTags.value.filter(tagId => tagId !== id)
+}
+
+function removeExcludedTag(id: string) {
+  excludedTags.value = excludedTags.value.filter(tagId => tagId !== id)
 }
 
 function removeAuthor(id: string) {
@@ -603,11 +926,25 @@ function removeAuthor(id: string) {
 }
 
 function clearFilters() {
+  searchInput.value = ''
   search.value = ''
   selectedSource.value = allSourcesValue
+  selectedCategory.value = allCategoriesValue
   selectedTags.value = []
+  excludedTags.value = []
+  tagMatchMode.value = 'all'
   selectedAuthors.value = []
+  selectedOrientation.value = ''
+  selectedResolution.value = ''
+  minWidthInput.value = ''
+  minHeightInput.value = ''
+  minWidth.value = undefined
+  minHeight.value = undefined
+  selectedExtensions.value = []
   showFavorites.value = false
+  showUntagged.value = false
+  showUnattributed.value = false
+  showMultiFile.value = false
   showMissing.value = false
   showDuplicates.value = false
 }
@@ -915,10 +1252,39 @@ function applyRouteQuery() {
     1,
   )
   search.value = readQueryString(route.query.search)
+  searchInput.value = search.value
   selectedSource.value = readQueryString(route.query.source, allSourcesValue)
+  selectedCategory.value = readQueryString(route.query.category, allCategoriesValue)
   selectedTags.value = readQueryArray(route.query.tagIds)
+  excludedTags.value = readQueryArray(route.query.excludeTagIds)
+  const nextTagMatchMode = readQueryString(route.query.tagMatchMode, 'all')
+  tagMatchMode.value = nextTagMatchMode === 'any' ? 'any' : 'all'
   selectedAuthors.value = readQueryArray(route.query.authorIds)
+
+  const nextOrientation = readQueryString(route.query.orientation, '') as Orientation
+  selectedOrientation.value = validOrientations.has(nextOrientation) ? nextOrientation : ''
+
+  const minLongEdgeQuery = readQueryNumber(route.query.minLongEdge, 0, 1)
+  const maxLongEdgeQuery = readQueryNumber(route.query.maxLongEdge, 0, 1)
+  if (minLongEdgeQuery >= 3840) selectedResolution.value = '4k'
+  else if (minLongEdgeQuery >= 2560) selectedResolution.value = '2k'
+  else if (minLongEdgeQuery >= 1920) selectedResolution.value = 'hd'
+  else if (maxLongEdgeQuery > 0 && maxLongEdgeQuery <= 1200) selectedResolution.value = 'low'
+  else selectedResolution.value = ''
+
+  const parsedMinWidth = readQueryNumber(route.query.minWidth, 0, 1)
+  minWidth.value = parsedMinWidth > 0 ? parsedMinWidth : undefined
+  minWidthInput.value = minWidth.value ? String(minWidth.value) : ''
+
+  const parsedMinHeight = readQueryNumber(route.query.minHeight, 0, 1)
+  minHeight.value = parsedMinHeight > 0 ? parsedMinHeight : undefined
+  minHeightInput.value = minHeight.value ? String(minHeight.value) : ''
+
+  selectedExtensions.value = readQueryArray(route.query.extensions)
   showFavorites.value = readQueryBoolean(route.query.isFavorite)
+  showUntagged.value = readQueryBoolean(route.query.untagged)
+  showUnattributed.value = readQueryBoolean(route.query.unattributed)
+  showMultiFile.value = readQueryBoolean(route.query.hasMultipleFiles)
   showMissing.value = readQueryBoolean(route.query.hasMissingFiles)
   showDuplicates.value = readQueryBoolean(route.query.hasDuplicates)
 
@@ -945,9 +1311,21 @@ function buildRouteQuery() {
     fromMonth: String(cursorMonth.value),
     ...(search.value ? { search: search.value } : {}),
     ...(selectedSource.value !== allSourcesValue ? { source: selectedSource.value } : {}),
+    ...(selectedCategory.value !== allCategoriesValue ? { category: selectedCategory.value } : {}),
     ...(selectedTags.value.length ? { tagIds: selectedTags.value } : {}),
+    ...(selectedTags.value.length > 1 && tagMatchMode.value !== 'all' ? { tagMatchMode: tagMatchMode.value } : {}),
+    ...(excludedTags.value.length ? { excludeTagIds: excludedTags.value } : {}),
     ...(selectedAuthors.value.length ? { authorIds: selectedAuthors.value } : {}),
+    ...(selectedOrientation.value ? { orientation: selectedOrientation.value } : {}),
+    ...(activeResolutionPreset.value?.minLongEdge ? { minLongEdge: String(activeResolutionPreset.value.minLongEdge) } : {}),
+    ...(activeResolutionPreset.value?.maxLongEdge ? { maxLongEdge: String(activeResolutionPreset.value.maxLongEdge) } : {}),
+    ...(minWidth.value ? { minWidth: String(minWidth.value) } : {}),
+    ...(minHeight.value ? { minHeight: String(minHeight.value) } : {}),
+    ...(selectedExtensions.value.length ? { extensions: selectedExtensions.value } : {}),
     ...(showFavorites.value ? { isFavorite: 'true' } : {}),
+    ...(showUntagged.value ? { untagged: 'true' } : {}),
+    ...(showUnattributed.value ? { unattributed: 'true' } : {}),
+    ...(showMultiFile.value ? { hasMultipleFiles: 'true' } : {}),
     ...(showMissing.value ? { hasMissingFiles: 'true' } : {}),
     ...(showDuplicates.value ? { hasDuplicates: 'true' } : {}),
     ...(viewMode.value !== 'timeline' ? { view: viewMode.value } : {}),
@@ -958,7 +1336,39 @@ function buildRouteQuery() {
 
 watch(() => route.query, applyRouteQuery, { immediate: true })
 
-watch([search, selectedSource, selectedTags, selectedAuthors, showFavorites, showMissing, showDuplicates], () => {
+watchDebounced(searchInput, (value) => {
+  if (isApplyingRouteQuery) return
+  search.value = value.trim()
+}, { debounce: 300 })
+
+watchDebounced([minWidthInput, minHeightInput], ([w, h]) => {
+  if (isApplyingRouteQuery) return
+  const parsedW = Number(w)
+  const parsedH = Number(h)
+  minWidth.value = Number.isFinite(parsedW) && parsedW > 0 ? Math.floor(parsedW) : undefined
+  minHeight.value = Number.isFinite(parsedH) && parsedH > 0 ? Math.floor(parsedH) : undefined
+}, { debounce: 350 })
+
+watch([
+  search,
+  selectedSource,
+  selectedCategory,
+  selectedTags,
+  excludedTags,
+  tagMatchMode,
+  selectedAuthors,
+  selectedOrientation,
+  selectedResolution,
+  minWidth,
+  minHeight,
+  selectedExtensions,
+  showFavorites,
+  showUntagged,
+  showUnattributed,
+  showMultiFile,
+  showMissing,
+  showDuplicates,
+], () => {
   if (isApplyingRouteQuery) return
   selectedIds.value = []
   void resetTimelineWindow({ year: cursorYear.value, month: cursorMonth.value })

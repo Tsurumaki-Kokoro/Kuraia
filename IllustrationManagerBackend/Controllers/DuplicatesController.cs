@@ -21,4 +21,20 @@ public class DuplicatesController : ControllerBase
         var groups = await _duplicateService.GetDuplicateGroupsAsync(cancellationToken);
         return Ok(groups);
     }
+
+    [HttpPost("resolve")]
+    public async Task<ActionResult<ResolveDuplicatesResultDto>> ResolveDuplicates(
+        [FromBody] ResolveDuplicatesRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _duplicateService.ResolveDuplicatesAsync(request, cancellationToken);
+            return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
 }

@@ -219,16 +219,29 @@
                 />
               </div>
               <div class="flex flex-wrap gap-1.5">
-                <button
+                <span
                   v-for="tag in current?.tags ?? []"
                   :key="tag.id"
-                  type="button"
                   class="quick-meta-chip"
-                  @click="removeTag(tag.id)"
                 >
-                  {{ tag.category ? `${tag.name} · ${tag.category}` : tag.name }}
-                  <UIcon name="i-heroicons-x-mark" class="h-3 w-3 opacity-60" />
-                </button>
+                  <button
+                    type="button"
+                    class="cursor-pointer hover:underline"
+                    title="Filter gallery by this tag"
+                    @click="filterByTag(tag.id)"
+                  >
+                    {{ tag.category ? `${tag.name} · ${tag.category}` : tag.name }}
+                  </button>
+                  <button
+                    type="button"
+                    class="inline-flex cursor-pointer items-center opacity-60 hover:opacity-100"
+                    aria-label="Remove tag"
+                    title="Remove tag"
+                    @click="removeTag(tag.id)"
+                  >
+                    <UIcon name="i-heroicons-x-mark" class="h-3 w-3" />
+                  </button>
+                </span>
                 <p v-if="!pending && !(current?.tags.length)" class="text-sm text-neutral-500">No tags assigned.</p>
               </div>
               <UButton
@@ -326,6 +339,7 @@ const emit = defineEmits<{
   navigate: [index: number]
   changed: []
   trashed: [id: string]
+  filterTag: [tagId: string]
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
@@ -508,6 +522,11 @@ async function addSelectedTags() {
   } finally {
     actionBusy.value = false
   }
+}
+
+function filterByTag(tagId: string) {
+  emit('filterTag', tagId)
+  open.value = false
 }
 
 async function removeTag(tagId: string) {

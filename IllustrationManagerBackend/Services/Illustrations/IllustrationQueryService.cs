@@ -396,8 +396,25 @@ public class IllustrationQueryService : IIllustrationQueryService
 
         if (query.TagIds is { Count: > 0 })
         {
-            var tagIds = query.TagIds;
-            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => tagIds.Contains(it.TagId)));
+            if (string.Equals(query.TagMatchMode, "all", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var tagId in query.TagIds)
+                {
+                    var currentTagId = tagId;
+                    illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => it.TagId == currentTagId));
+                }
+            }
+            else
+            {
+                var tagIds = query.TagIds;
+                illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => tagIds.Contains(it.TagId)));
+            }
+        }
+
+        if (query.ExcludeTagIds is { Count: > 0 })
+        {
+            var excludeTagIds = query.ExcludeTagIds;
+            illustrations = illustrations.Where(i => !i.IllustrationTags.Any(it => excludeTagIds.Contains(it.TagId)));
         }
 
         if (query.TagNames is { Count: > 0 })
@@ -414,10 +431,13 @@ public class IllustrationQueryService : IIllustrationQueryService
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var search = query.Search.Trim();
+            var pattern = $"%{query.Search.Trim()}%";
             illustrations = illustrations.Where(i =>
-                (i.Title != null && EF.Functions.Like(i.Title, $"%{search}%")) ||
-                (i.Description != null && EF.Functions.Like(i.Description, $"%{search}%")));
+                (i.Title != null && EF.Functions.ILike(i.Title, pattern)) ||
+                (i.Description != null && EF.Functions.ILike(i.Description, pattern)) ||
+                i.Files.Any(f => EF.Functions.ILike(f.FileName, pattern)) ||
+                i.IllustrationTags.Any(it => EF.Functions.ILike(it.Tag.Name, pattern)) ||
+                i.IllustrationAuthors.Any(ia => EF.Functions.ILike(ia.Author.Name, pattern)));
         }
 
         if (query.AuthorIds is { Count: > 0 })
@@ -441,6 +461,93 @@ public class IllustrationQueryService : IIllustrationQueryService
         if (query.HasMissingFiles == true)
         {
             illustrations = illustrations.Where(i => i.Files.Any(f => f.IsMissing));
+        }
+
+        if (query.Untagged == true)
+        {
+            illustrations = illustrations.Where(i => !i.IllustrationTags.Any());
+        }
+
+        if (query.Unattributed == true)
+        {
+            illustrations = illustrations.Where(i => !i.IllustrationAuthors.Any());
+        }
+
+        if (query.HasMultipleFiles == true)
+        {
+            illustrations = illustrations.Where(i => i.Files.Count > 1);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Orientation))
+        {
+            var orientation = query.Orientation.Trim().ToLowerInvariant();
+            illustrations = orientation switch
+            {
+                "landscape" => illustrations.Where(i => i.Files
+                    .OrderBy(f => f.LastModified)
+                    .Take(1)
+                    .Any(f => f.Width > 0 && f.Height > 0 && (double)f.Width / f.Height >= 1.2)),
+                "portrait" => illustrations.Where(i => i.Files
+                    .OrderBy(f => f.LastModified)
+                    .Take(1)
+                    .Any(f => f.Width > 0 && f.Height > 0 && (double)f.Width / f.Height <= 0.85)),
+                "square" => illustrations.Where(i => i.Files
+                    .OrderBy(f => f.LastModified)
+                    .Take(1)
+                    .Any(f => f.Width > 0 && f.Height > 0 && (double)f.Width / f.Height > 0.85 && (double)f.Width / f.Height < 1.2)),
+                _ => illustrations
+            };
+        }
+
+        if (query.MinLongEdge is > 0)
+        {
+            var minLongEdge = query.MinLongEdge.Value;
+            illustrations = illustrations.Where(i => i.Files
+                .OrderBy(f => f.LastModified)
+                .Take(1)
+                .Any(f => f.Width >= minLongEdge || f.Height >= minLongEdge));
+        }
+
+        if (query.MaxLongEdge is > 0)
+        {
+            var maxLongEdge = query.MaxLongEdge.Value;
+            illustrations = illustrations.Where(i => i.Files
+                .OrderBy(f => f.LastModified)
+                .Take(1)
+                .Any(f => f.Width > 0 && f.Height > 0 && f.Width <= maxLongEdge && f.Height <= maxLongEdge));
+        }
+
+        if (query.MinWidth is > 0)
+        {
+            var minWidth = query.MinWidth.Value;
+            illustrations = illustrations.Where(i => i.Files
+                .OrderBy(f => f.LastModified)
+                .Take(1)
+                .Any(f => f.Width >= minWidth));
+        }
+
+        if (query.MinHeight is > 0)
+        {
+            var minHeight = query.MinHeight.Value;
+            illustrations = illustrations.Where(i => i.Files
+                .OrderBy(f => f.LastModified)
+                .Take(1)
+                .Any(f => f.Height >= minHeight));
+        }
+
+        if (query.Extensions is { Count: > 0 })
+        {
+            var normalizedExtensions = query.Extensions
+                .Where(ext => !string.IsNullOrWhiteSpace(ext))
+                .Select(ext => ext.Trim().ToLowerInvariant())
+                .Select(ext => ext.StartsWith('.') ? ext : $".{ext}")
+                .Distinct()
+                .ToList();
+
+            if (normalizedExtensions.Count > 0)
+            {
+                illustrations = illustrations.Where(i => i.Files.Any(f => normalizedExtensions.Contains(f.FileExtension.ToLower())));
+            }
         }
 
         if (query.HasDuplicates == true)

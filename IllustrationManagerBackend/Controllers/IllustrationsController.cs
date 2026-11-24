@@ -27,6 +27,8 @@ public class IllustrationsController : ControllerBase
         [FromQuery] string? sortDirection = null,
         [FromQuery] List<Guid>? tagIds = null,
         [FromQuery] List<string>? tagNames = null,
+        [FromQuery] string? tagMatchMode = null,
+        [FromQuery] List<Guid>? excludeTagIds = null,
         [FromQuery] string? category = null,
         [FromQuery] bool? isFavorite = null,
         [FromQuery(Name = "search")] string? searchText = null,
@@ -35,6 +37,15 @@ public class IllustrationsController : ControllerBase
         [FromQuery] string? source = null,
         [FromQuery] bool? hasMissingFiles = null,
         [FromQuery] bool? hasDuplicates = null,
+        [FromQuery] bool? untagged = null,
+        [FromQuery] bool? unattributed = null,
+        [FromQuery] string? orientation = null,
+        [FromQuery] int? minLongEdge = null,
+        [FromQuery] int? maxLongEdge = null,
+        [FromQuery] int? minWidth = null,
+        [FromQuery] int? minHeight = null,
+        [FromQuery] List<string>? extensions = null,
+        [FromQuery] bool? hasMultipleFiles = null,
         [FromQuery] bool includeDeleted = false,
         CancellationToken cancellationToken = default)
     {
@@ -46,6 +57,8 @@ public class IllustrationsController : ControllerBase
             SortDirection = sortDirection,
             TagIds = tagIds,
             TagNames = tagNames,
+            TagMatchMode = tagMatchMode,
+            ExcludeTagIds = excludeTagIds,
             Category = category,
             IsFavorite = isFavorite,
             Search = searchText,
@@ -55,7 +68,16 @@ public class IllustrationsController : ControllerBase
             AuthorNames = authorNames,
             Source = source,
             HasMissingFiles = hasMissingFiles,
-            HasDuplicates = hasDuplicates
+            HasDuplicates = hasDuplicates,
+            Untagged = untagged,
+            Unattributed = unattributed,
+            Orientation = orientation,
+            MinLongEdge = minLongEdge,
+            MaxLongEdge = maxLongEdge,
+            MinWidth = minWidth,
+            MinHeight = minHeight,
+            Extensions = extensions,
+            HasMultipleFiles = hasMultipleFiles
         };
 
         var result = await _illustrationQueryService.GetIllustrationsAsync(query, cancellationToken);
@@ -68,6 +90,8 @@ public class IllustrationsController : ControllerBase
         [FromQuery] int? fromMonth = null,
         [FromQuery] List<Guid>? tagIds = null,
         [FromQuery] List<string>? tagNames = null,
+        [FromQuery] string? tagMatchMode = null,
+        [FromQuery] List<Guid>? excludeTagIds = null,
         [FromQuery] string? category = null,
         [FromQuery] bool? isFavorite = null,
         [FromQuery(Name = "search")] string? searchText = null,
@@ -76,6 +100,15 @@ public class IllustrationsController : ControllerBase
         [FromQuery] string? source = null,
         [FromQuery] bool? hasMissingFiles = null,
         [FromQuery] bool? hasDuplicates = null,
+        [FromQuery] bool? untagged = null,
+        [FromQuery] bool? unattributed = null,
+        [FromQuery] string? orientation = null,
+        [FromQuery] int? minLongEdge = null,
+        [FromQuery] int? maxLongEdge = null,
+        [FromQuery] int? minWidth = null,
+        [FromQuery] int? minHeight = null,
+        [FromQuery] List<string>? extensions = null,
+        [FromQuery] bool? hasMultipleFiles = null,
         [FromQuery] bool includeDeleted = false,
         CancellationToken cancellationToken = default)
     {
@@ -87,6 +120,8 @@ public class IllustrationsController : ControllerBase
             SortDirection = "desc",
             TagIds = tagIds,
             TagNames = tagNames,
+            TagMatchMode = tagMatchMode,
+            ExcludeTagIds = excludeTagIds,
             Category = category,
             IsFavorite = isFavorite,
             Search = searchText,
@@ -98,7 +133,16 @@ public class IllustrationsController : ControllerBase
             AuthorNames = authorNames,
             Source = source,
             HasMissingFiles = hasMissingFiles,
-            HasDuplicates = hasDuplicates
+            HasDuplicates = hasDuplicates,
+            Untagged = untagged,
+            Unattributed = unattributed,
+            Orientation = orientation,
+            MinLongEdge = minLongEdge,
+            MaxLongEdge = maxLongEdge,
+            MinWidth = minWidth,
+            MinHeight = minHeight,
+            Extensions = extensions,
+            HasMultipleFiles = hasMultipleFiles
         };
 
         var paged = await _illustrationQueryService.GetIllustrationsTimelineAsync(query, cancellationToken);
@@ -114,6 +158,8 @@ public class IllustrationsController : ControllerBase
         [FromQuery] int? fromMonth = null,
         [FromQuery] List<Guid>? tagIds = null,
         [FromQuery] List<string>? tagNames = null,
+        [FromQuery] string? tagMatchMode = null,
+        [FromQuery] List<Guid>? excludeTagIds = null,
         [FromQuery] string? category = null,
         [FromQuery] bool? isFavorite = null,
         [FromQuery(Name = "search")] string? searchText = null,
@@ -122,6 +168,15 @@ public class IllustrationsController : ControllerBase
         [FromQuery] string? source = null,
         [FromQuery] bool? hasMissingFiles = null,
         [FromQuery] bool? hasDuplicates = null,
+        [FromQuery] bool? untagged = null,
+        [FromQuery] bool? unattributed = null,
+        [FromQuery] string? orientation = null,
+        [FromQuery] int? minLongEdge = null,
+        [FromQuery] int? maxLongEdge = null,
+        [FromQuery] int? minWidth = null,
+        [FromQuery] int? minHeight = null,
+        [FromQuery] List<string>? extensions = null,
+        [FromQuery] bool? hasMultipleFiles = null,
         [FromQuery] bool includeDeleted = false,
         CancellationToken cancellationToken = default)
     {
@@ -133,6 +188,8 @@ public class IllustrationsController : ControllerBase
             SortDirection = "desc",
             TagIds = tagIds,
             TagNames = tagNames,
+            TagMatchMode = tagMatchMode,
+            ExcludeTagIds = excludeTagIds,
             Category = category,
             IsFavorite = isFavorite,
             Search = searchText,
@@ -147,7 +204,16 @@ public class IllustrationsController : ControllerBase
             AuthorNames = authorNames,
             Source = source,
             HasMissingFiles = hasMissingFiles,
-            HasDuplicates = hasDuplicates
+            HasDuplicates = hasDuplicates,
+            Untagged = untagged,
+            Unattributed = unattributed,
+            Orientation = orientation,
+            MinLongEdge = minLongEdge,
+            MaxLongEdge = maxLongEdge,
+            MinWidth = minWidth,
+            MinHeight = minHeight,
+            Extensions = extensions,
+            HasMultipleFiles = hasMultipleFiles
         };
 
         var result = await _illustrationQueryService.GetIllustrationsTimelineWindowAsync(query, cancellationToken);
@@ -158,6 +224,8 @@ public class IllustrationsController : ControllerBase
     public async Task<ActionResult<IllustrationTimelineIndexDto>> GetIllustrationsTimelineIndex(
         [FromQuery] List<Guid>? tagIds = null,
         [FromQuery] List<string>? tagNames = null,
+        [FromQuery] string? tagMatchMode = null,
+        [FromQuery] List<Guid>? excludeTagIds = null,
         [FromQuery] string? category = null,
         [FromQuery] bool? isFavorite = null,
         [FromQuery(Name = "search")] string? searchText = null,
@@ -166,6 +234,15 @@ public class IllustrationsController : ControllerBase
         [FromQuery] string? source = null,
         [FromQuery] bool? hasMissingFiles = null,
         [FromQuery] bool? hasDuplicates = null,
+        [FromQuery] bool? untagged = null,
+        [FromQuery] bool? unattributed = null,
+        [FromQuery] string? orientation = null,
+        [FromQuery] int? minLongEdge = null,
+        [FromQuery] int? maxLongEdge = null,
+        [FromQuery] int? minWidth = null,
+        [FromQuery] int? minHeight = null,
+        [FromQuery] List<string>? extensions = null,
+        [FromQuery] bool? hasMultipleFiles = null,
         [FromQuery] bool includeDeleted = false,
         CancellationToken cancellationToken = default)
     {
@@ -177,6 +254,8 @@ public class IllustrationsController : ControllerBase
             SortDirection = "desc",
             TagIds = tagIds,
             TagNames = tagNames,
+            TagMatchMode = tagMatchMode,
+            ExcludeTagIds = excludeTagIds,
             Category = category,
             IsFavorite = isFavorite,
             Search = searchText,
@@ -186,7 +265,16 @@ public class IllustrationsController : ControllerBase
             AuthorNames = authorNames,
             Source = source,
             HasMissingFiles = hasMissingFiles,
-            HasDuplicates = hasDuplicates
+            HasDuplicates = hasDuplicates,
+            Untagged = untagged,
+            Unattributed = unattributed,
+            Orientation = orientation,
+            MinLongEdge = minLongEdge,
+            MaxLongEdge = maxLongEdge,
+            MinWidth = minWidth,
+            MinHeight = minHeight,
+            Extensions = extensions,
+            HasMultipleFiles = hasMultipleFiles
         };
 
         var result = await _illustrationQueryService.GetIllustrationsTimelineIndexAsync(query, cancellationToken);

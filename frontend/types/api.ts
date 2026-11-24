@@ -70,6 +70,8 @@ export interface IllustrationQueryParams {
   search?: string
   tagIds?: string[]
   tagNames?: string[]
+  tagMatchMode?: 'all' | 'any'
+  excludeTagIds?: string[]
   category?: string
   isFavorite?: boolean
   authorIds?: string[]
@@ -77,6 +79,15 @@ export interface IllustrationQueryParams {
   source?: string
   hasMissingFiles?: boolean
   hasDuplicates?: boolean
+  untagged?: boolean
+  unattributed?: boolean
+  orientation?: 'landscape' | 'portrait' | 'square'
+  minLongEdge?: number
+  maxLongEdge?: number
+  minWidth?: number
+  minHeight?: number
+  extensions?: string[]
+  hasMultipleFiles?: boolean
   includeDeleted?: boolean
   fromYear?: number
   fromMonth?: number
@@ -291,6 +302,9 @@ export interface DuplicateIllustrationDto {
   width: number
   height: number
   thumbnailPath?: string
+  lastModified: string
+  isMissing: boolean
+  source?: string
 }
 
 export interface DuplicateGroupDto {
@@ -298,6 +312,30 @@ export interface DuplicateGroupDto {
   count: number
   totalSizeBytes: number
   files: DuplicateIllustrationDto[]
+}
+
+export type DuplicateKeepStrategy =
+  | 'earliest'
+  | 'latest'
+  | 'shortest-path'
+  | 'longest-path'
+  | 'keep-file'
+
+export interface ResolveDuplicatesRequest {
+  strategy: DuplicateKeepStrategy
+  checksums?: string[]
+  keepFileId?: string
+  preferredPathPrefix?: string
+  deletePhysicalFiles?: boolean
+}
+
+export interface ResolveDuplicatesResultDto {
+  groupsProcessed: number
+  filesRemoved: number
+  physicalFilesDeleted: number
+  physicalFilesFailed: number
+  emptyIllustrationsTrashed: number
+  reclaimedBytes: number
 }
 
 // ---- Stats ----

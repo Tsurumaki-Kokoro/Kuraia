@@ -25,6 +25,7 @@
           @open="$emit('open', $event)"
           @toggle-select="(item, event) => $emit('toggleSelect', item, event)"
           @toggle-favorite="$emit('toggleFavorite', $event)"
+          @filter-tag="$emit('filterTag', $event)"
         />
       </div>
     </div>
@@ -57,6 +58,7 @@ defineEmits<{
   open: [item: IllustrationTimelineItemDto]
   toggleSelect: [item: IllustrationTimelineItemDto, event?: MouseEvent]
   toggleFavorite: [item: IllustrationTimelineItemDto]
+  filterTag: [tagId: string]
 }>()
 
 const containerRef = ref<HTMLElement | null>(null)

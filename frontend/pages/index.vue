@@ -37,8 +37,8 @@
       <NuxtLink :to="{ path: '/illustrations', query: { isFavorite: 'true' } }" class="block transition hover:-translate-y-px">
         <StatCard icon="i-heroicons-star" label="Favorites" :value="stats.basicCounts.favoriteCount" color="amber" description="View starred items" />
       </NuxtLink>
-      <NuxtLink to="/tags" class="block transition hover:-translate-y-px">
-        <StatCard icon="i-heroicons-tag" label="Untagged" :value="stats.basicCounts.untaggedCount" color="orange" description="Manage tag vocabulary" />
+      <NuxtLink :to="{ path: '/illustrations', query: { untagged: 'true' } }" class="block transition hover:-translate-y-px">
+        <StatCard icon="i-heroicons-tag" label="Untagged" :value="stats.basicCounts.untaggedCount" color="orange" description="Review untagged items" />
       </NuxtLink>
       <NuxtLink to="/duplicates" class="block transition hover:-translate-y-px">
         <StatCard icon="i-heroicons-document-duplicate" label="Duplicate files" :value="stats.basicCounts.duplicateFileCount" color="red" description="Review checksum matches" />
@@ -202,15 +202,15 @@ const actionItems = computed(() => {
   return [
     {
       label: 'Untagged illustrations',
-      description: 'Open gallery & tag catalog to classify',
+      description: 'Filter untagged items in gallery',
       count: stats.value.basicCounts.untaggedCount,
-      to: '/illustrations',
+      to: { path: '/illustrations', query: { untagged: 'true' } },
     },
     {
       label: 'Unattributed illustrations',
-      description: 'Open author catalog & link creators',
+      description: 'Filter unattributed items in gallery',
       count: stats.value.basicCounts.unattributedCount,
-      to: '/authors',
+      to: { path: '/illustrations', query: { unattributed: 'true' } },
     },
     {
       label: 'Missing files',

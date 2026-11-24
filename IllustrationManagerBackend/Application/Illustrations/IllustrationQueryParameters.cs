@@ -10,6 +10,8 @@ public class IllustrationQueryParameters
 
     public List<Guid>? TagIds { get; set; }
     public List<string>? TagNames { get; set; }
+    public string? TagMatchMode { get; set; } // "all" | "any"
+    public List<Guid>? ExcludeTagIds { get; set; }
     public string? Category { get; set; }
     public bool? IsFavorite { get; set; }
     public string? Search { get; set; }
@@ -19,6 +21,15 @@ public class IllustrationQueryParameters
     public string? Source { get; set; }
     public bool? HasMissingFiles { get; set; }
     public bool? HasDuplicates { get; set; }
+    public bool? Untagged { get; set; }
+    public bool? Unattributed { get; set; }
+    public string? Orientation { get; set; } // "landscape" | "portrait" | "square"
+    public int? MinLongEdge { get; set; }
+    public int? MaxLongEdge { get; set; }
+    public int? MinWidth { get; set; }
+    public int? MinHeight { get; set; }
+    public List<string>? Extensions { get; set; }
+    public bool? HasMultipleFiles { get; set; }
 
     // Soft delete filters
     public bool IncludeDeleted { get; set; }

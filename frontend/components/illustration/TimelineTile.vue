@@ -40,13 +40,16 @@
           <span v-if="isDuplicate" class="timeline-tile-badge timeline-tile-badge-warning">
             Duplicate
           </span>
-          <span
+          <button
             v-for="tag in item.tags.slice(0, density === 'dense' ? 1 : 2)"
             :key="tag.id"
-            class="timeline-tile-badge"
+            type="button"
+            class="timeline-tile-badge cursor-pointer transition hover:bg-black/80"
+            title="Filter by this tag"
+            @click.stop="$emit('filterTag', tag.id)"
           >
             {{ tag.name }}
-          </span>
+          </button>
           <span v-if="item.tags.length > (density === 'dense' ? 1 : 2)" class="timeline-tile-badge">
             +{{ item.tags.length - (density === 'dense' ? 1 : 2) }}
           </span>
@@ -105,6 +108,7 @@ const emit = defineEmits<{
   open: [item: IllustrationTimelineItemDto]
   toggleSelect: [item: IllustrationTimelineItemDto, event?: MouseEvent]
   toggleFavorite: [item: IllustrationTimelineItemDto]
+  filterTag: [tagId: string]
 }>()
 
 let longPressTimer: ReturnType<typeof setTimeout> | undefined
