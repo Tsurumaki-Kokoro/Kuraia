@@ -1,29 +1,29 @@
 <template>
   <div class="flat-page">
     <PageHeader
-      title="Trash"
-      eyebrow="Recovery"
-      description="Soft-deleted illustrations live here until restored or permanently removed."
+      :title="t('trash.title')"
+      :eyebrow="t('trash.eyebrow')"
+      :description="t('trash.description')"
     >
       <template #meta>
-        <UBadge variant="soft" color="neutral" :label="`${data?.totalItems ?? 0} items`" />
+        <UBadge variant="soft" color="neutral" :label="t('trash.itemsBadge', { count: data?.totalItems ?? 0 })" />
       </template>
     </PageHeader>
 
-    <Panel title="Deleted illustrations" eyebrow="Queue">
+    <Panel :title="t('trash.panelTitle')" :eyebrow="t('trash.panelEyebrow')">
       <template v-if="data?.items?.length" #actions>
         <div class="flex flex-wrap items-center gap-2">
           <UButton
-            :label="allPageSelected ? 'Deselect page' : 'Select page'"
+            :label="allPageSelected ? t('trash.deselectPage') : t('trash.selectPage')"
             color="neutral"
             variant="outline"
             size="sm"
             @click="toggleSelectAllPage"
           />
           <template v-if="selectedIds.length">
-            <UBadge color="primary" variant="soft" :label="`${selectedIds.length} selected`" />
+            <UBadge color="primary" variant="soft" :label="t('trash.selectedBadge', { count: selectedIds.length })" />
             <UButton
-              label="Restore selected"
+              :label="t('trash.restoreSelected')"
               icon="i-heroicons-arrow-uturn-left"
               color="primary"
               variant="outline"
@@ -32,7 +32,7 @@
               @click="bulkRestore"
             />
             <UButton
-              label="Delete selected"
+              :label="t('trash.deleteSelected')"
               icon="i-heroicons-trash"
               color="error"
               variant="outline"
@@ -53,11 +53,11 @@
       <EmptyState
         v-else-if="error"
         icon="i-heroicons-exclamation-triangle"
-        title="Failed to load trash"
-        description="Could not fetch deleted illustrations from the server."
+        :title="t('trash.failedTitle')"
+        :description="t('trash.failedDesc')"
       >
         <template #actions>
-          <UButton label="Retry" icon="i-heroicons-arrow-path" color="primary" @click="refresh()" />
+          <UButton :label="t('common.retry')" icon="i-heroicons-arrow-path" color="primary" @click="refresh()" />
         </template>
       </EmptyState>
 
@@ -65,8 +65,8 @@
       <EmptyState
         v-else-if="!data?.items?.length"
         icon="i-heroicons-trash"
-        title="Trash is empty"
-        description="No illustrations are currently waiting for recovery or permanent deletion."
+        :title="t('trash.emptyTitle')"
+        :description="t('trash.emptyDesc')"
       />
 
       <!-- Thumbnail cards -->
@@ -84,7 +84,7 @@
             <button
               type="button"
               class="h-full w-full cursor-zoom-in"
-              aria-label="Preview deleted illustration"
+              :aria-label="t('trash.previewAria')"
               @click="previewItem = item"
             >
               <img
@@ -105,7 +105,7 @@
               class="timeline-tile-icon absolute left-2 top-2 z-10"
               :class="selectedSet.has(item.id) ? 'timeline-tile-icon-on' : ''"
               :aria-pressed="selectedSet.has(item.id)"
-              aria-label="Select item"
+              :aria-label="t('trash.selectAria')"
               @click.stop="toggleSelected(item.id)"
             >
               <UIcon :name="selectedSet.has(item.id) ? 'i-heroicons-check' : 'i-heroicons-plus'" class="h-4 w-4" />
@@ -117,29 +117,29 @@
                 class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
                 style="background: var(--app-danger); color: #fff;"
               >
-                Deleted
+                {{ t('trash.deletedBadge') }}
               </span>
             </div>
           </div>
 
           <!-- Info + actions -->
-          <div class="p-3 space-y-2">
+          <div class="space-y-2 p-3">
             <div>
               <NuxtLink
                 :to="{ path: `/illustrations/${item.id}`, query: { includeDeleted: 'true' } }"
                 class="block truncate text-[13px] font-semibold hover:underline"
                 style="color: var(--app-ink);"
               >
-                {{ item.title || '(untitled)' }}
+                {{ item.title || t('trash.untitled') }}
               </NuxtLink>
               <p class="text-[11px]" style="color: var(--app-muted);">
-                Deleted {{ item.deletedAt ? formatDate(item.deletedAt) : '—' }}
+                {{ t('trash.deletedAt', { date: item.deletedAt ? formatDate(item.deletedAt) : '—' }) }}
               </p>
             </div>
 
             <div class="flex gap-1.5">
               <UButton
-                label="Restore"
+                :label="t('common.restore')"
                 color="primary"
                 variant="outline"
                 size="xs"
@@ -152,14 +152,14 @@
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                aria-label="Open detail"
+                :aria-label="t('trash.openDetail')"
               />
               <UButton
                 icon="i-heroicons-trash"
                 color="error"
                 variant="ghost"
                 size="xs"
-                aria-label="Delete permanently"
+                :aria-label="t('trash.deletePermAria')"
                 @click="confirmDelete(item)"
               />
             </div>
@@ -174,32 +174,32 @@
     </Panel>
 
     <!-- Permanent delete confirm -->
-    <UModal v-model:open="deleteModalOpen" title="Permanent delete">
+    <UModal v-model:open="deleteModalOpen" :title="t('trash.confirmSingleTitle')">
       <template #body>
         <p class="text-sm" style="color: var(--app-muted);">
-          Permanently delete <strong style="color: var(--app-ink);">{{ deleteTarget?.title || '(untitled)' }}</strong>?
-          This removes the record and its thumbnail files and cannot be undone.
+          {{ t('trash.confirmSinglePrefix') }}
+          <strong style="color: var(--app-ink);">{{ deleteTarget?.title || t('trash.untitled') }}</strong>?
+          {{ t('trash.confirmSingleDesc') }}
         </p>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { deleteModalOpen = false }" />
-          <UButton label="Delete permanently" color="error" @click="doHardDelete" />
+          <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { deleteModalOpen = false }" />
+          <UButton :label="t('trash.deletePermanently')" color="error" @click="doHardDelete" />
         </div>
       </template>
     </UModal>
 
-    <UModal v-model:open="bulkDeleteModalOpen" title="Permanent bulk delete">
+    <UModal v-model:open="bulkDeleteModalOpen" :title="t('trash.confirmBulkTitle')">
       <template #body>
         <p class="text-sm" style="color: var(--app-muted);">
-          Permanently delete <strong style="color: var(--app-ink);">{{ selectedIds.length }}</strong> selected illustrations?
-          This removes the records and their thumbnail files and cannot be undone.
+          {{ t('trash.confirmBulkDesc', { count: selectedIds.length }) }}
         </p>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { bulkDeleteModalOpen = false }" />
-          <UButton label="Delete permanently" color="error" :loading="bulkBusy" @click="bulkHardDelete" />
+          <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { bulkDeleteModalOpen = false }" />
+          <UButton :label="t('trash.deletePermanently')" color="error" :loading="bulkBusy" @click="bulkHardDelete" />
         </div>
       </template>
     </UModal>
@@ -210,7 +210,7 @@
           <button
             type="button"
             class="quick-view-action absolute right-2 top-2 z-10 bg-black/60"
-            aria-label="Close preview"
+            :aria-label="t('trash.closePreview')"
             @click="previewItem = null"
           >
             <UIcon name="i-heroicons-x-mark" class="h-5 w-5" />
@@ -230,6 +230,7 @@
 import type { BulkIllustrationResult, IllustrationListItemDto } from '~/types/api'
 import { formatDate } from '~/utils/format'
 
+const { t } = useI18n()
 const { del, post } = useApi()
 const toast = useToast()
 const page = ref(1)
@@ -281,7 +282,7 @@ function toggleSelectAllPage() {
 
 async function restoreItem(id: string) {
   await post(`/api/illustrations/${id}/restore`)
-  toast.add({ title: 'Illustration restored', color: 'success' })
+  toast.add({ title: t('trash.restoredToast'), color: 'success' })
   refresh()
 }
 
@@ -293,7 +294,7 @@ async function bulkRestore() {
       illustrationIds: selectedIds.value,
       action: 'restore',
     })
-    toast.add({ title: 'Restored', description: `${result.affected} items restored`, color: 'success' })
+    toast.add({ title: t('trash.bulkRestoredTitle'), description: t('trash.bulkRestoredDesc', { count: result.affected }), color: 'success' })
     selectedIds.value = []
     await refresh()
   } finally {
@@ -306,7 +307,7 @@ async function bulkHardDelete() {
   bulkBusy.value = true
   try {
     await Promise.all(selectedIds.value.map(id => del(`/api/illustrations/${id}/permanent`)))
-    toast.add({ title: 'Permanently deleted', description: `${selectedIds.value.length} items removed`, color: 'success' })
+    toast.add({ title: t('trash.bulkDeletedTitle'), description: t('trash.bulkDeletedDesc', { count: selectedIds.value.length }), color: 'success' })
     selectedIds.value = []
     bulkDeleteModalOpen.value = false
     await refresh()
@@ -323,7 +324,7 @@ function confirmDelete(item: IllustrationListItemDto) {
 async function doHardDelete() {
   if (!deleteTarget.value) return
   await del(`/api/illustrations/${deleteTarget.value.id}/permanent`)
-  toast.add({ title: 'Permanently deleted', color: 'success' })
+  toast.add({ title: t('trash.hardDeletedToast'), color: 'success' })
   deleteModalOpen.value = false
   refresh()
 }

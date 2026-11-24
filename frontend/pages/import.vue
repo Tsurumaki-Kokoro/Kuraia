@@ -1,13 +1,13 @@
 <template>
   <div class="flat-page">
     <PageHeader
-      title="Import Workspace"
-      eyebrow="Operations"
-      description="Scan configured storage roots, index new illustrations, and monitor the live import job without leaving the page."
+      :title="t('import.title')"
+      :eyebrow="t('import.eyebrow')"
+      :description="t('import.description')"
     >
       <template #actions>
         <UButton
-          label="Run import"
+          :label="t('import.runImport')"
           icon="i-heroicons-arrow-up-tray"
           color="primary"
           :loading="starting"
@@ -19,43 +19,43 @@
 
     <div class="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
       <Panel
-        title="Import status"
-        eyebrow="Live"
-        description="The queue is in-memory, so this page is the primary place to monitor the current run."
+        :title="t('import.statusTitle')"
+        :eyebrow="t('import.statusEyebrow')"
+        :description="t('import.statusDesc')"
       >
         <div class="space-y-4">
           <div class="rounded-lg border p-4" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker mb-2">Current state</p>
+            <p class="flat-kicker mb-2">{{ t('import.currentState') }}</p>
             <div class="flex items-center gap-2">
-              <UBadge :label="jobStatus || 'Idle'" :color="statusColor" variant="soft" />
+              <UBadge :label="jobStatusLabel" :color="statusColor" variant="soft" />
               <span class="text-sm" style="color: var(--app-muted);">
-                {{ currentJob ? 'Job loaded' : 'No active job yet' }}
+                {{ currentJob ? t('import.jobLoaded') : t('import.noActiveJob') }}
               </span>
             </div>
           </div>
 
           <div v-if="currentJob" class="space-y-2 text-sm" style="color: var(--app-ink-2);">
             <div class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <span>Job ID</span>
+              <span>{{ t('import.jobId') }}</span>
               <code class="font-mono text-xs" style="color: var(--app-ink);">{{ currentJob.id }}</code>
             </div>
             <div v-if="currentJob.id" class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <span>Queued</span>
+              <span>{{ t('import.queued') }}</span>
               <span>{{ formatDate(currentJob.queuedAt) }}</span>
             </div>
             <div v-if="currentJob.startedAt" class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <span>Started</span>
+              <span>{{ t('import.started') }}</span>
               <span>{{ formatDate(currentJob.startedAt) }}</span>
             </div>
             <div v-if="currentJob.completedAt" class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <span>Completed</span>
+              <span>{{ t('import.completed') }}</span>
               <span>{{ formatDate(currentJob.completedAt) }}</span>
             </div>
           </div>
 
           <UAlert
             v-if="currentJob?.status === 'Failed' && currentJob.error"
-            title="Import failed"
+            :title="t('import.importFailed')"
             :description="currentJob.error"
             color="error"
             variant="soft"
@@ -64,21 +64,21 @@
       </Panel>
 
       <Panel
-        title="Import result"
-        eyebrow="Outcome"
-        description="A concise breakdown of what the last successful import changed."
+        :title="t('import.resultTitle')"
+        :eyebrow="t('import.resultEyebrow')"
+        :description="t('import.resultDesc')"
       >
         <div v-if="currentJob?.result" class="grid gap-3 md:grid-cols-2">
-          <StatCard icon="i-heroicons-sparkles" label="New illustrations" :value="currentJob.result.newIllustrations" color="green" />
-          <StatCard icon="i-heroicons-document-plus" label="New files" :value="currentJob.result.newFiles" color="blue" />
-          <StatCard icon="i-heroicons-arrow-path" label="Updated files" :value="currentJob.result.updatedFiles" color="amber" />
-          <StatCard icon="i-heroicons-minus-circle" label="Skipped existing" :value="currentJob.result.skippedExisting" color="orange" />
+          <StatCard icon="i-heroicons-sparkles" :label="t('import.newIllustrations')" :value="currentJob.result.newIllustrations" color="green" />
+          <StatCard icon="i-heroicons-document-plus" :label="t('import.newFiles')" :value="currentJob.result.newFiles" color="blue" />
+          <StatCard icon="i-heroicons-arrow-path" :label="t('import.updatedFiles')" :value="currentJob.result.updatedFiles" color="amber" />
+          <StatCard icon="i-heroicons-minus-circle" :label="t('import.skippedExisting')" :value="currentJob.result.skippedExisting" color="orange" />
         </div>
         <EmptyState
           v-else
           icon="i-heroicons-arrow-up-tray"
-          title="No completed import yet"
-          description="Run an import to see a result summary with newly indexed files and duplicate skips."
+          :title="t('import.emptyTitle')"
+          :description="t('import.emptyDesc')"
         />
       </Panel>
     </div>
@@ -89,6 +89,7 @@
 import type { ImportJob } from '~/types/api'
 import { formatDate } from '~/utils/format'
 
+const { t } = useI18n()
 const { post, get } = useApi()
 const toast = useToast()
 const starting = ref(false)
@@ -96,6 +97,9 @@ const currentJob = ref<ImportJob | null>(null)
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
 const jobStatus = computed(() => currentJob.value?.status)
+const jobStatusLabel = computed(() =>
+  jobStatus.value ? t(`import.statuses.${jobStatus.value}`) : t('import.idle'),
+)
 const statusColor = computed(() => {
   switch (currentJob.value?.status) {
     case 'Completed':
@@ -116,7 +120,7 @@ async function startImport() {
     currentJob.value = result
     startPolling(result.id)
   } catch {
-    toast.add({ title: 'Failed to start import', color: 'error' })
+    toast.add({ title: t('import.failedStartToast'), color: 'error' })
   } finally {
     starting.value = false
   }
@@ -131,7 +135,7 @@ function startPolling(jobId: string) {
       if (job.status === 'Completed' || job.status === 'Failed') {
         stopPolling()
         if (job.status === 'Completed') {
-          toast.add({ title: 'Import completed', color: 'success' })
+          toast.add({ title: t('import.completedToast'), color: 'success' })
         }
       }
     } catch {

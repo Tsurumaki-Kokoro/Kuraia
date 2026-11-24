@@ -1,15 +1,15 @@
 <template>
   <div class="flat-page">
     <PageHeader
-      title="Storage"
-      eyebrow="Operations"
-      description="Monitor configured roots, scan for missing files, and browse the underlying directory structure alongside database coverage."
+      :title="t('storage.title')"
+      :eyebrow="t('storage.eyebrow')"
+      :description="t('storage.description')"
     >
       <template #actions>
-        <UButton label="Scan missing files" icon="i-heroicons-magnifying-glass" color="primary" :loading="scanning" @click="scanMissing" />
+        <UButton :label="t('storage.scanMissing')" icon="i-heroicons-magnifying-glass" color="primary" :loading="scanning" @click="scanMissing" />
       </template>
       <template #meta>
-        <UBadge variant="soft" color="neutral" :label="`${roots?.length ?? 0} roots`" />
+        <UBadge variant="soft" color="neutral" :label="t('storage.rootsBadge', { count: roots?.length ?? 0 })" />
       </template>
     </PageHeader>
 
@@ -20,11 +20,11 @@
     <EmptyState
       v-else-if="rootsError"
       icon="i-heroicons-exclamation-triangle"
-      title="Failed to load storage roots"
-      description="Could not fetch storage root status from the server."
+      :title="t('storage.failedTitle')"
+      :description="t('storage.failedDesc')"
     >
       <template #actions>
-        <UButton label="Retry" icon="i-heroicons-arrow-path" color="primary" @click="() => { refreshRoots() }" />
+        <UButton :label="t('common.retry')" icon="i-heroicons-arrow-path" color="primary" @click="() => { refreshRoots() }" />
       </template>
     </EmptyState>
 
@@ -38,23 +38,23 @@
       >
         <div class="mb-4 flex items-start justify-between gap-3">
           <div>
-            <p class="flat-kicker">Root</p>
+            <p class="flat-kicker">{{ t('storage.rootEyebrow') }}</p>
             <h3 class="text-lg font-semibold tracking-tight" style="color: var(--app-ink);">{{ root.name }}</h3>
           </div>
           <UBadge
-            :label="root.isConfigured ? 'Configured' : 'Unconfigured'"
+            :label="root.isConfigured ? t('storage.configured') : t('storage.unconfigured')"
             :color="root.isConfigured ? 'success' : 'warning'"
             variant="soft"
           />
         </div>
-        <p class="mb-4 min-h-10 break-all font-mono text-xs" style="color: var(--app-muted);">{{ root.rootDirectory || 'No root directory configured' }}</p>
+        <p class="mb-4 min-h-10 break-all font-mono text-xs" style="color: var(--app-muted);">{{ root.rootDirectory || t('storage.noDir') }}</p>
         <div class="grid grid-cols-2 gap-3 text-sm">
           <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">Files</p>
+            <p class="flat-kicker text-[10px]">{{ t('storage.files') }}</p>
             <p class="mt-1 font-semibold tabular-nums" style="color: var(--app-ink);">{{ root.fileCount }}</p>
           </div>
           <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">Missing</p>
+            <p class="flat-kicker text-[10px]">{{ t('storage.missing') }}</p>
             <p class="mt-1 font-semibold tabular-nums" style="color: var(--app-ink);">{{ root.missingFileCount }}</p>
           </div>
         </div>
@@ -63,23 +63,23 @@
 
     <UAlert
       v-if="scanResult"
-      :title="`Scanned ${scanResult.totalScanned} files`"
-      :description="`Newly missing: ${scanResult.newlyMissing}, newly found: ${scanResult.newlyFound}`"
+      :title="t('storage.scanAlertTitle', { count: scanResult.totalScanned })"
+      :description="t('storage.scanAlertDesc', { missing: scanResult.newlyMissing, found: scanResult.newlyFound })"
       color="info"
       variant="soft"
     >
       <template v-if="scanResult.newlyMissing > 0" #actions>
-        <UButton :to="{ path: '/illustrations', query: { hasMissingFiles: 'true' } }" label="Review missing" size="xs" color="info" variant="outline" />
+        <UButton :to="{ path: '/illustrations', query: { hasMissingFiles: 'true' } }" :label="t('storage.reviewMissing')" size="xs" color="info" variant="outline" />
       </template>
     </UAlert>
 
-    <Panel title="Directory browser" eyebrow="Filesystem" description="Compare physical folders with what the database already knows about each file.">
+    <Panel :title="t('storage.browserTitle')" :eyebrow="t('storage.browserEyebrow')" :description="t('storage.browserDesc')">
       <template #actions>
         <div class="flat-toolbar">
-          <USelect v-model="selectedRoot" :items="rootOptions" placeholder="Select root" class="w-48" />
-          <UInput v-model="browsePath" placeholder="Subpath" class="w-56" @keyup.enter="doBrowse" />
-          <UButton label="Up" color="neutral" variant="outline" :disabled="!canGoUp" @click="goUp" />
-          <UButton label="Browse" color="primary" :disabled="!selectedRoot" @click="doBrowse" />
+          <USelect v-model="selectedRoot" :items="rootOptions" :placeholder="t('storage.selectRoot')" class="w-48" />
+          <UInput v-model="browsePath" :placeholder="t('storage.subpathPlaceholder')" class="w-56" @keyup.enter="doBrowse" />
+          <UButton :label="t('storage.up')" color="neutral" variant="outline" :disabled="!canGoUp" @click="goUp" />
+          <UButton :label="t('storage.browse')" color="primary" :disabled="!selectedRoot" @click="doBrowse" />
         </div>
       </template>
 
@@ -90,26 +90,26 @@
       <EmptyState
         v-else-if="browseError"
         icon="i-heroicons-exclamation-triangle"
-        title="Failed to browse directory"
-        description="Could not list entries for the selected path."
+        :title="t('storage.browseFailedTitle')"
+        :description="t('storage.browseFailedDesc')"
       >
         <template #actions>
-          <UButton label="Retry" color="primary" @click="doBrowse" />
+          <UButton :label="t('common.retry')" color="primary" @click="doBrowse" />
         </template>
       </EmptyState>
 
       <EmptyState
         v-else-if="selectedRoot && browseResult && !browseResult.entries.length"
         icon="i-heroicons-folder"
-        title="Directory is empty"
-        description="The selected path has no visible files or subdirectories."
+        :title="t('storage.dirEmptyTitle')"
+        :description="t('storage.dirEmptyDesc')"
       />
 
       <EmptyState
         v-else-if="!browseResult"
         icon="i-heroicons-folder-open"
-        title="Select a root to browse"
-        description="Choose a configured storage root above or from the dropdown."
+        :title="t('storage.selectPromptTitle')"
+        :description="t('storage.selectPromptDesc')"
       />
 
       <div v-else class="space-y-3">
@@ -147,8 +147,8 @@
         <EmptyState
           v-if="!filteredEntries.length"
           icon="i-heroicons-funnel"
-          title="No matching entries"
-          description="No files or folders match the current DB status filter."
+          :title="t('storage.noMatchesTitle')"
+          :description="t('storage.noMatchesDesc')"
         />
 
         <div v-else class="space-y-1.5">
@@ -176,7 +176,7 @@
               v-if="!entry.isDirectory"
               variant="soft"
               :color="entry.hasIllustration ? 'primary' : 'neutral'"
-              :label="entry.hasIllustration ? 'In DB' : 'Unindexed'"
+              :label="entry.hasIllustration ? t('storage.inDb') : t('storage.unindexed')"
             />
             <span class="font-mono text-xs tabular-nums" style="color: var(--app-muted);">{{ entry.fileSizeBytes ? formatFileSize(entry.fileSizeBytes) : '' }}</span>
           </component>
@@ -190,6 +190,7 @@
 import type { StorageRootStatDto, ScanMissingResultDto, BrowseResultDto } from '~/types/api'
 import { formatFileSize } from '~/utils/format'
 
+const { t } = useI18n()
 const { post } = useApi()
 const scanning = ref(false)
 const scanResult = ref<ScanMissingResultDto | null>(null)
@@ -197,11 +198,11 @@ const selectedRoot = ref('')
 const browsePath = ref('')
 const entryFilter = ref<'all' | 'indexed' | 'unindexed'>('all')
 
-const entryFilters = [
-  { value: 'all' as const, label: 'All' },
-  { value: 'indexed' as const, label: 'In DB' },
-  { value: 'unindexed' as const, label: 'Unindexed' },
-]
+const entryFilters = computed(() => [
+  { value: 'all' as const, label: t('storage.filters.all') },
+  { value: 'indexed' as const, label: t('storage.filters.indexed') },
+  { value: 'unindexed' as const, label: t('storage.filters.unindexed') },
+])
 
 const { data: roots, pending: rootsPending, error: rootsError, refresh: refreshRoots } = useLazyFetch<StorageRootStatDto[]>('/api/storage-roots')
 

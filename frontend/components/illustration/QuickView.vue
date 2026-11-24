@@ -2,8 +2,8 @@
   <UModal
     v-model:open="open"
     fullscreen
-    title="Illustration viewer"
-    description="Preview the image and edit illustration metadata."
+    :title="t('quickView.title')"
+    :description="t('quickView.description')"
     :close="false"
     :ui="{ content: 'p-0 overflow-hidden bg-black ring-0' }"
   >
@@ -12,7 +12,7 @@
         <main class="quick-view-stage">
           <div class="quick-view-topbar">
             <div class="flex min-w-0 items-center gap-2">
-              <button type="button" class="quick-view-action" aria-label="Close viewer" title="Close" @click="open = false">
+              <button type="button" class="quick-view-action" :aria-label="t('quickView.closeViewer')" :title="t('common.close')" @click="open = false">
                 <UIcon name="i-heroicons-x-mark" class="h-5 w-5" />
               </button>
               <p class="hidden truncate text-sm font-medium text-white/80 md:block">
@@ -26,8 +26,8 @@
                   type="button"
                   class="quick-view-action h-7 w-7"
                   :disabled="!activeFile"
-                  aria-label="Zoom out"
-                  title="Zoom out (-)"
+                  :aria-label="t('quickView.zoomOut')"
+                  :title="t('quickView.zoomOut')"
                   @click="adjustZoom(-0.25)"
                 >
                   <UIcon name="i-heroicons-minus" class="h-4 w-4" />
@@ -36,7 +36,7 @@
                   type="button"
                   class="px-1.5 font-mono text-[11px] font-semibold text-white/85 hover:text-white"
                   :disabled="!activeFile"
-                  title="Reset zoom (0)"
+                  :title="t('quickView.resetZoom')"
                   @click="resetZoom"
                 >
                   {{ Math.round(zoomScale * 100) }}%
@@ -45,8 +45,8 @@
                   type="button"
                   class="quick-view-action h-7 w-7"
                   :disabled="!activeFile"
-                  aria-label="Zoom in"
-                  title="Zoom in (+)"
+                  :aria-label="t('quickView.zoomIn')"
+                  :title="t('quickView.zoomIn')"
                   @click="adjustZoom(0.25)"
                 >
                   <UIcon name="i-heroicons-plus" class="h-4 w-4" />
@@ -58,8 +58,8 @@
                 class="quick-view-action"
                 :class="current?.isFavorite ? 'quick-view-action-on' : ''"
                 :disabled="!current || actionBusy"
-                aria-label="Toggle favorite"
-                title="Favorite (F)"
+                :aria-label="t('quickView.favorite')"
+                :title="t('quickView.favorite')"
                 @click="toggleFavorite"
               >
                 <UIcon :name="current?.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'" class="h-5 w-5" />
@@ -68,8 +68,8 @@
                 type="button"
                 class="quick-view-action"
                 :disabled="!activeFile"
-                aria-label="Copy file path"
-                title="Copy path"
+                :aria-label="t('quickView.copyPath')"
+                :title="t('quickView.copyPath')"
                 @click="copyPath"
               >
                 <UIcon name="i-heroicons-clipboard-document" class="h-5 w-5" />
@@ -78,8 +78,8 @@
                 v-if="current"
                 :to="`/illustrations/${current.id}`"
                 class="quick-view-action"
-                aria-label="Open detail"
-                title="Open detail"
+                :aria-label="t('quickView.openDetail')"
+                :title="t('quickView.openDetail')"
                 @click="open = false"
               >
                 <UIcon name="i-heroicons-arrow-top-right-on-square" class="h-5 w-5" />
@@ -88,9 +88,9 @@
                 type="button"
                 class="quick-view-action"
                 :class="panelOpen ? 'quick-view-action-on' : ''"
-                aria-label="Toggle info panel"
+                :aria-label="panelOpen ? t('quickView.hideInfo') : t('quickView.showInfo')"
                 :aria-pressed="panelOpen"
-                :title="panelOpen ? 'Hide info (I)' : 'Show info (I)'"
+                :title="panelOpen ? t('quickView.hideInfo') : t('quickView.showInfo')"
                 @click="panelOpen = !panelOpen"
               >
                 <UIcon name="i-heroicons-information-circle" class="h-5 w-5" />
@@ -99,8 +99,8 @@
                 type="button"
                 class="quick-view-action quick-view-action-danger"
                 :disabled="!current || actionBusy"
-                aria-label="Move to trash"
-                title="Move to trash (Del)"
+                :aria-label="t('quickView.moveToTrash')"
+                :title="t('quickView.moveToTrash')"
                 @click="confirmTrashOpen = true"
               >
                 <UIcon name="i-heroicons-trash" class="h-5 w-5" />
@@ -130,7 +130,7 @@
             >
             <div v-else class="flex flex-col items-center gap-3 text-white/50">
               <UIcon name="i-heroicons-photo" class="h-16 w-16" />
-              <p class="text-sm">No image available</p>
+              <p class="text-sm">{{ t('quickView.noImage') }}</p>
             </div>
           </div>
 
@@ -152,7 +152,7 @@
             v-if="hasPrev"
             type="button"
             class="quick-view-nav quick-view-nav-left"
-            aria-label="Previous image"
+            :aria-label="t('quickView.prevImage')"
             @click="prev"
           >
             <UIcon name="i-heroicons-chevron-left" class="h-6 w-6" />
@@ -161,7 +161,7 @@
             v-if="hasNext"
             type="button"
             class="quick-view-nav quick-view-nav-right"
-            aria-label="Next image"
+            :aria-label="t('quickView.nextImage')"
             @click="next"
           >
             <UIcon name="i-heroicons-chevron-right" class="h-6 w-6" />
@@ -169,51 +169,51 @@
 
           <div class="quick-view-counter flex items-center gap-2">
             <span v-if="itemIds.length > 1">{{ internalIndex + 1 }} / {{ itemIds.length }}</span>
-            <span class="hidden text-white/55 md:inline">←/→ Navigate · F Favorite · I Info · Wheel Zoom</span>
+            <span class="hidden text-white/55 md:inline">{{ t('quickView.shortcutsHint') }}</span>
           </div>
         </main>
 
         <aside v-if="panelOpen" class="quick-view-info">
           <div class="flex items-start justify-between gap-3 px-5 py-4" style="border-bottom: 1px solid var(--app-border);">
             <div class="min-w-0">
-              <p class="flat-kicker mb-1">Information</p>
+              <p class="flat-kicker mb-1">{{ t('quickView.infoTitle') }}</p>
               <h2 class="line-clamp-2 text-[15px] font-semibold leading-snug" style="color: var(--app-ink);">
                 {{ currentTitle }}
               </h2>
             </div>
-            <button type="button" class="tool-button h-8 w-8 justify-center p-0 lg:hidden" aria-label="Close info" @click="panelOpen = false">
+            <button type="button" class="tool-button h-8 w-8 justify-center p-0 lg:hidden" :aria-label="t('quickView.closeInfo')" @click="panelOpen = false">
               <UIcon name="i-heroicons-x-mark" class="h-4 w-4" />
             </button>
           </div>
 
           <div class="flat-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
             <section>
-              <p class="flat-kicker mb-2">Details</p>
+              <p class="flat-kicker mb-2">{{ t('quickView.details') }}</p>
               <div v-if="pending" class="space-y-2">
                 <USkeleton class="h-5 w-36" />
                 <USkeleton class="h-5 w-52" />
                 <USkeleton class="h-5 w-44" />
               </div>
               <div v-else class="space-y-2 text-[13px]" style="color: var(--app-ink-2);">
-                <p v-if="current">Created {{ formatDate(current.createdAt) }}</p>
-                <p v-if="current">Updated {{ formatDate(current.updatedAt) }}</p>
+                <p v-if="current">{{ t('quickView.created', { date: formatDate(current.createdAt) }) }}</p>
+                <p v-if="current">{{ t('quickView.updated', { date: formatDate(current.updatedAt) }) }}</p>
                 <p v-if="activeFile">{{ activeFile.width }} x {{ activeFile.height }} px</p>
                 <p v-if="activeFile">{{ formatFileSize(activeFile.fileSizeBytes) }} · {{ activeFile.fileExtension }}</p>
-                <p v-if="activeFile?.isMissing" class="font-medium text-red-500">Physical file is missing</p>
+                <p v-if="activeFile?.isMissing" class="font-medium text-red-500">{{ t('quickView.missingFile') }}</p>
                 <p v-if="activeFile" class="break-all font-mono text-[11px]" style="color: var(--app-muted);">{{ activeFile.filePath }}</p>
               </div>
             </section>
 
             <section>
               <div class="mb-2 flex items-center justify-between gap-2">
-                <p class="flat-kicker">Tags</p>
+                <p class="flat-kicker">{{ t('quickView.tags') }}</p>
                 <USelectMenu
                   v-model="tagIdsToAdd"
                   :items="availableTagOptions"
                   value-key="value"
                   multiple
-                  :search-input="{ placeholder: 'Search tags...' }"
-                  placeholder="Add tags"
+                  :search-input="{ placeholder: t('quickView.searchTags') }"
+                  :placeholder="t('quickView.addTags')"
                   class="w-40"
                   :disabled="!availableTagOptions.length || actionBusy"
                 />
@@ -227,7 +227,7 @@
                   <button
                     type="button"
                     class="cursor-pointer hover:underline"
-                    title="Filter gallery by this tag"
+                    :title="t('quickView.filterByTag')"
                     @click="filterByTag(tag.id)"
                   >
                     {{ tag.category ? `${tag.name} · ${tag.category}` : tag.name }}
@@ -235,18 +235,18 @@
                   <button
                     type="button"
                     class="inline-flex cursor-pointer items-center opacity-60 hover:opacity-100"
-                    aria-label="Remove tag"
-                    title="Remove tag"
+                    :aria-label="t('quickView.removeTag')"
+                    :title="t('quickView.removeTag')"
                     @click="removeTag(tag.id)"
                   >
                     <UIcon name="i-heroicons-x-mark" class="h-3 w-3" />
                   </button>
                 </span>
-                <p v-if="!pending && !(current?.tags.length)" class="text-sm text-neutral-500">No tags assigned.</p>
+                <p v-if="!pending && !(current?.tags.length)" class="text-sm text-neutral-500">{{ t('quickView.noTags') }}</p>
               </div>
               <UButton
                 v-if="tagIdsToAdd.length"
-                label="Add selected tags"
+                :label="t('quickView.addSelectedTags')"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -258,14 +258,14 @@
 
             <section>
               <div class="mb-2 flex items-center justify-between gap-2">
-                <p class="flat-kicker">Authors</p>
+                <p class="flat-kicker">{{ t('quickView.authors') }}</p>
                 <USelectMenu
                   v-model="authorIdsToAdd"
                   :items="availableAuthorOptions"
                   value-key="value"
                   multiple
-                  :search-input="{ placeholder: 'Search authors...' }"
-                  placeholder="Add authors"
+                  :search-input="{ placeholder: t('quickView.searchAuthors') }"
+                  :placeholder="t('quickView.addAuthors')"
                   class="w-44"
                   :disabled="!availableAuthorOptions.length || actionBusy"
                 />
@@ -281,11 +281,11 @@
                   {{ author.name }}
                   <UIcon name="i-heroicons-x-mark" class="h-3 w-3 opacity-60" />
                 </button>
-                <p v-if="!pending && !(current?.authors.length)" class="text-sm text-neutral-500">No authors linked.</p>
+                <p v-if="!pending && !(current?.authors.length)" class="text-sm text-neutral-500">{{ t('quickView.noAuthors') }}</p>
               </div>
               <UButton
                 v-if="authorIdsToAdd.length"
-                label="Add selected authors"
+                :label="t('quickView.addSelectedAuthors')"
                 color="neutral"
                 variant="outline"
                 size="sm"
@@ -302,18 +302,18 @@
 
   <UModal
     v-model:open="confirmTrashOpen"
-    title="Move to trash"
-    description="Move the current illustration to trash."
+    :title="t('quickView.trashModalTitle')"
+    :description="t('quickView.trashModalDesc')"
   >
     <template #body>
       <p class="text-sm text-neutral-600">
-        This moves the current illustration to trash. You can restore it later from the Trash page.
+        {{ t('quickView.trashModalBody') }}
       </p>
     </template>
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton label="Cancel" color="neutral" variant="outline" @click="() => { confirmTrashOpen = false }" />
-        <UButton label="Move to trash" color="error" :loading="actionBusy" @click="trashCurrent" />
+        <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { confirmTrashOpen = false }" />
+        <UButton :label="t('quickView.trashButton')" color="error" :loading="actionBusy" @click="trashCurrent" />
       </div>
     </template>
   </UModal>
@@ -343,6 +343,7 @@ const emit = defineEmits<{
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
+const { t } = useI18n()
 const { get, put, post, del } = useApi()
 const toast = useToast()
 
@@ -367,7 +368,7 @@ const authorIdsToAdd = ref<string[]>([])
 
 const currentId = computed(() => props.itemIds[internalIndex.value])
 const activeFile = computed(() => current.value?.files[activeFileIndex.value] ?? current.value?.files[0])
-const currentTitle = computed(() => current.value?.title || activeFile.value?.fileName || 'Untitled illustration')
+const currentTitle = computed(() => current.value?.title || activeFile.value?.fileName || t('quickView.untitled'))
 const imageTransformStyle = computed(() => ({
   transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoomScale.value})`,
 }))
@@ -504,9 +505,9 @@ async function copyPath() {
   if (!activeFile.value) return
   try {
     await navigator.clipboard.writeText(activeFile.value.filePath)
-    toast.add({ title: 'Path copied', color: 'success' })
+    toast.add({ title: t('quickView.pathCopied'), color: 'success' })
   } catch {
-    toast.add({ title: 'Copy failed', color: 'warning' })
+    toast.add({ title: t('quickView.copyFailed'), color: 'warning' })
   }
 }
 
@@ -577,7 +578,7 @@ async function trashCurrent() {
     open.value = false
     emit('trashed', trashedId)
     emit('changed')
-    toast.add({ title: 'Moved to trash', color: 'success' })
+    toast.add({ title: t('quickView.movedToTrash'), color: 'success' })
   } finally {
     actionBusy.value = false
   }

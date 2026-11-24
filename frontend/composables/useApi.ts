@@ -2,26 +2,28 @@ import { buildQuery } from '~/utils/query'
 
 export function useApi() {
   const toast = useToast()
+  const { $i18n } = useNuxtApp()
+  const t = (key: string) => ($i18n as { t: (k: string) => string }).t(key)
 
   async function handleError(err: any): Promise<never> {
     if (err.status === 409) {
       toast.add({
-        title: 'Conflict',
-        description: err.data?.error ?? 'Duplicate entry',
+        title: t('api.conflict'),
+        description: err.data?.error ?? t('api.duplicateEntry'),
         color: 'warning',
       })
     } else if (err.status === 404) {
-      toast.add({ title: 'Not Found', color: 'warning' })
+      toast.add({ title: t('api.notFound'), color: 'warning' })
     } else if (err.status === 400) {
       toast.add({
-        title: 'Bad Request',
-        description: err.data?.error ?? 'Invalid request',
+        title: t('api.badRequest'),
+        description: err.data?.error ?? t('api.invalidRequest'),
         color: 'warning',
       })
     } else {
       toast.add({
-        title: 'Error',
-        description: err.message ?? 'An unexpected error occurred',
+        title: t('api.error'),
+        description: err.message ?? t('api.unexpectedError'),
         color: 'error',
       })
     }

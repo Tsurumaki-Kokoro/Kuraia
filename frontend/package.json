@@ -14,11 +14,12 @@
     "@vueuse/core": "^13.1.0",
     "@vueuse/nuxt": "^13.1.0",
     "date-fns": "^4.1.0",
-    "nuxt": "3.21.2",
+    "nuxt": "^4.7.0",
     "pinia": "^3.0.3"
   },
   "devDependencies": {
-    "@nuxt/ui": "^3.0.0-alpha.15",
+    "@nuxt/ui": "^4.13.1",
+    "@nuxtjs/i18n": "^10.6.0",
     "typescript": "^5.8.2"
   }
 }

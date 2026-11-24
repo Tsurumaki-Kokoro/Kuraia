@@ -1,21 +1,21 @@
 <template>
   <div class="flat-page">
     <PageHeader
-      title="Authors"
-      eyebrow="Catalog"
-      description="Maintain creator records, clean up naming conflicts, and keep author metadata consistent across the archive."
+      :title="t('authors.title')"
+      :eyebrow="t('authors.eyebrow')"
+      :description="t('authors.description')"
     >
       <template #actions>
-        <UButton label="New author" icon="i-heroicons-plus" color="primary" @click="openCreate" />
+        <UButton :label="t('authors.newAuthor')" icon="i-heroicons-plus" color="primary" @click="openCreate" />
       </template>
       <template #meta>
-        <UBadge variant="soft" color="neutral" :label="`${data?.totalItems ?? 0} authors`" />
+        <UBadge variant="soft" color="neutral" :label="t('authors.countBadge', { count: data?.totalItems ?? 0 })" />
       </template>
     </PageHeader>
 
-    <Panel title="Author library" eyebrow="Directory" description="Search, edit, and remove author records used by illustration assignments.">
+    <Panel :title="t('authors.panelTitle')" :eyebrow="t('authors.panelEyebrow')" :description="t('authors.panelDesc')">
       <template #actions>
-        <UInput v-model="search" placeholder="Search authors" icon="i-heroicons-magnifying-glass" class="w-72" />
+        <UInput v-model="search" :placeholder="t('authors.searchPlaceholder')" icon="i-heroicons-magnifying-glass" class="w-72" />
       </template>
 
       <div v-if="pending" class="space-y-2">
@@ -25,22 +25,22 @@
       <EmptyState
         v-else-if="error"
         icon="i-heroicons-exclamation-triangle"
-        title="Failed to load authors"
-        description="Could not fetch the author directory from the server."
+        :title="t('authors.failedTitle')"
+        :description="t('authors.failedDesc')"
       >
         <template #actions>
-          <UButton label="Retry" icon="i-heroicons-arrow-path" color="primary" @click="refresh()" />
+          <UButton :label="t('common.retry')" icon="i-heroicons-arrow-path" color="primary" @click="refresh()" />
         </template>
       </EmptyState>
 
       <EmptyState
         v-else-if="!data?.items?.length"
         icon="i-heroicons-user-group"
-        title="No authors yet"
-        description="Create author records to start assigning creators to illustrations."
+        :title="t('authors.emptyTitle')"
+        :description="t('authors.emptyDesc')"
       >
         <template #actions>
-          <UButton label="Create author" color="primary" @click="openCreate" />
+          <UButton :label="t('authors.createAuthor')" color="primary" @click="openCreate" />
         </template>
       </EmptyState>
 
@@ -55,7 +55,7 @@
               >
                 {{ row.original.name }}
               </NuxtLink>
-              <p class="text-xs" style="color: var(--app-muted);">{{ row.original.avatarPath || 'No avatar path' }}</p>
+              <p class="text-xs" style="color: var(--app-muted);">{{ row.original.avatarPath || t('authors.noAvatar') }}</p>
             </div>
           </template>
 
@@ -73,45 +73,45 @@
       </template>
     </Panel>
 
-    <UModal v-model:open="formOpen" :title="editingId ? 'Edit author' : 'New author'">
+    <UModal v-model:open="formOpen" :title="editingId ? t('authors.editAuthor') : t('authors.newAuthor')">
       <template #body>
         <div class="space-y-4">
-          <UFormField label="Name" required>
-            <UInput v-model="form.name" placeholder="Author name" @keyup.enter="save" />
+          <UFormField :label="t('authors.nameLabel')" required>
+            <UInput v-model="form.name" :placeholder="t('authors.namePlaceholder')" @keyup.enter="save" />
           </UFormField>
-          <UFormField label="Description">
-            <UTextarea v-model="form.description" placeholder="Short note about this author" />
+          <UFormField :label="t('authors.descLabel')">
+            <UTextarea v-model="form.description" :placeholder="t('authors.descPlaceholder')" />
           </UFormField>
-          <UFormField label="Avatar path">
-            <UInput v-model="form.avatarPath" placeholder="Optional image path" @keyup.enter="save" />
+          <UFormField :label="t('authors.avatarLabel')">
+            <UInput v-model="form.avatarPath" :placeholder="t('authors.avatarPlaceholder')" @keyup.enter="save" />
           </UFormField>
           <p v-if="formError" class="text-sm text-red-500">{{ formError }}</p>
         </div>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { formOpen = false }" />
-          <UButton label="Save" color="primary" @click="save" />
+          <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { formOpen = false }" />
+          <UButton :label="t('common.save')" color="primary" @click="save" />
         </div>
       </template>
     </UModal>
 
-    <UModal v-model:open="deleteOpen" title="Delete author">
+    <UModal v-model:open="deleteOpen" :title="t('authors.deleteTitle')">
       <template #body>
         <p class="text-sm" style="color: var(--app-muted);">
-          Delete <strong style="color: var(--app-ink);">"{{ deleteTarget?.name }}"</strong>?
+          {{ t('authors.deletePrefix') }} <strong style="color: var(--app-ink);">"{{ deleteTarget?.name }}"</strong>?
           <template v-if="deleteTarget?.illustrationCount">
-            This unlinks the author from <strong>{{ deleteTarget.illustrationCount }}</strong> illustrations.
+            {{ t('authors.deleteUsedDesc', { count: deleteTarget.illustrationCount }) }}
           </template>
           <template v-else>
-            This author has no linked illustrations.
+            {{ t('authors.deleteUnusedDesc') }}
           </template>
         </p>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { deleteOpen = false }" />
-          <UButton label="Delete" color="error" @click="doDelete" />
+          <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { deleteOpen = false }" />
+          <UButton :label="t('common.delete')" color="error" @click="doDelete" />
         </div>
       </template>
     </UModal>
@@ -122,6 +122,7 @@
 import type { AuthorListItemDto } from '~/types/api'
 import { formatDate } from '~/utils/format'
 
+const { t } = useI18n()
 const { post, put, del } = useApi()
 const toast = useToast()
 const page = ref(1)
@@ -142,13 +143,13 @@ const query = computed(() => {
 
 const { data, pending, error, refresh } = useLazyFetch<{ items: AuthorListItemDto[]; totalItems: number; totalPages: number }>('/api/authors', { query })
 
-const cols = [
-  { accessorKey: 'name', header: 'Author', cell: 'name-cell' },
-  { accessorKey: 'descriptionLabel', header: 'Description' },
-  { accessorKey: 'illustrationCount', header: 'Illustrations' },
-  { accessorKey: 'updatedAtLabel', header: 'Updated' },
-  { accessorKey: 'actions', header: 'Actions', cell: 'actions-cell' },
-]
+const cols = computed(() => [
+  { accessorKey: 'name', header: t('authors.cols.author'), cell: 'name-cell' },
+  { accessorKey: 'descriptionLabel', header: t('authors.cols.description') },
+  { accessorKey: 'illustrationCount', header: t('authors.cols.illustrations') },
+  { accessorKey: 'updatedAtLabel', header: t('authors.cols.updated') },
+  { accessorKey: 'actions', header: t('common.actions'), cell: 'actions-cell' },
+])
 
 const tableRows = computed(() => (data.value?.items ?? []).map(author => ({
   ...author,
@@ -177,7 +178,7 @@ function openEdit(author: AuthorListItemDto) {
 async function save() {
   formError.value = ''
   if (!form.name.trim()) {
-    formError.value = 'Name is required'
+    formError.value = t('authors.nameRequired')
     return
   }
 
@@ -190,17 +191,17 @@ async function save() {
 
     if (editingId.value) {
       await put(`/api/authors/${editingId.value}`, body)
-      toast.add({ title: 'Author updated', color: 'success' })
+      toast.add({ title: t('authors.updatedToast'), color: 'success' })
     } else {
       await post('/api/authors', body)
-      toast.add({ title: 'Author created', color: 'success' })
+      toast.add({ title: t('authors.createdToast'), color: 'success' })
     }
 
     formOpen.value = false
     refresh()
   } catch (error: any) {
     if (error.status === 409) {
-      formError.value = error.data?.error || 'Duplicate name'
+      formError.value = error.data?.error || t('authors.duplicateName')
     }
   }
 }
@@ -213,7 +214,7 @@ function confirmDelete(author: AuthorListItemDto) {
 async function doDelete() {
   if (!deleteTarget.value) return
   await del(`/api/authors/${deleteTarget.value.id}`)
-  toast.add({ title: 'Author deleted', color: 'success' })
+  toast.add({ title: t('authors.deletedToast'), color: 'success' })
   deleteOpen.value = false
   refresh()
 }

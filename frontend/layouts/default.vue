@@ -26,9 +26,7 @@
         >
           <UIcon name="i-heroicons-photo" class="h-4 w-4 text-white" />
         </div>
-        <span class="text-sm font-semibold tracking-tight" style="color: var(--app-ink);">
-          Illustration Manager
-        </span>
+        <span class="text-sm font-semibold" style="color: var(--app-ink);">{{ t('nav.brand') }}</span>
       </div>
 
       <!-- Navigation -->
@@ -70,13 +68,24 @@
         />
         <span class="text-sm font-semibold" style="color: var(--app-ink);">{{ pageTitle }}</span>
         <div class="ml-auto flex items-center gap-1.5">
+          <UDropdownMenu :items="localeMenuItems">
+            <UButton
+              icon="i-heroicons-language"
+              :label="currentLocaleLabel"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              :aria-label="t('nav.switchLanguage')"
+              :title="t('nav.switchLanguage')"
+            />
+          </UDropdownMenu>
           <UButton
             :icon="isDark ? 'i-heroicons-sun' : 'i-heroicons-moon'"
             color="neutral"
             variant="ghost"
             size="sm"
-            :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'"
-            :title="isDark ? 'Light mode' : 'Dark mode'"
+            :aria-label="isDark ? t('nav.lightMode') : t('nav.darkMode')"
+            :title="isDark ? t('nav.lightMode') : t('nav.darkMode')"
             @click="() => { toggleDark() }"
           />
         </div>
@@ -94,6 +103,7 @@
 import { useDark, useToggle } from '@vueuse/core'
 
 const route = useRoute()
+const { t, locale, locales, setLocale } = useI18n()
 const sidebarOpen = ref(false)
 const isDark = useDark({
   selector: 'html',
@@ -103,49 +113,66 @@ const isDark = useDark({
 })
 const toggleDark = useToggle(isDark)
 
-const navGroups = [
+const currentLocaleLabel = computed(() => {
+  const entry = locales.value.find(item => typeof item !== 'string' && item.code === locale.value)
+  return typeof entry === 'object' && entry?.name ? entry.name : locale.value
+})
+
+const localeMenuItems = computed(() => [
+  locales.value
+    .filter((item): item is { code: 'en' | 'ja' | 'zh-CN'; name?: string } => typeof item !== 'string')
+    .map(item => ({
+      label: item.name || item.code,
+      icon: locale.value === item.code ? 'i-heroicons-check' : undefined,
+      onSelect: () => {
+        void setLocale(item.code)
+      },
+    })),
+])
+
+const navGroups = computed(() => [
   {
-    label: 'Library',
+    label: t('nav.groups.library'),
     items: [
-      { to: '/', label: 'Overview', icon: 'i-heroicons-squares-2x2' },
-      { to: '/illustrations', label: 'Illustrations', icon: 'i-heroicons-photo' },
-      { to: '/duplicates', label: 'Duplicates', icon: 'i-heroicons-document-duplicate' },
+      { to: '/', label: t('nav.items.overview'), icon: 'i-heroicons-squares-2x2' },
+      { to: '/illustrations', label: t('nav.items.illustrations'), icon: 'i-heroicons-photo' },
+      { to: '/duplicates', label: t('nav.items.duplicates'), icon: 'i-heroicons-document-duplicate' },
     ],
   },
   {
-    label: 'Catalog',
+    label: t('nav.groups.catalog'),
     items: [
-      { to: '/tags', label: 'Tags', icon: 'i-heroicons-tag' },
-      { to: '/authors', label: 'Authors', icon: 'i-heroicons-user-group' },
-      { to: '/storage', label: 'Storage', icon: 'i-heroicons-folder' },
-      { to: '/trash', label: 'Trash', icon: 'i-heroicons-trash' },
+      { to: '/tags', label: t('nav.items.tags'), icon: 'i-heroicons-tag' },
+      { to: '/authors', label: t('nav.items.authors'), icon: 'i-heroicons-user-group' },
+      { to: '/storage', label: t('nav.items.storage'), icon: 'i-heroicons-folder' },
+      { to: '/trash', label: t('nav.items.trash'), icon: 'i-heroicons-trash' },
     ],
   },
   {
-    label: 'Operations',
+    label: t('nav.groups.operations'),
     items: [
-      { to: '/import', label: 'Import', icon: 'i-heroicons-arrow-up-tray' },
+      { to: '/import', label: t('nav.items.import'), icon: 'i-heroicons-arrow-up-tray' },
     ],
   },
-]
+])
 
 const pageTitle = computed(() => {
   const labels: Record<string, string> = {
-    '/': 'Overview',
-    '/illustrations': 'Illustrations',
-    '/illustrations/timeline': 'Timeline',
-    '/tags': 'Tags',
-    '/authors': 'Authors',
-    '/duplicates': 'Duplicates',
-    '/storage': 'Storage',
-    '/trash': 'Trash',
-    '/import': 'Import',
+    '/': t('nav.items.overview'),
+    '/illustrations': t('nav.items.illustrations'),
+    '/illustrations/timeline': t('nav.items.illustrations'),
+    '/tags': t('nav.items.tags'),
+    '/authors': t('nav.items.authors'),
+    '/duplicates': t('nav.items.duplicates'),
+    '/storage': t('nav.items.storage'),
+    '/trash': t('nav.items.trash'),
+    '/import': t('nav.items.import'),
   }
   if (route.path.startsWith('/illustrations/') && route.path !== '/illustrations/timeline') {
-    return 'Illustration Detail'
+    return t('nav.detailTitle')
   }
 
   const base = route.path.split('/').slice(0, 3).join('/')
-  return labels[route.path] || labels[base] || 'Illustration Manager'
+  return labels[route.path] || labels[base] || t('nav.brand')
 })
 </script>

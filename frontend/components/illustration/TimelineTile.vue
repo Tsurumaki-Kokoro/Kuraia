@@ -29,7 +29,7 @@
       >
       <div v-else class="flex h-full flex-col items-center justify-center gap-1" style="color: var(--app-muted);">
         <UIcon :name="imageError ? 'i-heroicons-exclamation-triangle' : 'i-heroicons-photo'" class="h-7 w-7 opacity-60" />
-        <span v-if="imageError" class="text-[10px] font-medium">Unavailable</span>
+        <span v-if="imageError" class="text-[10px] font-medium">{{ t('gallery.tile.unavailable') }}</span>
       </div>
 
       <div
@@ -38,14 +38,14 @@
       >
         <div class="flex min-w-0 flex-wrap gap-1">
           <span v-if="isDuplicate" class="timeline-tile-badge timeline-tile-badge-warning">
-            Duplicate
+            {{ t('gallery.tile.duplicate') }}
           </span>
           <button
             v-for="tag in item.tags.slice(0, density === 'dense' ? 1 : 2)"
             :key="tag.id"
             type="button"
             class="timeline-tile-badge cursor-pointer transition hover:bg-black/80"
-            title="Filter by this tag"
+            :title="t('gallery.tile.filterByTag')"
             @click.stop="$emit('filterTag', tag.id)"
           >
             {{ tag.name }}
@@ -71,7 +71,7 @@
         class="pointer-events-auto timeline-tile-icon"
         :class="selected ? 'timeline-tile-icon-on' : ''"
         :aria-pressed="selected"
-        aria-label="Toggle selection (hold Shift for range)"
+        :aria-label="t('gallery.tile.toggleSelect')"
         @click.stop="$emit('toggleSelect', item, $event)"
       >
         <UIcon :name="selected ? 'i-heroicons-check' : 'i-heroicons-plus'" class="h-4 w-4" />
@@ -81,7 +81,7 @@
         class="pointer-events-auto timeline-tile-icon"
         :class="item.isFavorite ? 'timeline-tile-icon-favorite' : ''"
         :aria-pressed="item.isFavorite"
-        aria-label="Toggle favorite"
+        :aria-label="t('gallery.tile.toggleFavorite')"
         @click.stop="$emit('toggleFavorite', item)"
       >
         <UIcon :name="item.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'" class="h-4 w-4" />
@@ -110,6 +110,8 @@ const emit = defineEmits<{
   toggleFavorite: [item: IllustrationTimelineItemDto]
   filterTag: [tagId: string]
 }>()
+
+const { t } = useI18n()
 
 let longPressTimer: ReturnType<typeof setTimeout> | undefined
 const suppressOpen = ref(false)

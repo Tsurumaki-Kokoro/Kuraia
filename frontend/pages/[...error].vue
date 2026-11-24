@@ -8,15 +8,15 @@
         <UIcon name="i-heroicons-exclamation-triangle" class="h-8 w-8" />
       </div>
       <div class="space-y-2">
-        <p class="flat-kicker">Navigation error</p>
-        <h1 class="text-3xl font-semibold tracking-tight" style="color: var(--app-ink);">Page not found</h1>
+        <p class="flat-kicker">{{ t('error.eyebrow') }}</p>
+        <h1 class="text-3xl font-semibold tracking-tight" style="color: var(--app-ink);">{{ t('error.title') }}</h1>
         <p class="text-sm" style="color: var(--app-muted);">
-          No route matches <code class="font-mono text-xs" style="color: var(--app-ink);">{{ route.fullPath }}</code>.
+          {{ t('error.noRoutePrefix') }} <code class="font-mono text-xs" style="color: var(--app-ink);">{{ route.fullPath }}</code>
         </p>
       </div>
       <div class="flex flex-wrap justify-center gap-2">
-        <UButton label="Go back" color="neutral" variant="outline" @click="() => { router.back() }" />
-        <UButton to="/" label="Back to dashboard" color="primary" />
+        <UButton :label="t('error.goBack')" color="neutral" variant="outline" @click="() => { router.back() }" />
+        <UButton to="/" :label="t('error.backToDashboard')" color="primary" />
       </div>
     </div>
   </div>
@@ -25,4 +25,5 @@
 <script setup lang="ts">
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 </script>

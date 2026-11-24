@@ -1,16 +1,16 @@
 <template>
   <div class="flat-page">
     <PageHeader
-      title="Overview"
-      eyebrow="Collection health"
-      description="A working surface for the library: what is indexed, what needs cleanup, and where to continue."
+      :title="t('overview.title')"
+      :eyebrow="t('overview.eyebrow')"
+      :description="t('overview.description')"
     >
       <template #meta>
-        <UBadge v-if="stats" variant="soft" color="neutral" :label="`${stats.basicCounts.activeIllustrations.toLocaleString()} active illustrations`" />
+        <UBadge v-if="stats" variant="soft" color="neutral" :label="t('overview.activeMeta', { count: stats.basicCounts.activeIllustrations.toLocaleString() })" />
       </template>
       <template #actions>
-        <UButton to="/illustrations" label="Open workbench" icon="i-heroicons-photo" color="primary" />
-        <UButton to="/import" label="Run import" icon="i-heroicons-arrow-up-tray" color="neutral" variant="outline" />
+        <UButton to="/illustrations" :label="t('overview.openWorkbench')" icon="i-heroicons-photo" color="primary" />
+        <UButton to="/import" :label="t('overview.runImport')" icon="i-heroicons-arrow-up-tray" color="neutral" variant="outline" />
       </template>
     </PageHeader>
 
@@ -20,33 +20,33 @@
     <EmptyState
       v-else-if="statsError"
       icon="i-heroicons-exclamation-triangle"
-      title="Failed to load overview"
-      description="Could not fetch library statistics from the server."
+      :title="t('overview.failedTitle')"
+      :description="t('overview.failedDesc')"
     >
       <template #actions>
-        <UButton label="Retry" icon="i-heroicons-arrow-path" color="primary" @click="() => { refreshStats(); refreshRecent() }" />
+        <UButton :label="t('common.retry')" icon="i-heroicons-arrow-path" color="primary" @click="() => { refreshStats(); refreshRecent() }" />
       </template>
     </EmptyState>
     <div v-else-if="stats" class="grid gap-3 md:grid-cols-3 xl:grid-cols-5">
       <NuxtLink to="/illustrations" class="block transition hover:-translate-y-px">
-        <StatCard icon="i-heroicons-photo" label="Active" :value="stats.basicCounts.activeIllustrations" color="green" description="Visible in library" />
+        <StatCard icon="i-heroicons-photo" :label="t('overview.stats.active')" :value="stats.basicCounts.activeIllustrations" color="green" :description="t('overview.stats.activeDesc')" />
       </NuxtLink>
       <NuxtLink to="/storage" class="block transition hover:-translate-y-px">
-        <StatCard icon="i-heroicons-document" label="Files" :value="stats.basicCounts.totalFiles" color="blue" description="Indexed assets" />
+        <StatCard icon="i-heroicons-document" :label="t('overview.stats.files')" :value="stats.basicCounts.totalFiles" color="blue" :description="t('overview.stats.filesDesc')" />
       </NuxtLink>
       <NuxtLink :to="{ path: '/illustrations', query: { isFavorite: 'true' } }" class="block transition hover:-translate-y-px">
-        <StatCard icon="i-heroicons-star" label="Favorites" :value="stats.basicCounts.favoriteCount" color="amber" description="View starred items" />
+        <StatCard icon="i-heroicons-star" :label="t('overview.stats.favorites')" :value="stats.basicCounts.favoriteCount" color="amber" :description="t('overview.stats.favoritesDesc')" />
       </NuxtLink>
       <NuxtLink :to="{ path: '/illustrations', query: { untagged: 'true' } }" class="block transition hover:-translate-y-px">
-        <StatCard icon="i-heroicons-tag" label="Untagged" :value="stats.basicCounts.untaggedCount" color="orange" description="Review untagged items" />
+        <StatCard icon="i-heroicons-tag" :label="t('overview.stats.untagged')" :value="stats.basicCounts.untaggedCount" color="orange" :description="t('overview.stats.untaggedDesc')" />
       </NuxtLink>
       <NuxtLink to="/duplicates" class="block transition hover:-translate-y-px">
-        <StatCard icon="i-heroicons-document-duplicate" label="Duplicate files" :value="stats.basicCounts.duplicateFileCount" color="red" description="Review checksum matches" />
+        <StatCard icon="i-heroicons-document-duplicate" :label="t('overview.stats.duplicates')" :value="stats.basicCounts.duplicateFileCount" color="red" :description="t('overview.stats.duplicatesDesc')" />
       </NuxtLink>
     </div>
 
     <div class="grid gap-4 xl:grid-cols-[1fr_360px]">
-      <Panel title="Continue organizing" eyebrow="Queue" description="Fast routes into the main cleanup work.">
+      <Panel :title="t('overview.queue.title')" :eyebrow="t('overview.queue.eyebrow')" :description="t('overview.queue.description')">
         <div v-if="stats" class="grid gap-2 md:grid-cols-2">
           <NuxtLink
             v-for="item in actionItems"
@@ -67,9 +67,9 @@
         </div>
       </Panel>
 
-      <Panel title="Top tags" eyebrow="Metadata">
+      <Panel :title="t('overview.topTags.title')" :eyebrow="t('overview.topTags.eyebrow')">
         <template #actions>
-          <UButton to="/tags" label="Manage" color="neutral" variant="ghost" trailing-icon="i-heroicons-arrow-right" />
+          <UButton to="/tags" :label="t('overview.topTags.manage')" color="neutral" variant="ghost" trailing-icon="i-heroicons-arrow-right" />
         </template>
         <div v-if="pending" class="space-y-1.5">
           <USkeleton v-for="n in 8" :key="n" class="h-9 rounded-lg" />
@@ -84,7 +84,7 @@
           >
             <span class="min-w-0">
               <span class="block truncate text-[13px] font-medium" style="color: var(--app-ink);">{{ tag.name }}</span>
-              <span class="block text-[11px]" style="color: var(--app-faint);">{{ tag.category || 'Uncategorized' }}</span>
+              <span class="block text-[11px]" style="color: var(--app-faint);">{{ tag.category || t('overview.topTags.uncategorized') }}</span>
             </span>
             <span class="shrink-0 text-[13px] font-semibold tabular-nums" style="color: var(--app-ink-2);">{{ tag.usageCount }}</span>
           </NuxtLink>
@@ -93,9 +93,9 @@
     </div>
 
     <div class="grid gap-4 xl:grid-cols-[1fr_360px]">
-      <Panel title="Recent additions" eyebrow="Imported">
+      <Panel :title="t('overview.recent.title')" :eyebrow="t('overview.recent.eyebrow')">
         <template #actions>
-          <UButton to="/illustrations" label="View all" color="neutral" variant="ghost" trailing-icon="i-heroicons-arrow-right" />
+          <UButton to="/illustrations" :label="t('overview.recent.viewAll')" color="neutral" variant="ghost" trailing-icon="i-heroicons-arrow-right" />
         </template>
         <div v-if="recentPending" class="grid grid-cols-3 gap-2 md:grid-cols-6 xl:grid-cols-8">
           <USkeleton v-for="n in 8" :key="n" class="aspect-square rounded-lg" />
@@ -103,18 +103,18 @@
         <EmptyState
           v-else-if="recentError"
           icon="i-heroicons-exclamation-triangle"
-          title="Failed to load recent items"
-          description="Could not fetch recent illustrations."
+          :title="t('overview.recent.failedTitle')"
+          :description="t('overview.recent.failedDesc')"
         >
           <template #actions>
-            <UButton label="Retry" color="primary" size="sm" @click="() => { refreshRecent() }" />
+            <UButton :label="t('common.retry')" color="primary" size="sm" @click="() => { refreshRecent() }" />
           </template>
         </EmptyState>
         <EmptyState
           v-else-if="!recentItems.length"
           icon="i-heroicons-photo"
-          title="No illustrations yet"
-          description="Run an import to start building the archive."
+          :title="t('overview.recent.emptyTitle')"
+          :description="t('overview.recent.emptyDesc')"
         />
         <div v-else class="grid grid-cols-3 gap-2 md:grid-cols-6 xl:grid-cols-8">
           <NuxtLink
@@ -136,9 +136,9 @@
         </div>
       </Panel>
 
-      <Panel title="Storage mix" eyebrow="Files">
+      <Panel :title="t('overview.storageMix.title')" :eyebrow="t('overview.storageMix.eyebrow')">
         <template #actions>
-          <UButton to="/storage" label="Details" color="neutral" variant="ghost" trailing-icon="i-heroicons-arrow-right" />
+          <UButton to="/storage" :label="t('overview.storageMix.details')" color="neutral" variant="ghost" trailing-icon="i-heroicons-arrow-right" />
         </template>
         <div v-if="pending" class="space-y-1.5">
           <USkeleton v-for="n in 5" :key="n" class="h-10 rounded-lg" />
@@ -149,7 +149,7 @@
             class="flex items-center justify-between rounded-md border px-3 py-2 text-[12px]"
             style="border-color: var(--app-border); background: var(--app-surface-raised);"
           >
-            <span style="color: var(--app-muted);">Avg. dimensions</span>
+            <span style="color: var(--app-muted);">{{ t('overview.storageMix.avgDimensions') }}</span>
             <span class="font-mono font-semibold" style="color: var(--app-ink);">
               {{ Math.round(stats.fileStats.averageWidth) }} × {{ Math.round(stats.fileStats.averageHeight) }} px
             </span>
@@ -164,7 +164,7 @@
               <span class="rounded px-1.5 py-0.5 text-center font-mono text-[11px] font-semibold uppercase" style="background: var(--app-border); color: var(--app-ink-2);">
                 {{ ext.extension.replace('.', '') }}
               </span>
-              <span class="text-[13px]" style="color: var(--app-ink-2);">{{ ext.count }} files</span>
+              <span class="text-[13px]" style="color: var(--app-ink-2);">{{ t('overview.storageMix.filesCount', { count: ext.count }) }}</span>
               <span class="text-[12px] tabular-nums" style="color: var(--app-muted);">{{ formatFileSize(ext.totalSizeBytes) }}</span>
             </div>
             <div class="h-1 w-full overflow-hidden rounded-full" style="background: var(--app-border);">
@@ -185,6 +185,8 @@
 import type { StatsDto, IllustrationListItemDto } from '~/types/api'
 import { formatFileSize } from '~/utils/format'
 
+const { t } = useI18n()
+
 const { data: stats, pending, error: statsError, refresh: refreshStats } = useLazyFetch<StatsDto>('/api/stats')
 
 const { data: recentData, pending: recentPending, error: recentError, refresh: refreshRecent } = useLazyFetch<{ items: IllustrationListItemDto[] }>(
@@ -201,26 +203,26 @@ const actionItems = computed(() => {
   if (!stats.value) return []
   return [
     {
-      label: 'Untagged illustrations',
-      description: 'Filter untagged items in gallery',
+      label: t('overview.queue.untagged'),
+      description: t('overview.queue.untaggedDesc'),
       count: stats.value.basicCounts.untaggedCount,
       to: { path: '/illustrations', query: { untagged: 'true' } },
     },
     {
-      label: 'Unattributed illustrations',
-      description: 'Filter unattributed items in gallery',
+      label: t('overview.queue.unattributed'),
+      description: t('overview.queue.unattributedDesc'),
       count: stats.value.basicCounts.unattributedCount,
       to: { path: '/illustrations', query: { unattributed: 'true' } },
     },
     {
-      label: 'Missing files',
-      description: 'Filter missing records in gallery',
+      label: t('overview.queue.missing'),
+      description: t('overview.queue.missingDesc'),
       count: stats.value.basicCounts.missingFileCount,
       to: { path: '/illustrations', query: { hasMissingFiles: 'true' } },
     },
     {
-      label: 'Duplicate groups',
-      description: 'Review & clean repeated assets',
+      label: t('overview.queue.duplicates'),
+      description: t('overview.queue.duplicatesDesc'),
       count: stats.value.basicCounts.duplicateGroupCount,
       to: '/duplicates',
     },

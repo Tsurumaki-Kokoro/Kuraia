@@ -1,4 +1,11 @@
 import { format, formatDistanceToNow } from 'date-fns'
+import { enUS, ja, zhCN } from 'date-fns/locale'
+
+export function getIntlLocale(localeCode?: string): string {
+  if (localeCode === 'ja') return 'ja-JP'
+  if (localeCode === 'zh-CN') return 'zh-CN'
+  return 'en-US'
+}
 
 export function formatDate(dateStr: string): string {
   return format(new Date(dateStr), 'yyyy-MM-dd HH:mm')
@@ -8,8 +15,9 @@ export function formatDateShort(dateStr: string): string {
   return format(new Date(dateStr), 'yyyy-MM-dd')
 }
 
-export function formatRelative(dateStr: string): string {
-  return formatDistanceToNow(new Date(dateStr), { addSuffix: true })
+export function formatRelative(dateStr: string, localeCode?: string): string {
+  const locale = localeCode === 'ja' ? ja : localeCode === 'zh-CN' ? zhCN : enUS
+  return formatDistanceToNow(new Date(dateStr), { addSuffix: true, locale })
 }
 
 export function formatFileSize(bytes: number): string {

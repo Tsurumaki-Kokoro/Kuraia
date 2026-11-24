@@ -1,22 +1,22 @@
 <template>
   <div class="flat-page">
     <PageHeader
-      title="Tags"
-      eyebrow="Catalog"
-      description="Shape the shared vocabulary used to label illustrations, keep naming clean, and manage categories consistently."
+      :title="t('tags.title')"
+      :eyebrow="t('tags.eyebrow')"
+      :description="t('tags.description')"
     >
       <template #actions>
-        <UButton label="New tag" icon="i-heroicons-plus" color="primary" @click="openCreate" />
+        <UButton :label="t('tags.newTag')" icon="i-heroicons-plus" color="primary" @click="openCreate" />
       </template>
       <template #meta>
-        <UBadge variant="soft" color="neutral" :label="`${data?.totalItems ?? 0} tags`" />
-        <UBadge variant="soft" color="neutral" :label="`${categories.length} categories`" />
+        <UBadge variant="soft" color="neutral" :label="t('tags.countBadge', { count: data?.totalItems ?? 0 })" />
+        <UBadge variant="soft" color="neutral" :label="t('tags.categoriesBadge', { count: categories.length })" />
       </template>
     </PageHeader>
 
-    <Panel title="Tag library" eyebrow="Directory" description="Search existing labels, group them by category, and resolve duplicate naming before metadata spreads further.">
+    <Panel :title="t('tags.panelTitle')" :eyebrow="t('tags.panelEyebrow')" :description="t('tags.panelDesc')">
       <template #actions>
-        <UInput v-model="search" placeholder="Search tags" icon="i-heroicons-magnifying-glass" class="w-72" />
+        <UInput v-model="search" :placeholder="t('tags.searchPlaceholder')" icon="i-heroicons-magnifying-glass" class="w-72" />
       </template>
 
       <div v-if="pending" class="space-y-2">
@@ -26,22 +26,22 @@
       <EmptyState
         v-else-if="error"
         icon="i-heroicons-exclamation-triangle"
-        title="Failed to load tags"
-        description="Could not fetch the tag directory from the server."
+        :title="t('tags.failedTitle')"
+        :description="t('tags.failedDesc')"
       >
         <template #actions>
-          <UButton label="Retry" icon="i-heroicons-arrow-path" color="primary" @click="refresh()" />
+          <UButton :label="t('common.retry')" icon="i-heroicons-arrow-path" color="primary" @click="refresh()" />
         </template>
       </EmptyState>
 
       <EmptyState
         v-else-if="!data?.items?.length"
         icon="i-heroicons-tag"
-        title="No tags yet"
-        description="Create your first tag to start organizing illustrations."
+        :title="t('tags.emptyTitle')"
+        :description="t('tags.emptyDesc')"
       >
         <template #actions>
-          <UButton label="Create tag" color="primary" @click="openCreate" />
+          <UButton :label="t('tags.createTag')" color="primary" @click="openCreate" />
         </template>
       </EmptyState>
 
@@ -56,7 +56,7 @@
               >
                 {{ row.original.name }}
               </NuxtLink>
-              <p class="text-xs" style="color: var(--app-muted);">{{ row.original.category || 'Uncategorized' }}</p>
+              <p class="text-xs" style="color: var(--app-muted);">{{ row.original.category || t('tags.uncategorized') }}</p>
             </div>
           </template>
 
@@ -74,14 +74,14 @@
       </template>
     </Panel>
 
-    <UModal v-model:open="formOpen" :title="editingTag ? 'Edit tag' : 'New tag'">
+    <UModal v-model:open="formOpen" :title="editingTag ? t('tags.editTag') : t('tags.newTag')">
       <template #body>
         <div class="space-y-4">
-          <UFormField label="Name" required>
-            <UInput v-model="form.name" placeholder="Tag name" @keyup.enter="save" />
+          <UFormField :label="t('tags.nameLabel')" required>
+            <UInput v-model="form.name" :placeholder="t('tags.namePlaceholder')" @keyup.enter="save" />
           </UFormField>
-          <UFormField label="Category">
-            <UInput v-model="form.category" placeholder="Optional category" list="category-list" @keyup.enter="save" />
+          <UFormField :label="t('tags.categoryLabel')">
+            <UInput v-model="form.category" :placeholder="t('tags.categoryPlaceholder')" list="category-list" @keyup.enter="save" />
             <datalist id="category-list">
               <option v-for="category in categories" :key="category" :value="category" />
             </datalist>
@@ -91,28 +91,28 @@
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { formOpen = false }" />
-          <UButton label="Save" color="primary" @click="save" />
+          <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { formOpen = false }" />
+          <UButton :label="t('common.save')" color="primary" @click="save" />
         </div>
       </template>
     </UModal>
 
-    <UModal v-model:open="deleteOpen" title="Delete tag">
+    <UModal v-model:open="deleteOpen" :title="t('tags.deleteTitle')">
       <template #body>
         <p class="text-sm" style="color: var(--app-muted);">
-          Delete <strong style="color: var(--app-ink);">"{{ deleteTarget?.name }}"</strong>?
+          {{ t('tags.deletePrefix') }} <strong style="color: var(--app-ink);">"{{ deleteTarget?.name }}"</strong>?
           <template v-if="deleteTarget?.usageCount">
-            This removes the tag from <strong>{{ deleteTarget.usageCount }}</strong> linked illustrations.
+            {{ t('tags.deleteUsedDesc', { count: deleteTarget.usageCount }) }}
           </template>
           <template v-else>
-            This tag is not currently assigned to any illustrations.
+            {{ t('tags.deleteUnusedDesc') }}
           </template>
         </p>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { deleteOpen = false }" />
-          <UButton label="Delete" color="error" @click="doDelete" />
+          <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { deleteOpen = false }" />
+          <UButton :label="t('common.delete')" color="error" @click="doDelete" />
         </div>
       </template>
     </UModal>
@@ -122,6 +122,7 @@
 <script setup lang="ts">
 import type { TagListItemDto } from '~/types/api'
 
+const { t } = useI18n()
 const { post, put, del } = useApi()
 const toast = useToast()
 const page = ref(1)
@@ -145,12 +146,12 @@ const query = computed(() => {
 
 const { data, pending, error, refresh } = useLazyFetch<{ items: TagListItemDto[]; totalItems: number; totalPages: number }>('/api/tags', { query })
 
-const cols = [
-  { accessorKey: 'name', header: 'Tag', cell: 'name-cell' },
-  { accessorKey: 'categoryLabel', header: 'Category' },
-  { accessorKey: 'usageCount', header: 'Usage' },
-  { accessorKey: 'actions', header: 'Actions', cell: 'actions-cell' },
-]
+const cols = computed(() => [
+  { accessorKey: 'name', header: t('tags.cols.tag'), cell: 'name-cell' },
+  { accessorKey: 'categoryLabel', header: t('tags.cols.category') },
+  { accessorKey: 'usageCount', header: t('tags.cols.usage') },
+  { accessorKey: 'actions', header: t('common.actions'), cell: 'actions-cell' },
+])
 
 const tableRows = computed(() => (data.value?.items ?? []).map(tag => ({
   ...tag,
@@ -176,7 +177,7 @@ function openEdit(tag: TagListItemDto) {
 async function save() {
   formError.value = ''
   if (!form.name.trim()) {
-    formError.value = 'Name is required'
+    formError.value = t('tags.nameRequired')
     return
   }
 
@@ -188,17 +189,17 @@ async function save() {
 
     if (editingTag.value) {
       await put(`/api/tags/${editingTag.value.id}`, body)
-      toast.add({ title: 'Tag updated', color: 'success' })
+      toast.add({ title: t('tags.updatedToast'), color: 'success' })
     } else {
       await post('/api/tags', body)
-      toast.add({ title: 'Tag created', color: 'success' })
+      toast.add({ title: t('tags.createdToast'), color: 'success' })
     }
 
     formOpen.value = false
     refresh()
   } catch (error: any) {
     if (error.status === 409) {
-      formError.value = error.data?.error || 'Duplicate name'
+      formError.value = error.data?.error || t('tags.duplicateName')
     }
   }
 }
@@ -211,7 +212,7 @@ function confirmDelete(tag: TagListItemDto) {
 async function doDelete() {
   if (!deleteTarget.value) return
   await del(`/api/tags/${deleteTarget.value.id}`)
-  toast.add({ title: 'Tag deleted', color: 'success' })
+  toast.add({ title: t('tags.deletedToast'), color: 'success' })
   deleteOpen.value = false
   refresh()
 }

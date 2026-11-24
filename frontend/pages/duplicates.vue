@@ -1,19 +1,19 @@
 <template>
   <div class="flat-page">
     <PageHeader
-      title="Duplicate Review"
-      eyebrow="Cleanup"
-      description="Choose a retention rule, preview which file is kept in each checksum group, and remove redundant copies in one click."
+      :title="t('duplicates.title')"
+      :eyebrow="t('duplicates.eyebrow')"
+      :description="t('duplicates.description')"
     >
       <template #meta>
-        <UBadge variant="soft" color="neutral" :label="`${data?.length ?? 0} groups`" />
-        <UBadge variant="soft" color="warning" :label="`${totalRedundant} redundant copies`" />
-        <UBadge v-if="totalReclaimableBytes > 0" variant="soft" color="success" :label="`${formatFileSize(totalReclaimableBytes)} reclaimable`" />
+        <UBadge variant="soft" color="neutral" :label="t('duplicates.groupsBadge', { count: data?.length ?? 0 })" />
+        <UBadge variant="soft" color="warning" :label="t('duplicates.redundantBadge', { count: totalRedundant })" />
+        <UBadge v-if="totalReclaimableBytes > 0" variant="soft" color="success" :label="t('duplicates.reclaimableBadge', { size: formatFileSize(totalReclaimableBytes) })" />
       </template>
       <template v-if="data?.length" #actions>
         <UButton
           icon="i-heroicons-sparkles"
-          :label="`Resolve all (${totalRedundant})`"
+          :label="t('duplicates.resolveAll', { count: totalRedundant })"
           color="error"
           :loading="resolving"
           @click="openConfirmAll"
@@ -23,13 +23,13 @@
 
     <Panel
       v-if="data?.length"
-      title="Retention policy"
-      eyebrow="One-click cleanup"
-      description="Non-missing files and matching path keywords are prioritized before applying the selected rule."
+      :title="t('duplicates.policyTitle')"
+      :eyebrow="t('duplicates.policyEyebrow')"
+      :description="t('duplicates.policyDesc')"
     >
       <div class="space-y-4">
         <div class="grid gap-4 lg:grid-cols-[1fr_280px]">
-          <UFormField label="Keep rule">
+          <UFormField :label="t('duplicates.keepRule')">
             <div class="segmented-control flex-wrap">
               <button
                 v-for="option in strategyOptions"
@@ -43,10 +43,10 @@
             </div>
           </UFormField>
 
-          <UFormField label="Prefer path containing (optional)">
+          <UFormField :label="t('duplicates.preferPath')">
             <UInput
               v-model="preferredPathPrefix"
-              placeholder="e.g. Archive/ or Pixiv"
+              :placeholder="t('duplicates.preferPathPlaceholder')"
               icon="i-heroicons-folder"
             />
           </UFormField>
@@ -59,16 +59,16 @@
               type="checkbox"
               class="h-4 w-4 rounded accent-[var(--app-accent)]"
             >
-            <span>Also delete redundant files from disk</span>
+            <span>{{ t('duplicates.deletePhysical') }}</span>
           </label>
           <span class="text-xs" :style="deletePhysicalFiles ? 'color: var(--app-danger); font-weight: 600;' : 'color: var(--app-muted);'">
-            {{ deletePhysicalFiles ? 'Warning: physical files on disk will be permanently deleted.' : 'Safe mode: only removes duplicate DB records (kept file untouched).' }}
+            {{ deletePhysicalFiles ? t('duplicates.physicalWarning') : t('duplicates.safeHint') }}
           </span>
         </div>
       </div>
     </Panel>
 
-    <Panel title="Duplicate groups" eyebrow="Results">
+    <Panel :title="t('duplicates.groupsTitle')" :eyebrow="t('duplicates.groupsEyebrow')">
       <div v-if="pending" class="space-y-3">
         <USkeleton v-for="n in 4" :key="n" class="h-36 rounded-lg" />
       </div>
@@ -76,19 +76,19 @@
       <EmptyState
         v-else-if="error"
         icon="i-heroicons-exclamation-triangle"
-        title="Failed to load duplicates"
-        description="Could not fetch duplicate groups from the server."
+        :title="t('duplicates.failedTitle')"
+        :description="t('duplicates.failedDesc')"
       >
         <template #actions>
-          <UButton label="Retry" icon="i-heroicons-arrow-path" color="primary" @click="refresh()" />
+          <UButton :label="t('common.retry')" icon="i-heroicons-arrow-path" color="primary" @click="refresh()" />
         </template>
       </EmptyState>
 
       <EmptyState
         v-else-if="!data?.length"
         icon="i-heroicons-document-duplicate"
-        title="No duplicate files found"
-        description="The archive currently has no checksum groups with more than one file."
+        :title="t('duplicates.emptyTitle')"
+        :description="t('duplicates.emptyDesc')"
       />
 
       <div v-else class="space-y-4">
@@ -100,17 +100,17 @@
         >
           <div class="mb-4 flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
             <div>
-              <p class="flat-kicker mb-1">Duplicate group</p>
+              <p class="flat-kicker mb-1">{{ t('duplicates.groupEyebrow') }}</p>
               <p class="font-mono text-sm" style="color: var(--app-ink);">{{ truncateChecksum(group.checksum, 28) }}</p>
               <p class="mt-1 text-[12px]" style="color: var(--app-muted);">
-                {{ group.count }} copies · {{ formatFileSize(group.totalSizeBytes) }} total · saves {{ formatFileSize(groupReclaimableBytes(group)) }}
+                {{ t('duplicates.groupStats', { count: group.count, total: formatFileSize(group.totalSizeBytes), saves: formatFileSize(groupReclaimableBytes(group)) }) }}
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <UBadge color="warning" variant="soft" :label="`${group.count - 1} redundant`" />
+              <UBadge color="warning" variant="soft" :label="t('duplicates.redundantTag', { count: group.count - 1 })" />
               <UButton
                 icon="i-heroicons-sparkles"
-                label="Clean group"
+                :label="t('duplicates.cleanGroup')"
                 color="error"
                 variant="outline"
                 size="xs"
@@ -133,7 +133,7 @@
                 type="button"
                 class="image-tile relative aspect-square cursor-zoom-in overflow-hidden rounded-md border"
                 style="border-color: var(--app-border);"
-                title="Preview full image"
+                :title="t('duplicates.previewImage')"
                 @click="previewFile = file"
               >
                 <img :src="`/api/images/${file.fileId}/thumbnail`" :alt="file.fileName" class="h-full w-full object-cover" loading="lazy" />
@@ -142,23 +142,23 @@
               <div class="min-w-0 self-center">
                 <div class="mb-1 flex flex-wrap items-center gap-2">
                   <NuxtLink :to="`/illustrations/${file.illustrationId}`" class="truncate text-sm font-semibold hover:underline" style="color: var(--app-ink);">
-                    {{ file.title || '(untitled)' }}
+                    {{ file.title || t('duplicates.untitled') }}
                   </NuxtLink>
                   <UBadge
                     v-if="pickKeptFileId(group) === file.fileId"
                     color="success"
                     variant="soft"
-                    label="Will keep"
+                    :label="t('duplicates.willKeep')"
                     size="xs"
                   />
                   <UBadge
                     v-else
                     color="neutral"
                     variant="soft"
-                    label="Will remove"
+                    :label="t('duplicates.willRemove')"
                     size="xs"
                   />
-                  <UBadge v-if="file.isMissing" color="error" variant="soft" label="Missing" size="xs" />
+                  <UBadge v-if="file.isMissing" color="error" variant="soft" :label="t('duplicates.missing')" size="xs" />
                   <UBadge v-if="file.source" color="neutral" variant="outline" :label="file.source" size="xs" />
                 </div>
                 <p class="truncate font-mono text-[11px]" style="color: var(--app-muted);">{{ file.fileName }}</p>
@@ -177,8 +177,8 @@
                     color="neutral"
                     variant="outline"
                     size="xs"
-                    aria-label="Preview image"
-                    title="Preview"
+                    :aria-label="t('duplicates.previewImage')"
+                    :title="t('duplicates.previewImage')"
                     @click="() => { previewFile = file }"
                   />
                   <UButton
@@ -187,12 +187,12 @@
                     color="neutral"
                     variant="outline"
                     size="xs"
-                    aria-label="Open illustration"
-                    title="Open detail"
+                    :aria-label="t('duplicates.openIllustration')"
+                    :title="t('duplicates.openIllustration')"
                   />
                   <UButton
                     icon="i-heroicons-check-badge"
-                    label="Keep only this"
+                    :label="t('duplicates.keepOnlyThis')"
                     color="primary"
                     variant="outline"
                     size="xs"
@@ -207,25 +207,25 @@
       </div>
     </Panel>
 
-    <UModal v-model:open="confirmResolveOpen" title="Confirm duplicate cleanup">
+    <UModal v-model:open="confirmResolveOpen" :title="t('duplicates.confirmTitle')">
       <template #body>
         <div v-if="pendingResolve" class="space-y-3 text-sm" style="color: var(--app-ink-2);">
           <p>
-            Scope:
+            {{ t('duplicates.scopeLabel') }}
             <strong style="color: var(--app-ink);">
               {{ pendingResolve.scopeLabel }}
             </strong>
           </p>
           <p>
-            Retention rule:
+            {{ t('duplicates.ruleLabel') }}
             <strong style="color: var(--app-ink);">
               {{ pendingResolve.ruleLabel }}
             </strong>
           </p>
-          <div class="rounded-lg border px-4 py-3 text-xs space-y-1" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p>Files to remove: <strong style="color: var(--app-ink);">{{ pendingResolve.filesToRemove }}</strong></p>
-            <p>Estimated space reclaimed: <strong style="color: var(--app-ink);">{{ formatFileSize(pendingResolve.reclaimableBytes) }}</strong></p>
-            <p>Tags and authors from removed records will be merged into the kept illustration.</p>
+          <div class="space-y-1 rounded-lg border px-4 py-3 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p>{{ t('duplicates.filesToRemove') }} <strong style="color: var(--app-ink);">{{ pendingResolve.filesToRemove }}</strong></p>
+            <p>{{ t('duplicates.estimatedReclaim') }} <strong style="color: var(--app-ink);">{{ formatFileSize(pendingResolve.reclaimableBytes) }}</strong></p>
+            <p>{{ t('duplicates.mergeNote') }}</p>
           </div>
           <label class="flex cursor-pointer items-center gap-2.5 pt-1 text-sm" style="color: var(--app-ink);">
             <input
@@ -233,17 +233,17 @@
               type="checkbox"
               class="h-4 w-4 rounded accent-[var(--app-accent)]"
             >
-            <span>Also delete redundant files from disk</span>
+            <span>{{ t('duplicates.deletePhysical') }}</span>
           </label>
           <p v-if="deletePhysicalFiles" class="text-xs font-semibold" style="color: var(--app-danger);">
-            Physical files on disk will be permanently deleted and cannot be recovered from Trash.
+            {{ t('duplicates.physicalConfirmWarning') }}
           </p>
         </div>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { confirmResolveOpen = false }" />
-          <UButton label="Confirm cleanup" color="error" :loading="resolving" @click="executeResolve" />
+          <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { confirmResolveOpen = false }" />
+          <UButton :label="t('duplicates.confirmCleanup')" color="error" :loading="resolving" @click="executeResolve" />
         </div>
       </template>
     </UModal>
@@ -254,7 +254,7 @@
           <button
             type="button"
             class="quick-view-action absolute right-2 top-2 z-10 bg-black/60"
-            aria-label="Close preview"
+            :aria-label="t('duplicates.closePreview')"
             @click="previewFile = null"
           >
             <UIcon name="i-heroicons-x-mark" class="h-5 w-5" />
@@ -293,16 +293,17 @@ interface PendingResolveTarget {
   reclaimableBytes: number
 }
 
+const { t } = useI18n()
 const { post } = useApi()
 const toast = useToast()
 const { data, pending, error, refresh } = useLazyFetch<DuplicateGroupDto[]>('/api/duplicates')
 
-const strategyOptions: Array<{ value: AutoStrategy; label: string }> = [
-  { value: 'earliest', label: 'Earliest (保留最早)' },
-  { value: 'latest', label: 'Latest (保留最新)' },
-  { value: 'shortest-path', label: 'Shortest path (最短路径)' },
-  { value: 'longest-path', label: 'Longest path (最长路径)' },
-]
+const strategyOptions = computed<Array<{ value: AutoStrategy; label: string }>>(() => [
+  { value: 'earliest', label: t('duplicates.strategies.earliest') },
+  { value: 'latest', label: t('duplicates.strategies.latest') },
+  { value: 'shortest-path', label: t('duplicates.strategies.shortestPath') },
+  { value: 'longest-path', label: t('duplicates.strategies.longestPath') },
+])
 
 const strategy = ref<AutoStrategy>('earliest')
 const preferredPathPrefix = ref('')
@@ -323,7 +324,7 @@ const totalRedundant = computed(() => (data.value ?? []).reduce((sum, group) => 
 const totalReclaimableBytes = computed(() => (data.value ?? []).reduce((sum, group) => sum + groupReclaimableBytes(group), 0))
 
 function strategyLabel(value: AutoStrategy): string {
-  return strategyOptions.find(opt => opt.value === value)?.label || value
+  return strategyOptions.value.find(opt => opt.value === value)?.label || value
 }
 
 function pickKeptFileId(group: DuplicateGroupDto): string | undefined {
@@ -376,8 +377,10 @@ function openConfirmAll() {
       strategy: strategy.value,
       preferredPathPrefix: prefix || undefined,
     },
-    scopeLabel: `All ${groups.length} duplicate groups`,
-    ruleLabel: prefix ? `${strategyLabel(strategy.value)} · prefer "${prefix}"` : strategyLabel(strategy.value),
+    scopeLabel: t('duplicates.scopeAll', { count: groups.length }),
+    ruleLabel: prefix
+      ? t('duplicates.rulePrefer', { rule: strategyLabel(strategy.value), prefix })
+      : strategyLabel(strategy.value),
     filesToRemove: totalRedundant.value,
     reclaimableBytes: totalReclaimableBytes.value,
   }
@@ -392,8 +395,10 @@ function openConfirmGroup(group: DuplicateGroupDto) {
       checksums: [group.checksum],
       preferredPathPrefix: prefix || undefined,
     },
-    scopeLabel: `Group ${truncateChecksum(group.checksum, 18)} (${group.count} copies)`,
-    ruleLabel: prefix ? `${strategyLabel(strategy.value)} · prefer "${prefix}"` : strategyLabel(strategy.value),
+    scopeLabel: t('duplicates.scopeGroup', { checksum: truncateChecksum(group.checksum, 18), count: group.count }),
+    ruleLabel: prefix
+      ? t('duplicates.rulePrefer', { rule: strategyLabel(strategy.value), prefix })
+      : strategyLabel(strategy.value),
     filesToRemove: Math.max(0, group.count - 1),
     reclaimableBytes: groupReclaimableBytes(group),
   }
@@ -411,8 +416,8 @@ function openConfirmKeepFile(group: DuplicateGroupDto, file: DuplicateIllustrati
       checksums: [group.checksum],
       keepFileId: file.fileId,
     },
-    scopeLabel: `Group ${truncateChecksum(group.checksum, 18)} (${group.count} copies)`,
-    ruleLabel: `Keep only "${file.fileName}"`,
+    scopeLabel: t('duplicates.scopeGroup', { checksum: truncateChecksum(group.checksum, 18), count: group.count }),
+    ruleLabel: t('duplicates.ruleKeepOnly', { file: file.fileName }),
     filesToRemove: Math.max(0, group.count - 1),
     reclaimableBytes: removeBytes,
   }
@@ -429,18 +434,18 @@ async function executeResolve() {
     })
 
     const parts = [
-      `Removed ${result.filesRemoved} duplicate files`,
-      `Reclaimed ${formatFileSize(result.reclaimedBytes)}`,
+      t('duplicates.removedSummary', { count: result.filesRemoved }),
+      t('duplicates.reclaimedSummary', { size: formatFileSize(result.reclaimedBytes) }),
     ]
     if (result.physicalFilesDeleted > 0) {
-      parts.push(`Deleted ${result.physicalFilesDeleted} files on disk`)
+      parts.push(t('duplicates.diskDeletedSummary', { count: result.physicalFilesDeleted }))
     }
     if (result.physicalFilesFailed > 0) {
-      parts.push(`${result.physicalFilesFailed} disk deletes failed`)
+      parts.push(t('duplicates.diskFailedSummary', { count: result.physicalFilesFailed }))
     }
 
     toast.add({
-      title: `Cleaned ${result.groupsProcessed} duplicate groups`,
+      title: t('duplicates.cleanedTitle', { count: result.groupsProcessed }),
       description: parts.join(' · '),
       color: result.physicalFilesFailed > 0 ? 'warning' : 'success',
     })

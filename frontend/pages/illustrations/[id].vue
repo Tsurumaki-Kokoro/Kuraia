@@ -8,25 +8,25 @@
   <div v-else-if="!illustration" class="flat-page">
     <EmptyState
       icon="i-heroicons-exclamation-circle"
-      title="Illustration not found"
-      description="The requested illustration record could not be loaded."
+      :title="t('detail.notFoundTitle')"
+      :description="t('detail.notFoundDesc')"
     >
       <template #actions>
-        <UButton to="/illustrations" label="Back to illustrations" color="primary" />
+        <UButton to="/illustrations" :label="t('detail.backToList')" color="primary" />
       </template>
     </EmptyState>
   </div>
 
   <div v-else class="flat-page">
     <PageHeader
-      :title="illustration.title || 'Untitled illustration'"
-      eyebrow="Detail"
-      description="Review the full image, manage metadata, and control deletion or recovery for this record."
+      :title="illustration.title || t('detail.untitled')"
+      :eyebrow="t('detail.eyebrow')"
+      :description="t('detail.description')"
     >
       <template #actions>
-        <UButton to="/illustrations" label="Back" color="neutral" variant="outline" />
+        <UButton to="/illustrations" :label="t('common.back')" color="neutral" variant="outline" />
         <UButton
-          :label="illustration.isFavorite ? 'Favorited' : 'Favorite'"
+          :label="illustration.isFavorite ? t('detail.favorited') : t('detail.favorite')"
           :icon="illustration.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'"
           :color="illustration.isFavorite ? 'warning' : 'neutral'"
           :variant="illustration.isFavorite ? 'soft' : 'outline'"
@@ -34,14 +34,14 @@
         />
       </template>
       <template #meta>
-        <UBadge variant="soft" color="neutral" :label="`Created ${formatDateShort(illustration.createdAt)}`" />
-        <UBadge variant="soft" color="neutral" :label="`${illustration.files.length} files`" />
-        <UBadge v-if="illustration.isDeleted" variant="soft" color="error" label="Deleted" />
+        <UBadge variant="soft" color="neutral" :label="t('detail.createdMeta', { date: formatDateShort(illustration.createdAt) })" />
+        <UBadge variant="soft" color="neutral" :label="t('detail.filesMeta', { count: illustration.files.length })" />
+        <UBadge v-if="illustration.isDeleted" variant="soft" color="error" :label="t('detail.deletedBadge')" />
       </template>
     </PageHeader>
 
     <div class="grid gap-4 xl:grid-cols-[1.4fr_0.6fr]">
-      <Panel title="Preview" eyebrow="Image">
+      <Panel :title="t('detail.preview')" :eyebrow="t('detail.imageEyebrow')">
         <div class="space-y-3">
           <button
             type="button"
@@ -73,40 +73,40 @@
         </div>
       </Panel>
 
-      <Panel title="Metadata" eyebrow="Edit">
+      <Panel :title="t('detail.metadata')" :eyebrow="t('detail.editEyebrow')">
         <div class="space-y-4">
-          <UFormField label="Title">
-            <UInput v-model="editForm.title" placeholder="Title" />
+          <UFormField :label="t('detail.titleLabel')">
+            <UInput v-model="editForm.title" :placeholder="t('detail.titlePlaceholder')" />
           </UFormField>
 
-          <UFormField label="Description">
-            <UTextarea v-model="editForm.description" :rows="5" placeholder="Add a concise note or source context" />
+          <UFormField :label="t('detail.descLabel')">
+            <UTextarea v-model="editForm.description" :rows="5" :placeholder="t('detail.descPlaceholder')" />
           </UFormField>
 
           <div class="grid gap-3 md:grid-cols-2">
             <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <p class="flat-kicker text-[10px]">Created</p>
+              <p class="flat-kicker text-[10px]">{{ t('detail.createdLabel') }}</p>
               <p class="mt-1 text-sm" style="color: var(--app-ink-2);">{{ formatDate(illustration.createdAt) }}</p>
             </div>
             <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <p class="flat-kicker text-[10px]">Updated</p>
+              <p class="flat-kicker text-[10px]">{{ t('detail.updatedLabel') }}</p>
               <p class="mt-1 text-sm" style="color: var(--app-ink-2);">{{ formatDate(illustration.updatedAt) }}</p>
             </div>
           </div>
 
           <div class="flex flex-wrap gap-2">
-            <UButton label="Save metadata" color="primary" :disabled="!metadataDirty" @click="saveMetadata" />
-            <UButton label="Reset" color="neutral" variant="outline" :disabled="!metadataDirty" @click="resetMetadata" />
+            <UButton :label="t('detail.saveMetadata')" color="primary" :disabled="!metadataDirty" @click="saveMetadata" />
+            <UButton :label="t('detail.reset')" color="neutral" variant="outline" :disabled="!metadataDirty" @click="resetMetadata" />
             <UButton
               v-if="!illustration.isDeleted"
-              label="Move to trash"
+              :label="t('detail.moveToTrash')"
               color="error"
               variant="outline"
               @click="softDelete"
             />
             <UButton
               v-else
-              label="Restore"
+              :label="t('common.restore')"
               color="primary"
               variant="outline"
               @click="restore"
@@ -117,14 +117,14 @@
     </div>
 
     <div class="grid gap-4 xl:grid-cols-2">
-      <Panel title="Tags" eyebrow="Organize" description="Attach existing tags and remove labels that no longer fit the record.">
+      <Panel :title="t('detail.tagsTitle')" :eyebrow="t('detail.tagsEyebrow')" :description="t('detail.tagsDesc')">
         <template #actions>
           <USelectMenu
             v-model="tagToAdd"
             :items="availableTags"
             value-key="value"
-            :placeholder="tagOptionsPending ? 'Loading tags…' : 'Add tag'"
-            :search-input="{ placeholder: 'Search tags...' }"
+            :placeholder="tagOptionsPending ? t('detail.loadingTags') : t('detail.addTag')"
+            :search-input="{ placeholder: t('quickView.searchTags') }"
             :disabled="tagOptionsPending"
           />
         </template>
@@ -142,18 +142,18 @@
               <UIcon name="i-heroicons-x-mark" class="h-3 w-3 cursor-pointer" @click="removeTag(tag.id)" />
             </template>
           </UBadge>
-          <span v-if="!illustration.tags.length" class="text-sm" style="color: var(--app-muted);">No tags assigned yet.</span>
+          <span v-if="!illustration.tags.length" class="text-sm" style="color: var(--app-muted);">{{ t('detail.noTags') }}</span>
         </div>
       </Panel>
 
-      <Panel title="Authors" eyebrow="People" description="Link creators to this illustration so filtering and attribution stay reliable.">
+      <Panel :title="t('detail.authorsTitle')" :eyebrow="t('detail.authorsEyebrow')" :description="t('detail.authorsDesc')">
         <template #actions>
           <USelectMenu
             v-model="authorToAdd"
             :items="availableAuthors"
             value-key="value"
-            :placeholder="authorOptionsPending ? 'Loading authors…' : 'Add author'"
-            :search-input="{ placeholder: 'Search authors...' }"
+            :placeholder="authorOptionsPending ? t('detail.loadingAuthors') : t('detail.addAuthor')"
+            :search-input="{ placeholder: t('quickView.searchAuthors') }"
             :disabled="authorOptionsPending"
           />
         </template>
@@ -171,22 +171,22 @@
               <UIcon name="i-heroicons-x-mark" class="h-3 w-3 cursor-pointer" @click="removeAuthor(author.id)" />
             </template>
           </UBadge>
-          <span v-if="!illustration.authors.length" class="text-sm" style="color: var(--app-muted);">No authors linked yet.</span>
+          <span v-if="!illustration.authors.length" class="text-sm" style="color: var(--app-muted);">{{ t('detail.noAuthors') }}</span>
         </div>
       </Panel>
     </div>
 
-    <Panel title="Files" eyebrow="Assets" description="Every physical file attached to this illustration, including dimensions and missing-file state.">
+    <Panel :title="t('detail.filesTitle')" :eyebrow="t('detail.filesEyebrow')" :description="t('detail.filesDesc')">
       <UTable :data="fileRows" :columns="fileCols" />
     </Panel>
 
     <Panel
       v-if="illustration.isDeleted"
-      title="Permanent deletion"
-      eyebrow="Danger"
-      description="This illustration is already in trash. Permanent deletion removes the record and its thumbnail files."
+      :title="t('detail.dangerTitle')"
+      :eyebrow="t('detail.dangerEyebrow')"
+      :description="t('detail.dangerDesc')"
     >
-      <UButton label="Delete permanently" color="error" @click="() => { showHardDeleteConfirm = true }" />
+      <UButton :label="t('detail.deletePermanently')" color="error" @click="() => { showHardDeleteConfirm = true }" />
     </Panel>
 
     <UModal v-model:open="zoomOpen" :ui="{ content: 'max-w-[92vw] max-h-[92vh] p-0 bg-transparent shadow-none ring-0' }">
@@ -195,7 +195,7 @@
           <button
             type="button"
             class="quick-view-action absolute right-2 top-2 z-10 bg-black/60"
-            aria-label="Close preview"
+            :aria-label="t('detail.closePreview')"
             @click="zoomOpen = false"
           >
             <UIcon name="i-heroicons-x-mark" class="h-5 w-5" />
@@ -210,16 +210,16 @@
       </template>
     </UModal>
 
-    <UModal v-model:open="showHardDeleteConfirm" title="Permanent delete">
+    <UModal v-model:open="showHardDeleteConfirm" :title="t('detail.hardDeleteTitle')">
       <template #body>
         <p class="text-sm" style="color: var(--app-muted);">
-          This permanently deletes the illustration record and its thumbnail files. This action cannot be undone.
+          {{ t('detail.hardDeleteDesc') }}
         </p>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { showHardDeleteConfirm = false }" />
-          <UButton label="Delete permanently" color="error" @click="hardDelete" />
+          <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { showHardDeleteConfirm = false }" />
+          <UButton :label="t('detail.deletePermanently')" color="error" @click="hardDelete" />
         </div>
       </template>
     </UModal>
@@ -232,6 +232,7 @@ import { formatDate, formatDateShort, formatFileSize } from '~/utils/format'
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 const { get, put, post, del } = useApi()
 const toast = useToast()
 
@@ -331,20 +332,20 @@ const availableAuthors = computed(() =>
     .map(author => ({ label: author.name, value: author.id })),
 )
 
-const fileCols = [
-  { accessorKey: 'fileName', header: 'File' },
-  { accessorKey: 'path', header: 'Path' },
-  { accessorKey: 'size', header: 'Size' },
-  { accessorKey: 'dimensions', header: 'Dimensions' },
-  { accessorKey: 'status', header: 'Status' },
-]
+const fileCols = computed(() => [
+  { accessorKey: 'fileName', header: t('detail.fileCols.file') },
+  { accessorKey: 'path', header: t('detail.fileCols.path') },
+  { accessorKey: 'size', header: t('detail.fileCols.size') },
+  { accessorKey: 'dimensions', header: t('detail.fileCols.dimensions') },
+  { accessorKey: 'status', header: t('detail.fileCols.status') },
+])
 
 const fileRows = computed(() => (illustration.value?.files ?? []).map(file => ({
   fileName: file.fileName,
   path: file.filePath,
   size: formatFileSize(file.fileSizeBytes),
   dimensions: `${file.width} × ${file.height}`,
-  status: file.isMissing ? 'Missing' : file.fileExtension,
+  status: file.isMissing ? t('detail.missingStatus') : file.fileExtension,
 })))
 
 async function saveMetadata() {
@@ -353,7 +354,7 @@ async function saveMetadata() {
     title: editForm.title || '',
     description: editForm.description || '',
   })
-  toast.add({ title: 'Metadata updated', color: 'success' })
+  toast.add({ title: t('detail.metadataUpdated'), color: 'success' })
   refresh()
 }
 
@@ -403,19 +404,19 @@ async function removeAuthor(authorId: string) {
 
 async function softDelete() {
   await del(`/api/illustrations/${id}`)
-  toast.add({ title: 'Illustration moved to trash', color: 'success' })
+  toast.add({ title: t('detail.trashedToast'), color: 'success' })
   router.push('/illustrations')
 }
 
 async function restore() {
   await post(`/api/illustrations/${id}/restore`)
-  toast.add({ title: 'Illustration restored', color: 'success' })
+  toast.add({ title: t('detail.restoredToast'), color: 'success' })
   refresh()
 }
 
 async function hardDelete() {
   await del(`/api/illustrations/${id}/permanent`)
-  toast.add({ title: 'Illustration deleted permanently', color: 'success' })
+  toast.add({ title: t('detail.hardDeletedToast'), color: 'success' })
   router.push('/trash')
 }
 </script>

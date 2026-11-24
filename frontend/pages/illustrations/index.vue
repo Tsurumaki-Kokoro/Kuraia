@@ -6,7 +6,7 @@
         <button
           type="button"
           class="tool-button"
-          title="Jump to date"
+          :title="t('gallery.jumpToDate')"
           @click="timeNavOpen = true"
         >
           <UIcon name="i-heroicons-calendar-days" class="h-4 w-4" />
@@ -18,7 +18,7 @@
         v-model="searchInput"
         class="gallery-search"
         icon="i-heroicons-magnifying-glass"
-        placeholder="Search title, filename, tag, or author"
+        :placeholder="t('gallery.searchPlaceholder')"
       />
 
       <div class="gallery-actions">
@@ -39,7 +39,7 @@
           <button
             type="button"
             :class="density === 'comfortable' ? 'segmented-control-on' : ''"
-            aria-label="Comfortable density"
+            :aria-label="t('gallery.densityComfortable')"
             @click="density = 'comfortable'"
           >
             <UIcon name="i-heroicons-squares-2x2" class="h-4 w-4" />
@@ -47,7 +47,7 @@
           <button
             type="button"
             :class="density === 'dense' ? 'segmented-control-on' : ''"
-            aria-label="Dense density"
+            :aria-label="t('gallery.densityDense')"
             @click="density = 'dense'"
           >
             <UIcon name="i-heroicons-view-columns" class="h-4 w-4" />
@@ -59,17 +59,17 @@
           class="tool-button"
           :class="cleanMode ? 'tool-button-on' : ''"
           :aria-pressed="cleanMode"
-          title="Hide tags and overlays on thumbnails"
+          :title="t('gallery.cleanTitle')"
           @click="cleanMode = !cleanMode"
         >
           <UIcon :name="cleanMode ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'" class="h-4 w-4" />
-          <span class="hidden md:inline">Clean</span>
+          <span class="hidden md:inline">{{ t('gallery.clean') }}</span>
         </button>
 
         <UButton
           v-if="selectedIds.length"
           icon="i-heroicons-x-mark"
-          :label="`Deselect all (${selectedIds.length})`"
+          :label="t('gallery.deselectAllCount', { count: selectedIds.length })"
           color="neutral"
           variant="soft"
           size="sm"
@@ -81,8 +81,8 @@
           class="gallery-icon-button"
           color="neutral"
           variant="ghost"
-          aria-label="Filters"
-          title="Filters"
+          :aria-label="t('gallery.filters')"
+          :title="t('gallery.filters')"
           @click="() => { filtersOpen = true }"
         >
           <template v-if="activeFilterCount" #trailing>
@@ -95,8 +95,8 @@
           class="gallery-icon-button"
           color="neutral"
           variant="ghost"
-          aria-label="Refresh"
-          title="Refresh"
+          :aria-label="t('common.refresh')"
+          :title="t('common.refresh')"
           :loading="initialPending || loadingMore || indexPending"
           @click="refreshAll"
         />
@@ -111,7 +111,7 @@
         @click="showFavorites = !showFavorites"
       >
         <UIcon :name="showFavorites ? 'i-heroicons-star-solid' : 'i-heroicons-star'" class="h-3.5 w-3.5" />
-        <span>Favorites</span>
+        <span>{{ t('gallery.quick.favorites') }}</span>
       </button>
 
       <span class="quick-pill-divider" />
@@ -150,7 +150,7 @@
         @click="showUntagged = !showUntagged"
       >
         <UIcon name="i-heroicons-tag" class="h-3.5 w-3.5" />
-        <span>Untagged</span>
+        <span>{{ t('gallery.quick.untagged') }}</span>
       </button>
 
       <button
@@ -160,7 +160,7 @@
         @click="showMultiFile = !showMultiFile"
       >
         <UIcon name="i-heroicons-square-2-stack" class="h-3.5 w-3.5" />
-        <span>Multi-file</span>
+        <span>{{ t('gallery.quick.multiFile') }}</span>
       </button>
     </div>
 
@@ -178,16 +178,16 @@
         {{ resolutionLabel(selectedResolution) }} <span class="filter-chip-x">x</span>
       </button>
       <button v-if="minWidth" type="button" class="filter-chip" @click="minWidth = undefined; minWidthInput = ''">
-        W ≥ {{ minWidth }} <span class="filter-chip-x">x</span>
+        {{ t('gallery.chips.widthMin', { px: minWidth }) }} <span class="filter-chip-x">x</span>
       </button>
       <button v-if="minHeight" type="button" class="filter-chip" @click="minHeight = undefined; minHeightInput = ''">
-        H ≥ {{ minHeight }} <span class="filter-chip-x">x</span>
+        {{ t('gallery.chips.heightMin', { px: minHeight }) }} <span class="filter-chip-x">x</span>
       </button>
       <button v-for="ext in selectedExtensions" :key="ext" type="button" class="filter-chip" @click="toggleExtension(ext)">
         .{{ ext }} <span class="filter-chip-x">x</span>
       </button>
-      <button v-if="selectedCategory" type="button" class="filter-chip" @click="selectedCategory = allCategoriesValue">
-        Category: {{ selectedCategory }} <span class="filter-chip-x">x</span>
+      <button v-if="selectedCategory !== allCategoriesValue" type="button" class="filter-chip" @click="selectedCategory = allCategoriesValue">
+        {{ t('gallery.chips.category', { name: selectedCategory }) }} <span class="filter-chip-x">x</span>
       </button>
       <button v-for="tagId in selectedTags" :key="`inc-${tagId}`" type="button" class="filter-chip" @click="removeTag(tagId)">
         {{ tagLabel(tagId) }} <span class="filter-chip-x">x</span>
@@ -198,13 +198,13 @@
       <button v-for="authorId in selectedAuthors" :key="authorId" type="button" class="filter-chip" @click="removeAuthor(authorId)">
         {{ authorLabel(authorId) }} <span class="filter-chip-x">x</span>
       </button>
-      <button v-if="showFavorites" type="button" class="filter-chip" @click="showFavorites = false">Favorites <span class="filter-chip-x">x</span></button>
-      <button v-if="showUntagged" type="button" class="filter-chip" @click="showUntagged = false">Untagged <span class="filter-chip-x">x</span></button>
-      <button v-if="showUnattributed" type="button" class="filter-chip" @click="showUnattributed = false">Unattributed <span class="filter-chip-x">x</span></button>
-      <button v-if="showMultiFile" type="button" class="filter-chip" @click="showMultiFile = false">Multi-file <span class="filter-chip-x">x</span></button>
-      <button v-if="showMissing" type="button" class="filter-chip" @click="showMissing = false">Missing <span class="filter-chip-x">x</span></button>
-      <button v-if="showDuplicates" type="button" class="filter-chip" @click="showDuplicates = false">Duplicates <span class="filter-chip-x">x</span></button>
-      <button type="button" class="text-[12px] underline" style="color: var(--app-muted);" @click="clearFilters">Clear all</button>
+      <button v-if="showFavorites" type="button" class="filter-chip" @click="showFavorites = false">{{ t('gallery.quick.favorites') }} <span class="filter-chip-x">x</span></button>
+      <button v-if="showUntagged" type="button" class="filter-chip" @click="showUntagged = false">{{ t('gallery.quick.untagged') }} <span class="filter-chip-x">x</span></button>
+      <button v-if="showUnattributed" type="button" class="filter-chip" @click="showUnattributed = false">{{ t('gallery.chips.unattributed') }} <span class="filter-chip-x">x</span></button>
+      <button v-if="showMultiFile" type="button" class="filter-chip" @click="showMultiFile = false">{{ t('gallery.quick.multiFile') }} <span class="filter-chip-x">x</span></button>
+      <button v-if="showMissing" type="button" class="filter-chip" @click="showMissing = false">{{ t('gallery.chips.missing') }} <span class="filter-chip-x">x</span></button>
+      <button v-if="showDuplicates" type="button" class="filter-chip" @click="showDuplicates = false">{{ t('gallery.chips.duplicates') }} <span class="filter-chip-x">x</span></button>
+      <button type="button" class="text-[12px] underline" style="color: var(--app-muted);" @click="clearFilters">{{ t('common.clearAll') }}</button>
     </div>
 
     <div class="gallery-layout">
@@ -225,8 +225,8 @@
               >
             </span>
             <span class="memory-card-text">
-              <strong>{{ memory.label }}</strong>
-              <small>{{ memory.count }} illustrations</small>
+              <strong>{{ memoryLabel(memory) }}</strong>
+              <small>{{ t('gallery.memoryCount', { count: memory.count }) }}</small>
             </span>
           </button>
         </div>
@@ -238,12 +238,12 @@
         <EmptyState
           v-else-if="!timelineDays.length"
           icon="i-heroicons-photo"
-          title="No illustrations found"
-          description="Jump to another date, clear filters, or import more files."
+          :title="t('gallery.empty.title')"
+          :description="t('gallery.empty.description')"
         >
           <template #actions>
-            <UButton label="Jump date" color="neutral" variant="outline" @click="() => { timeNavOpen = true }" />
-            <UButton label="Clear filters" color="primary" @click="clearFilters" />
+            <UButton :label="t('gallery.empty.jumpDate')" color="neutral" variant="outline" @click="() => { timeNavOpen = true }" />
+            <UButton :label="t('common.clearAll')" color="primary" @click="clearFilters" />
           </template>
         </EmptyState>
 
@@ -298,18 +298,18 @@
         <div ref="loadMoreTrigger" class="gallery-load-sentinel">
           <div v-if="loadingMore" class="flex items-center justify-center gap-2 text-sm" style="color: var(--app-muted);">
             <UIcon name="i-heroicons-arrow-path" class="h-4 w-4 animate-spin" />
-            Loading earlier illustrations
+            {{ t('gallery.loadingEarlier') }}
           </div>
           <UButton
             v-else-if="hasMoreTimeline"
-            label="Load earlier"
+            :label="t('gallery.loadEarlier')"
             color="neutral"
             variant="outline"
             icon="i-heroicons-arrow-down"
             @click="loadMoreTimeline"
           />
           <p v-else-if="timelineDays.length" class="text-center text-xs font-semibold uppercase tracking-[0.18em]" style="color: var(--app-muted);">
-            End of library
+            {{ t('gallery.endOfLibrary') }}
           </p>
           <p v-if="timelineError" class="mt-2 text-center text-sm text-red-600">
             {{ timelineError }}
@@ -362,8 +362,8 @@
 
     <section v-if="selectedIds.length" class="selection-bar">
       <div class="flex items-center gap-2">
-        <UBadge color="primary" variant="solid" :label="`${selectedIds.length} selected`" />
-        <UButton icon="i-heroicons-x-mark" label="Deselect all" color="neutral" variant="ghost" size="sm" @click="clearSelection" />
+        <UBadge color="primary" variant="solid" :label="t('gallery.selection.selected', { count: selectedIds.length })" />
+        <UButton icon="i-heroicons-x-mark" :label="t('common.deselectAll')" color="neutral" variant="ghost" size="sm" @click="clearSelection" />
       </div>
       <div class="selection-actions">
         <USelectMenu
@@ -371,35 +371,35 @@
           :items="tagOptions"
           value-key="value"
           multiple
-          :search-input="{ placeholder: 'Search tags...' }"
-          placeholder="Tags"
+          :search-input="{ placeholder: t('gallery.selection.searchTags') }"
+          :placeholder="t('gallery.selection.tagsPlaceholder')"
           class="w-40"
         />
-        <UButton icon="i-heroicons-tag" label="Add tags" color="neutral" variant="outline" size="sm" :disabled="!bulkTagIds.length || bulkBusy" @click="runBulk('add-tags')" />
+        <UButton icon="i-heroicons-tag" :label="t('gallery.selection.addTags')" color="neutral" variant="outline" size="sm" :disabled="!bulkTagIds.length || bulkBusy" @click="runBulk('add-tags')" />
         <USelectMenu
           v-model="bulkAuthorIds"
           :items="authorOptions"
           value-key="value"
           multiple
-          :search-input="{ placeholder: 'Search authors...' }"
-          placeholder="Authors"
+          :search-input="{ placeholder: t('gallery.selection.searchAuthors') }"
+          :placeholder="t('gallery.selection.authorsPlaceholder')"
           class="w-44"
         />
-        <UButton icon="i-heroicons-user-plus" label="Add authors" color="neutral" variant="outline" size="sm" :disabled="!bulkAuthorIds.length || bulkBusy" @click="runBulk('add-authors')" />
-        <UButton icon="i-heroicons-star-solid" label="Favorite" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('favorite')" />
-        <UButton icon="i-heroicons-star" label="Unfavorite" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('unfavorite')" />
-        <UButton icon="i-heroicons-trash" label="Trash" color="error" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('trash')" />
+        <UButton icon="i-heroicons-user-plus" :label="t('gallery.selection.addAuthors')" color="neutral" variant="outline" size="sm" :disabled="!bulkAuthorIds.length || bulkBusy" @click="runBulk('add-authors')" />
+        <UButton icon="i-heroicons-star-solid" :label="t('gallery.selection.favorite')" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('favorite')" />
+        <UButton icon="i-heroicons-star" :label="t('gallery.selection.unfavorite')" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('unfavorite')" />
+        <UButton icon="i-heroicons-trash" :label="t('gallery.selection.trash')" color="error" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('trash')" />
       </div>
     </section>
 
-    <USlideover v-model:open="filtersOpen" title="Filters" description="Refine by visual specs, tags, authors, and library health." :ui="{ content: 'max-w-md' }">
+    <USlideover v-model:open="filtersOpen" :title="t('gallery.filterDrawer.title')" :description="t('gallery.filterDrawer.description')" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div class="space-y-5">
           <!-- 1. Visual Specs -->
           <section class="filter-section">
-            <h3 class="filter-section-title">Visual specs</h3>
+            <h3 class="filter-section-title">{{ t('gallery.filterDrawer.visualSpecs') }}</h3>
 
-            <UFormField label="Orientation">
+            <UFormField :label="t('gallery.filterDrawer.orientation')">
               <div class="flex flex-wrap gap-1.5">
                 <button
                   type="button"
@@ -407,7 +407,7 @@
                   :class="{ 'quick-pill-on': !selectedOrientation }"
                   @click="selectedOrientation = ''"
                 >
-                  All
+                  {{ t('common.all') }}
                 </button>
                 <button
                   v-for="opt in orientationOptions"
@@ -423,7 +423,7 @@
               </div>
             </UFormField>
 
-            <UFormField label="Resolution (long edge)">
+            <UFormField :label="t('gallery.filterDrawer.resolution')">
               <div class="flex flex-wrap gap-1.5">
                 <button
                   type="button"
@@ -431,7 +431,7 @@
                   :class="{ 'quick-pill-on': !selectedResolution }"
                   @click="selectedResolution = ''"
                 >
-                  Any
+                  {{ t('common.any') }}
                 </button>
                 <button
                   v-for="preset in resolutionPresets"
@@ -447,15 +447,15 @@
             </UFormField>
 
             <div class="grid grid-cols-2 gap-2.5">
-              <UFormField label="Min width (px)">
-                <UInput v-model="minWidthInput" type="number" min="0" placeholder="e.g. 1920" />
+              <UFormField :label="t('gallery.filterDrawer.minWidth')">
+                <UInput v-model="minWidthInput" type="number" min="0" :placeholder="t('gallery.filterDrawer.minWidthPlaceholder')" />
               </UFormField>
-              <UFormField label="Min height (px)">
-                <UInput v-model="minHeightInput" type="number" min="0" placeholder="e.g. 1080" />
+              <UFormField :label="t('gallery.filterDrawer.minHeight')">
+                <UInput v-model="minHeightInput" type="number" min="0" :placeholder="t('gallery.filterDrawer.minHeightPlaceholder')" />
               </UFormField>
             </div>
 
-            <UFormField label="File format">
+            <UFormField :label="t('gallery.filterDrawer.fileFormat')">
               <div class="flex flex-wrap gap-1.5">
                 <button
                   v-for="ext in extensionOptions"
@@ -473,9 +473,9 @@
 
           <!-- 2. Tags & Authors -->
           <section class="filter-section">
-            <h3 class="filter-section-title">Tags &amp; authors</h3>
+            <h3 class="filter-section-title">{{ t('gallery.filterDrawer.tagsAuthors') }}</h3>
 
-            <UFormField label="Include tags">
+            <UFormField :label="t('gallery.filterDrawer.includeTags')">
               <div class="space-y-2">
                 <USelectMenu
                   v-model="selectedTags"
@@ -483,8 +483,8 @@
                   :items="tagOptions"
                   value-key="value"
                   multiple
-                  :search-input="{ placeholder: 'Search tags...' }"
-                  placeholder="Filter tags"
+                  :search-input="{ placeholder: t('gallery.selection.searchTags') }"
+                  :placeholder="t('gallery.filterDrawer.filterTags')"
                 />
                 <div class="segmented-control w-full">
                   <button
@@ -493,7 +493,7 @@
                     :class="tagMatchMode === 'all' ? 'segmented-control-on' : ''"
                     @click="tagMatchMode = 'all'"
                   >
-                    Match all (AND)
+                    {{ t('gallery.filterDrawer.matchAll') }}
                   </button>
                   <button
                     type="button"
@@ -501,67 +501,67 @@
                     :class="tagMatchMode === 'any' ? 'segmented-control-on' : ''"
                     @click="tagMatchMode = 'any'"
                   >
-                    Match any (OR)
+                    {{ t('gallery.filterDrawer.matchAny') }}
                   </button>
                 </div>
               </div>
             </UFormField>
 
-            <UFormField label="Exclude tags">
+            <UFormField :label="t('gallery.filterDrawer.excludeTags')">
               <USelectMenu
                 v-model="excludedTags"
                 v-model:search-term="tagSearch"
                 :items="tagOptions"
                 value-key="value"
                 multiple
-                :search-input="{ placeholder: 'Search tags to exclude...' }"
-                placeholder="Exclude tags"
+                :search-input="{ placeholder: t('gallery.filterDrawer.searchExcludeTags') }"
+                :placeholder="t('gallery.filterDrawer.excludeTags')"
               />
             </UFormField>
 
-            <UFormField label="Tag category">
+            <UFormField :label="t('gallery.filterDrawer.tagCategory')">
               <USelect v-model="selectedCategory" :items="categoryOptions" class="w-full" />
             </UFormField>
 
-            <UFormField label="Authors">
+            <UFormField :label="t('gallery.filterDrawer.authors')">
               <USelectMenu
                 v-model="selectedAuthors"
                 v-model:search-term="authorSearch"
                 :items="authorOptions"
                 value-key="value"
                 multiple
-                :search-input="{ placeholder: 'Search authors...' }"
-                placeholder="Filter authors"
+                :search-input="{ placeholder: t('gallery.selection.searchAuthors') }"
+                :placeholder="t('gallery.filterDrawer.filterAuthors')"
               />
             </UFormField>
           </section>
 
           <!-- 3. Library Health -->
           <section class="filter-section">
-            <h3 class="filter-section-title">Library health</h3>
+            <h3 class="filter-section-title">{{ t('gallery.filterDrawer.libraryHealth') }}</h3>
             <div class="space-y-2">
               <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showFavorites }" @click="showFavorites = !showFavorites">
-                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-star" class="h-4 w-4" /> Favorites</span>
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-star" class="h-4 w-4" /> {{ t('gallery.quick.favorites') }}</span>
                 <UIcon v-if="showFavorites" name="i-heroicons-check" class="h-4 w-4" />
               </button>
               <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUntagged }" @click="showUntagged = !showUntagged">
-                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-tag" class="h-4 w-4" /> Untagged</span>
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-tag" class="h-4 w-4" /> {{ t('gallery.quick.untagged') }}</span>
                 <UIcon v-if="showUntagged" name="i-heroicons-check" class="h-4 w-4" />
               </button>
               <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUnattributed }" @click="showUnattributed = !showUnattributed">
-                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-user" class="h-4 w-4" /> Unattributed</span>
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-user" class="h-4 w-4" /> {{ t('gallery.chips.unattributed') }}</span>
                 <UIcon v-if="showUnattributed" name="i-heroicons-check" class="h-4 w-4" />
               </button>
               <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMultiFile }" @click="showMultiFile = !showMultiFile">
-                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-square-2-stack" class="h-4 w-4" /> Multi-file sets</span>
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-square-2-stack" class="h-4 w-4" /> {{ t('gallery.filterDrawer.multiFileSets') }}</span>
                 <UIcon v-if="showMultiFile" name="i-heroicons-check" class="h-4 w-4" />
               </button>
               <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMissing }" @click="showMissing = !showMissing">
-                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-exclamation-triangle" class="h-4 w-4" /> Missing files</span>
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-exclamation-triangle" class="h-4 w-4" /> {{ t('gallery.filterDrawer.missingFiles') }}</span>
                 <UIcon v-if="showMissing" name="i-heroicons-check" class="h-4 w-4" />
               </button>
               <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showDuplicates }" @click="showDuplicates = !showDuplicates">
-                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-document-duplicate" class="h-4 w-4" /> Duplicates</span>
+                <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-document-duplicate" class="h-4 w-4" /> {{ t('gallery.chips.duplicates') }}</span>
                 <UIcon v-if="showDuplicates" name="i-heroicons-check" class="h-4 w-4" />
               </button>
             </div>
@@ -570,8 +570,8 @@
       </template>
       <template #footer>
         <div class="flex w-full justify-between gap-2">
-          <UButton label="Clear all" color="neutral" variant="outline" @click="clearFilters" />
-          <UButton label="Close" color="primary" @click="() => { filtersOpen = false }" />
+          <UButton :label="t('common.clearAll')" color="neutral" variant="outline" @click="clearFilters" />
+          <UButton :label="t('common.close')" color="primary" @click="() => { filtersOpen = false }" />
         </div>
       </template>
     </USlideover>
@@ -579,15 +579,15 @@
     <USlideover
       v-model:open="timeNavOpen"
       side="bottom"
-      title="Timeline"
-      description="Jump to another month in the gallery."
+      :title="t('gallery.timeNav.title')"
+      :description="t('gallery.timeNav.description')"
     >
       <template #body>
         <div class="grid max-h-[60vh] gap-4 overflow-y-auto pb-3 sm:grid-cols-2">
           <section v-for="year in timelineIndex?.years ?? []" :key="year.year" class="rounded-lg border p-3" style="border-color: var(--app-border);">
             <div class="mb-3 flex items-center justify-between">
               <strong class="text-sm">{{ year.year }}</strong>
-              <span class="text-xs" style="color: var(--app-muted);">{{ year.count }} items</span>
+              <span class="text-xs" style="color: var(--app-muted);">{{ t('gallery.timeNav.itemsCount', { count: year.count }) }}</span>
             </div>
             <div class="grid grid-cols-3 gap-2">
               <button
@@ -638,7 +638,7 @@ import type {
   StorageRootStatDto,
   TagListItemDto,
 } from '~/types/api'
-import { formatDateShort } from '~/utils/format'
+import { formatDateShort, getIntlLocale } from '~/utils/format'
 import { buildQuery, normalizeQuery, readQueryArray, readQueryBoolean, readQueryNumber, readQueryString } from '~/utils/query'
 
 type ViewMode = 'timeline' | 'mosaic'
@@ -656,6 +656,7 @@ interface TimelineMonthGroup {
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const { t, locale } = useI18n()
 const { put, post } = useApi()
 
 const now = new Date()
@@ -666,18 +667,18 @@ const validDensity = new Set<Density>(['comfortable', 'dense'])
 const validOrientations = new Set<Orientation>(['landscape', 'portrait', 'square'])
 const validResolutions = new Set<ResolutionPreset>(['low', 'hd', '2k', '4k'])
 
-const orientationOptions = [
-  { value: 'landscape' as const, label: 'Landscape', icon: 'i-heroicons-rectangle-group' },
-  { value: 'portrait' as const, label: 'Portrait', icon: 'i-heroicons-device-phone-mobile' },
-  { value: 'square' as const, label: 'Square', icon: 'i-heroicons-stop' },
-]
+const orientationOptions = computed(() => [
+  { value: 'landscape' as const, label: t('gallery.quick.landscape'), icon: 'i-heroicons-rectangle-group' },
+  { value: 'portrait' as const, label: t('gallery.quick.portrait'), icon: 'i-heroicons-device-phone-mobile' },
+  { value: 'square' as const, label: t('gallery.quick.square'), icon: 'i-heroicons-stop' },
+])
 
-const resolutionPresets = [
-  { value: 'hd' as const, label: 'HD', minLongEdge: 1920, maxLongEdge: undefined },
-  { value: '2k' as const, label: '2K+', minLongEdge: 2560, maxLongEdge: undefined },
-  { value: '4k' as const, label: '4K+', minLongEdge: 3840, maxLongEdge: undefined },
-  { value: 'low' as const, label: '< 1200px', minLongEdge: undefined, maxLongEdge: 1199 },
-]
+const resolutionPresets = computed(() => [
+  { value: 'hd' as const, label: t('gallery.quick.hd'), minLongEdge: 1920, maxLongEdge: undefined },
+  { value: '2k' as const, label: t('gallery.quick.res2k'), minLongEdge: 2560, maxLongEdge: undefined },
+  { value: '4k' as const, label: t('gallery.quick.res4k'), minLongEdge: 3840, maxLongEdge: undefined },
+  { value: 'low' as const, label: t('gallery.quick.low'), minLongEdge: undefined, maxLongEdge: 1199 },
+])
 
 const extensionOptions = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 
@@ -744,7 +745,7 @@ const { data: authorData } = useLazyFetch<PagedResult<AuthorListItemDto>>('/api/
 })
 
 const sourceOptions = computed(() => [
-  { label: 'All libraries', value: allSourcesValue },
+  { label: t('gallery.allLibraries'), value: allSourcesValue },
   ...((roots.value ?? []).map(root => ({
     label: root.name,
     value: root.name,
@@ -752,7 +753,7 @@ const sourceOptions = computed(() => [
 ])
 
 const categoryOptions = computed(() => [
-  { label: 'All categories', value: allCategoriesValue },
+  { label: t('gallery.allCategories'), value: allCategoriesValue },
   ...((categoriesData.value ?? []).map(category => ({
     label: category,
     value: category,
@@ -770,7 +771,7 @@ const authorOptions = computed(() => (authorData.value?.items ?? []).map(author 
 })))
 
 const activeResolutionPreset = computed(() =>
-  resolutionPresets.find(preset => preset.value === selectedResolution.value),
+  resolutionPresets.value.find(preset => preset.value === selectedResolution.value),
 )
 
 const activeFilterCount = computed(() =>
@@ -869,13 +870,21 @@ const activeTimelineYear = computed(() => parseMonthKey(activeTimelineMonth.valu
 const currentMonthLabel = computed(() =>
   activeTimelineMonth.value
     ? formatTimelineMonth(parseMonthKey(activeTimelineMonth.value)!.year, parseMonthKey(activeTimelineMonth.value)!.month)
-    : new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(cursor.value),
+    : new Intl.DateTimeFormat(getIntlLocale(locale.value), { month: 'long', year: 'numeric' }).format(cursor.value),
 )
 
-const viewModes = [
-  { value: 'timeline' as const, label: 'Timeline', icon: 'i-heroicons-calendar-days' },
-  { value: 'mosaic' as const, label: 'Mosaic', icon: 'i-heroicons-squares-2x2' },
-]
+const viewModes = computed(() => [
+  { value: 'timeline' as const, label: t('gallery.viewModes.timeline'), icon: 'i-heroicons-calendar-days' },
+  { value: 'mosaic' as const, label: t('gallery.viewModes.mosaic'), icon: 'i-heroicons-squares-2x2' },
+])
+
+function memoryLabel(memory: IllustrationTimelineMemoryDto) {
+  const yearsAgo = now.getFullYear() - memory.year
+  if (yearsAgo > 0) {
+    return t('gallery.yearsAgo', { count: yearsAgo }, yearsAgo)
+  }
+  return memory.label
+}
 
 function tagLabel(id: string) {
   return tagOptions.value.find(tag => tag.value === id)?.label || id
@@ -886,11 +895,11 @@ function authorLabel(id: string) {
 }
 
 function orientationLabel(value: Orientation) {
-  return orientationOptions.find(opt => opt.value === value)?.label || value
+  return orientationOptions.value.find(opt => opt.value === value)?.label || value
 }
 
 function resolutionLabel(value: ResolutionPreset) {
-  return resolutionPresets.find(preset => preset.value === value)?.label || value
+  return resolutionPresets.value.find(preset => preset.value === value)?.label || value
 }
 
 function toggleOrientation(value: Exclude<Orientation, ''>) {
@@ -975,11 +984,11 @@ function formatTimelineDay(day: string) {
 }
 
 function formatTimelineMonth(year: number, month: number) {
-  return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1))
+  return new Intl.DateTimeFormat(getIntlLocale(locale.value), { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1))
 }
 
 function monthShort(month: number) {
-  return new Intl.DateTimeFormat('en', { month: 'short' }).format(new Date(2020, month - 1, 1))
+  return new Intl.DateTimeFormat(getIntlLocale(locale.value), { month: 'short' }).format(new Date(2020, month - 1, 1))
 }
 
 function monthKey(year: number, month: number) {
@@ -1071,7 +1080,11 @@ async function runBulk(action: BulkIllustrationAction) {
       authorIds: action.includes('authors') ? bulkAuthorIds.value : undefined,
     }
     const result = await post<BulkIllustrationResult>('/api/illustrations/bulk', body)
-    toast.add({ title: 'Bulk update complete', description: `${result.affected} of ${result.requested} records changed`, color: 'success' })
+    toast.add({
+      title: t('gallery.selection.bulkSuccess'),
+      description: t('gallery.selection.bulkSummary', { affected: result.affected, requested: result.requested }),
+      color: 'success',
+    })
     selectedIds.value = []
     bulkTagIds.value = []
     bulkAuthorIds.value = []
