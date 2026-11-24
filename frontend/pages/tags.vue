@@ -24,6 +24,17 @@
       </div>
 
       <EmptyState
+        v-else-if="error"
+        icon="i-heroicons-exclamation-triangle"
+        title="Failed to load tags"
+        description="Could not fetch the tag directory from the server."
+      >
+        <template #actions>
+          <UButton label="Retry" icon="i-heroicons-arrow-path" color="primary" @click="refresh()" />
+        </template>
+      </EmptyState>
+
+      <EmptyState
         v-else-if="!data?.items?.length"
         icon="i-heroicons-tag"
         title="No tags yet"
@@ -38,8 +49,14 @@
         <UTable :data="tableRows" :columns="cols">
           <template #name-cell="{ row }">
             <div>
-              <p class="font-medium text-neutral-900">{{ row.original.name }}</p>
-              <p class="text-xs text-neutral-500">{{ row.original.category || 'Uncategorized' }}</p>
+              <NuxtLink
+                :to="{ path: '/illustrations', query: { tagIds: [row.original.id] } }"
+                class="font-medium hover:underline"
+                style="color: var(--app-ink);"
+              >
+                {{ row.original.name }}
+              </NuxtLink>
+              <p class="text-xs" style="color: var(--app-muted);">{{ row.original.category || 'Uncategorized' }}</p>
             </div>
           </template>
 
@@ -61,10 +78,10 @@
       <template #body>
         <div class="space-y-4">
           <UFormField label="Name" required>
-            <UInput v-model="form.name" placeholder="Tag name" />
+            <UInput v-model="form.name" placeholder="Tag name" @keyup.enter="save" />
           </UFormField>
           <UFormField label="Category">
-            <UInput v-model="form.category" placeholder="Optional category" list="category-list" />
+            <UInput v-model="form.category" placeholder="Optional category" list="category-list" @keyup.enter="save" />
             <datalist id="category-list">
               <option v-for="category in categories" :key="category" :value="category" />
             </datalist>
@@ -74,7 +91,7 @@
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="formOpen = false" />
+          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { formOpen = false }" />
           <UButton label="Save" color="primary" @click="save" />
         </div>
       </template>
@@ -82,11 +99,19 @@
 
     <UModal v-model:open="deleteOpen" title="Delete tag">
       <template #body>
-        <p class="text-sm text-neutral-600">Delete "{{ deleteTarget?.name }}"? This removes the tag from linked illustrations.</p>
+        <p class="text-sm" style="color: var(--app-muted);">
+          Delete <strong style="color: var(--app-ink);">"{{ deleteTarget?.name }}"</strong>?
+          <template v-if="deleteTarget?.usageCount">
+            This removes the tag from <strong>{{ deleteTarget.usageCount }}</strong> linked illustrations.
+          </template>
+          <template v-else>
+            This tag is not currently assigned to any illustrations.
+          </template>
+        </p>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="deleteOpen = false" />
+          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { deleteOpen = false }" />
           <UButton label="Delete" color="error" @click="doDelete" />
         </div>
       </template>
@@ -118,7 +143,7 @@ const query = computed(() => {
   return q
 })
 
-const { data, pending, refresh } = useLazyFetch<{ items: TagListItemDto[]; totalItems: number; totalPages: number }>('/api/tags', { query })
+const { data, pending, error, refresh } = useLazyFetch<{ items: TagListItemDto[]; totalItems: number; totalPages: number }>('/api/tags', { query })
 
 const cols = [
   { accessorKey: 'name', header: 'Tag', cell: 'name-cell' },

@@ -28,7 +28,7 @@
         <UButton
           :label="illustration.isFavorite ? 'Favorited' : 'Favorite'"
           :icon="illustration.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'"
-          :color="illustration.isFavorite ? 'amber' : 'neutral'"
+          :color="illustration.isFavorite ? 'warning' : 'neutral'"
           :variant="illustration.isFavorite ? 'soft' : 'outline'"
           @click="toggleFavorite"
         />
@@ -45,12 +45,13 @@
         <div class="space-y-3">
           <button
             type="button"
-            class="flex max-h-[80vh] min-h-[28rem] w-full items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50"
+            class="image-tile flex max-h-[80vh] min-h-[28rem] w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border"
+            style="border-color: var(--app-border);"
             @click="zoomOpen = true"
           >
             <img
-              v-if="mainFile"
-              :src="`/api/images/${mainFile.id}/full`"
+              v-if="activeFile"
+              :src="`/api/images/${activeFile.id}/full`"
               :alt="illustration.title || 'illustration'"
               class="max-h-[72vh] max-w-full object-contain"
             >
@@ -58,13 +59,16 @@
           </button>
 
           <div v-if="illustration.files.length > 1" class="grid grid-cols-4 gap-3 lg:grid-cols-6">
-            <div
-              v-for="file in illustration.files"
+            <button
+              v-for="(file, idx) in illustration.files"
               :key="file.id"
-              class="overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50"
+              type="button"
+              class="overflow-hidden rounded-lg border-2 transition"
+              :style="activeFileIndex === idx ? 'border-color: var(--app-accent);' : 'border-color: var(--app-border);'"
+              @click="activeFileIndex = idx"
             >
               <img :src="`/api/images/${file.id}/thumbnail`" :alt="file.fileName" class="aspect-square w-full object-cover">
-            </div>
+            </button>
           </div>
         </div>
       </Panel>
@@ -80,13 +84,13 @@
           </UFormField>
 
           <div class="grid gap-3 md:grid-cols-2">
-            <div class="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
+            <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
               <p class="flat-kicker text-[10px]">Created</p>
-              <p class="mt-1 text-sm text-neutral-700">{{ formatDate(illustration.createdAt) }}</p>
+              <p class="mt-1 text-sm" style="color: var(--app-ink-2);">{{ formatDate(illustration.createdAt) }}</p>
             </div>
-            <div class="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
+            <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
               <p class="flat-kicker text-[10px]">Updated</p>
-              <p class="mt-1 text-sm text-neutral-700">{{ formatDate(illustration.updatedAt) }}</p>
+              <p class="mt-1 text-sm" style="color: var(--app-ink-2);">{{ formatDate(illustration.updatedAt) }}</p>
             </div>
           </div>
 
@@ -138,7 +142,7 @@
               <UIcon name="i-heroicons-x-mark" class="h-3 w-3 cursor-pointer" @click="removeTag(tag.id)" />
             </template>
           </UBadge>
-          <span v-if="!illustration.tags.length" class="text-sm text-neutral-500">No tags assigned yet.</span>
+          <span v-if="!illustration.tags.length" class="text-sm" style="color: var(--app-muted);">No tags assigned yet.</span>
         </div>
       </Panel>
 
@@ -167,7 +171,7 @@
               <UIcon name="i-heroicons-x-mark" class="h-3 w-3 cursor-pointer" @click="removeAuthor(author.id)" />
             </template>
           </UBadge>
-          <span v-if="!illustration.authors.length" class="text-sm text-neutral-500">No authors linked yet.</span>
+          <span v-if="!illustration.authors.length" class="text-sm" style="color: var(--app-muted);">No authors linked yet.</span>
         </div>
       </Panel>
     </div>
@@ -182,27 +186,39 @@
       eyebrow="Danger"
       description="This illustration is already in trash. Permanent deletion removes the record and its thumbnail files."
     >
-      <UButton label="Delete permanently" color="error" @click="showHardDeleteConfirm = true" />
+      <UButton label="Delete permanently" color="error" @click="() => { showHardDeleteConfirm = true }" />
     </Panel>
 
-    <UModal v-model:open="zoomOpen" :ui="{ content: 'max-w-[92vw] max-h-[92vh] p-0 bg-transparent shadow-none' }">
-      <img
-        v-if="mainFile"
-        :src="`/api/images/${mainFile.id}/full`"
-        :alt="illustration.title || 'illustration'"
-          class="max-h-[92vh] max-w-[92vw] rounded-xl object-contain"
-      >
+    <UModal v-model:open="zoomOpen" :ui="{ content: 'max-w-[92vw] max-h-[92vh] p-0 bg-transparent shadow-none ring-0' }">
+      <template #content>
+        <div class="relative flex items-center justify-center">
+          <button
+            type="button"
+            class="quick-view-action absolute right-2 top-2 z-10 bg-black/60"
+            aria-label="Close preview"
+            @click="zoomOpen = false"
+          >
+            <UIcon name="i-heroicons-x-mark" class="h-5 w-5" />
+          </button>
+          <img
+            v-if="activeFile"
+            :src="`/api/images/${activeFile.id}/full`"
+            :alt="illustration.title || 'illustration'"
+            class="max-h-[92vh] max-w-[92vw] rounded-xl object-contain"
+          >
+        </div>
+      </template>
     </UModal>
 
     <UModal v-model:open="showHardDeleteConfirm" title="Permanent delete">
       <template #body>
-        <p class="text-sm text-neutral-600">
+        <p class="text-sm" style="color: var(--app-muted);">
           This permanently deletes the illustration record and its thumbnail files. This action cannot be undone.
         </p>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="showHardDeleteConfirm = false" />
+          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { showHardDeleteConfirm = false }" />
           <UButton label="Delete permanently" color="error" @click="hardDelete" />
         </div>
       </template>
@@ -285,13 +301,16 @@ async function loadAssignableAuthors() {
 
 void Promise.all([loadAssignableTags(), loadAssignableAuthors()]).catch(() => {})
 
+const activeFileIndex = ref(0)
+
 watch(illustration, value => {
   if (!value) return
+  activeFileIndex.value = 0
   editForm.title = value.title || ''
   editForm.description = value.description || ''
 }, { immediate: true })
 
-const mainFile = computed(() => illustration.value?.files?.[0] || illustration.value?.mainFile)
+const activeFile = computed(() => illustration.value?.files?.[activeFileIndex.value] || illustration.value?.files?.[0] || illustration.value?.mainFile)
 
 const metadataDirty = computed(() =>
   Boolean(illustration.value) && (

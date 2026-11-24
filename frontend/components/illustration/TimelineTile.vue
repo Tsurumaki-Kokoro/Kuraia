@@ -1,7 +1,11 @@
 <template>
   <article
     class="timeline-tile group"
-    :class="[layout === 'justified' ? 'timeline-tile-justified' : spanClass, selected ? 'timeline-tile-selected' : '']"
+    :class="[
+      layout === 'justified' ? 'timeline-tile-justified' : spanClass,
+      selected ? 'timeline-tile-selected' : '',
+      hasBottomOverlay ? 'timeline-tile-has-overlay' : '',
+    ]"
     :style="tileStyle"
   >
     <button
@@ -14,17 +18,24 @@
       @touchcancel="cancelLongPress"
     >
       <img
-        v-if="item.mainFile"
+        v-if="item.mainFile && !imageError"
         :src="`/api/images/${item.mainFile.id}/thumbnail`"
         :alt="item.id"
-        class="h-full w-full object-cover"
+        class="h-full w-full object-cover transition-opacity duration-200"
+        :class="imageLoaded ? 'opacity-100' : 'opacity-0'"
         loading="lazy"
+        @load="imageLoaded = true"
+        @error="imageError = true"
       >
-      <div v-else class="flex h-full items-center justify-center">
-        <UIcon name="i-heroicons-photo" class="h-8 w-8 text-neutral-400" />
+      <div v-else class="flex h-full flex-col items-center justify-center gap-1" style="color: var(--app-muted);">
+        <UIcon :name="imageError ? 'i-heroicons-exclamation-triangle' : 'i-heroicons-photo'" class="h-7 w-7 opacity-60" />
+        <span v-if="imageError" class="text-[10px] font-medium">Unavailable</span>
       </div>
 
-      <div class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2">
+      <div
+        v-if="hasBottomOverlay"
+        class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2"
+      >
         <div class="flex min-w-0 flex-wrap gap-1">
           <span v-if="isDuplicate" class="timeline-tile-badge timeline-tile-badge-warning">
             Duplicate
@@ -48,14 +59,17 @@
       </div>
     </button>
 
-    <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-2 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+    <div
+      class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-2 transition"
+      :class="selected ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'"
+    >
       <button
         type="button"
         class="pointer-events-auto timeline-tile-icon"
         :class="selected ? 'timeline-tile-icon-on' : ''"
         :aria-pressed="selected"
-        aria-label="Toggle selection"
-        @click="$emit('toggleSelect', item)"
+        aria-label="Toggle selection (hold Shift for range)"
+        @click.stop="$emit('toggleSelect', item, $event)"
       >
         <UIcon :name="selected ? 'i-heroicons-check' : 'i-heroicons-plus'" class="h-4 w-4" />
       </button>
@@ -65,7 +79,7 @@
         :class="item.isFavorite ? 'timeline-tile-icon-favorite' : ''"
         :aria-pressed="item.isFavorite"
         aria-label="Toggle favorite"
-        @click="$emit('toggleFavorite', item)"
+        @click.stop="$emit('toggleFavorite', item)"
       >
         <UIcon :name="item.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'" class="h-4 w-4" />
       </button>
@@ -81,6 +95,7 @@ const props = defineProps<{
   item: IllustrationTimelineItemDto
   selected?: boolean
   isDuplicate?: boolean
+  cleanMode?: boolean
   density?: 'comfortable' | 'dense'
   layout?: 'grid' | 'justified'
   tileStyle?: CSSProperties
@@ -88,12 +103,22 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [item: IllustrationTimelineItemDto]
-  toggleSelect: [item: IllustrationTimelineItemDto]
+  toggleSelect: [item: IllustrationTimelineItemDto, event?: MouseEvent]
   toggleFavorite: [item: IllustrationTimelineItemDto]
 }>()
 
 let longPressTimer: ReturnType<typeof setTimeout> | undefined
 const suppressOpen = ref(false)
+const imageLoaded = ref(false)
+const imageError = ref(false)
+const hasBottomOverlay = computed(() =>
+  !props.cleanMode && (Boolean(props.isDuplicate) || props.item.tags.length > 0 || props.item.isFavorite),
+)
+
+watch(() => props.item.mainFile?.id, () => {
+  imageLoaded.value = false
+  imageError.value = false
+})
 
 const ratio = computed(() => props.item.mainFile?.aspectRatio || (
   props.item.mainFile?.width && props.item.mainFile?.height

@@ -5,7 +5,7 @@ import type { LocationQuery, LocationQueryRaw, LocationQueryValue, LocationQuery
  * ASP.NET Core expects `?tagIds=a&tagIds=b` (repeated key) for List<Guid>,
  * NOT bracket notation like `?tagIds[]=a&tagIds[]=b`.
  */
-export function buildQuery(params: Record<string, unknown>): string {
+export function buildQuery(params: object): string {
   const sp = new URLSearchParams()
   for (const [key, val] of Object.entries(params)) {
     if (val === undefined || val === null) continue

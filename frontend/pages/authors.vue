@@ -23,6 +23,17 @@
       </div>
 
       <EmptyState
+        v-else-if="error"
+        icon="i-heroicons-exclamation-triangle"
+        title="Failed to load authors"
+        description="Could not fetch the author directory from the server."
+      >
+        <template #actions>
+          <UButton label="Retry" icon="i-heroicons-arrow-path" color="primary" @click="refresh()" />
+        </template>
+      </EmptyState>
+
+      <EmptyState
         v-else-if="!data?.items?.length"
         icon="i-heroicons-user-group"
         title="No authors yet"
@@ -37,8 +48,14 @@
         <UTable :data="tableRows" :columns="cols">
           <template #name-cell="{ row }">
             <div>
-              <p class="font-medium text-neutral-900">{{ row.original.name }}</p>
-              <p class="text-xs text-neutral-500">{{ row.original.avatarPath || 'No avatar path' }}</p>
+              <NuxtLink
+                :to="{ path: '/illustrations', query: { authorIds: [row.original.id] } }"
+                class="font-medium hover:underline"
+                style="color: var(--app-ink);"
+              >
+                {{ row.original.name }}
+              </NuxtLink>
+              <p class="text-xs" style="color: var(--app-muted);">{{ row.original.avatarPath || 'No avatar path' }}</p>
             </div>
           </template>
 
@@ -60,20 +77,20 @@
       <template #body>
         <div class="space-y-4">
           <UFormField label="Name" required>
-            <UInput v-model="form.name" placeholder="Author name" />
+            <UInput v-model="form.name" placeholder="Author name" @keyup.enter="save" />
           </UFormField>
           <UFormField label="Description">
             <UTextarea v-model="form.description" placeholder="Short note about this author" />
           </UFormField>
           <UFormField label="Avatar path">
-            <UInput v-model="form.avatarPath" placeholder="Optional image path" />
+            <UInput v-model="form.avatarPath" placeholder="Optional image path" @keyup.enter="save" />
           </UFormField>
           <p v-if="formError" class="text-sm text-red-500">{{ formError }}</p>
         </div>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="formOpen = false" />
+          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { formOpen = false }" />
           <UButton label="Save" color="primary" @click="save" />
         </div>
       </template>
@@ -81,11 +98,19 @@
 
     <UModal v-model:open="deleteOpen" title="Delete author">
       <template #body>
-        <p class="text-sm text-neutral-600">Delete "{{ deleteTarget?.name }}"? This removes the author record and unlinks it from illustrations.</p>
+        <p class="text-sm" style="color: var(--app-muted);">
+          Delete <strong style="color: var(--app-ink);">"{{ deleteTarget?.name }}"</strong>?
+          <template v-if="deleteTarget?.illustrationCount">
+            This unlinks the author from <strong>{{ deleteTarget.illustrationCount }}</strong> illustrations.
+          </template>
+          <template v-else>
+            This author has no linked illustrations.
+          </template>
+        </p>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
-          <UButton label="Cancel" color="neutral" variant="outline" @click="deleteOpen = false" />
+          <UButton label="Cancel" color="neutral" variant="outline" @click="() => { deleteOpen = false }" />
           <UButton label="Delete" color="error" @click="doDelete" />
         </div>
       </template>
@@ -115,7 +140,7 @@ const query = computed(() => {
   return q
 })
 
-const { data, pending, refresh } = useLazyFetch<{ items: AuthorListItemDto[]; totalItems: number; totalPages: number }>('/api/authors', { query })
+const { data, pending, error, refresh } = useLazyFetch<{ items: AuthorListItemDto[]; totalItems: number; totalPages: number }>('/api/authors', { query })
 
 const cols = [
   { accessorKey: 'name', header: 'Author', cell: 'name-cell' },

@@ -8,7 +8,7 @@
     :ui="{ content: 'p-0 overflow-hidden bg-black ring-0' }"
   >
     <template #content>
-      <div class="quick-view-shell">
+      <div class="quick-view-shell" :class="!panelOpen ? 'quick-view-shell-full' : ''">
         <main class="quick-view-stage">
           <div class="quick-view-topbar">
             <div class="flex min-w-0 items-center gap-2">
@@ -21,13 +21,45 @@
             </div>
 
             <div class="flex items-center gap-1">
+              <div class="mr-1 hidden items-center gap-0.5 rounded-full bg-white/10 px-1.5 py-0.5 sm:flex">
+                <button
+                  type="button"
+                  class="quick-view-action h-7 w-7"
+                  :disabled="!activeFile"
+                  aria-label="Zoom out"
+                  title="Zoom out (-)"
+                  @click="adjustZoom(-0.25)"
+                >
+                  <UIcon name="i-heroicons-minus" class="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  class="px-1.5 font-mono text-[11px] font-semibold text-white/85 hover:text-white"
+                  :disabled="!activeFile"
+                  title="Reset zoom (0)"
+                  @click="resetZoom"
+                >
+                  {{ Math.round(zoomScale * 100) }}%
+                </button>
+                <button
+                  type="button"
+                  class="quick-view-action h-7 w-7"
+                  :disabled="!activeFile"
+                  aria-label="Zoom in"
+                  title="Zoom in (+)"
+                  @click="adjustZoom(0.25)"
+                >
+                  <UIcon name="i-heroicons-plus" class="h-4 w-4" />
+                </button>
+              </div>
+
               <button
                 type="button"
                 class="quick-view-action"
                 :class="current?.isFavorite ? 'quick-view-action-on' : ''"
                 :disabled="!current || actionBusy"
                 aria-label="Toggle favorite"
-                title="Favorite"
+                title="Favorite (F)"
                 @click="toggleFavorite"
               >
                 <UIcon :name="current?.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'" class="h-5 w-5" />
@@ -35,7 +67,7 @@
               <button
                 type="button"
                 class="quick-view-action"
-                :disabled="!mainFile"
+                :disabled="!activeFile"
                 aria-label="Copy file path"
                 title="Copy path"
                 @click="copyPath"
@@ -55,8 +87,10 @@
               <button
                 type="button"
                 class="quick-view-action"
+                :class="panelOpen ? 'quick-view-action-on' : ''"
                 aria-label="Toggle info panel"
-                :title="panelOpen ? 'Hide info' : 'Show info'"
+                :aria-pressed="panelOpen"
+                :title="panelOpen ? 'Hide info (I)' : 'Show info (I)'"
                 @click="panelOpen = !panelOpen"
               >
                 <UIcon name="i-heroicons-information-circle" class="h-5 w-5" />
@@ -66,7 +100,7 @@
                 class="quick-view-action quick-view-action-danger"
                 :disabled="!current || actionBusy"
                 aria-label="Move to trash"
-                title="Move to trash"
+                title="Move to trash (Del)"
                 @click="confirmTrashOpen = true"
               >
                 <UIcon name="i-heroicons-trash" class="h-5 w-5" />
@@ -74,19 +108,44 @@
             </div>
           </div>
 
-          <div class="quick-view-canvas">
+          <div
+            class="quick-view-canvas select-none"
+            :class="zoomScale > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'"
+            @wheel.prevent="onWheelZoom"
+            @pointerdown="onPointerDown"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+            @pointercancel="onPointerUp"
+            @dblclick="toggleDoubleClickZoom"
+          >
             <USkeleton v-if="pending" class="h-[70vh] w-[min(70vw,48rem)] rounded-lg bg-white/10" />
             <img
-              v-else-if="mainFile"
-              :key="mainFile.id"
-              :src="`/api/images/${mainFile.id}/full`"
+              v-else-if="activeFile"
+              :key="activeFile.id"
+              :src="`/api/images/${activeFile.id}/full`"
               :alt="currentTitle"
-              class="quick-view-image"
+              draggable="false"
+              class="quick-view-image transition-transform duration-75"
+              :style="imageTransformStyle"
             >
             <div v-else class="flex flex-col items-center gap-3 text-white/50">
               <UIcon name="i-heroicons-photo" class="h-16 w-16" />
               <p class="text-sm">No image available</p>
             </div>
+          </div>
+
+          <div v-if="current && current.files.length > 1" class="quick-view-thumbstrip">
+            <button
+              v-for="(file, fileIdx) in current.files"
+              :key="file.id"
+              type="button"
+              class="quick-view-thumb"
+              :class="activeFileIndex === fileIdx ? 'quick-view-thumb-on' : ''"
+              :title="file.fileName"
+              @click="selectFile(fileIdx)"
+            >
+              <img :src="`/api/images/${file.id}/thumbnail`" :alt="file.fileName" class="h-full w-full object-cover">
+            </button>
           </div>
 
           <button
@@ -108,16 +167,17 @@
             <UIcon name="i-heroicons-chevron-right" class="h-6 w-6" />
           </button>
 
-          <div v-if="itemIds.length > 1" class="quick-view-counter">
-            {{ internalIndex + 1 }} / {{ itemIds.length }}
+          <div class="quick-view-counter flex items-center gap-2">
+            <span v-if="itemIds.length > 1">{{ internalIndex + 1 }} / {{ itemIds.length }}</span>
+            <span class="hidden text-white/55 md:inline">←/→ Navigate · F Favorite · I Info · Wheel Zoom</span>
           </div>
         </main>
 
         <aside v-if="panelOpen" class="quick-view-info">
-          <div class="flex items-start justify-between gap-3 border-b border-neutral-200 px-5 py-4">
+          <div class="flex items-start justify-between gap-3 px-5 py-4" style="border-bottom: 1px solid var(--app-border);">
             <div class="min-w-0">
               <p class="flat-kicker mb-1">Information</p>
-              <h2 class="line-clamp-2 text-[15px] font-semibold leading-snug text-neutral-950">
+              <h2 class="line-clamp-2 text-[15px] font-semibold leading-snug" style="color: var(--app-ink);">
                 {{ currentTitle }}
               </h2>
             </div>
@@ -134,13 +194,13 @@
                 <USkeleton class="h-5 w-52" />
                 <USkeleton class="h-5 w-44" />
               </div>
-              <div v-else class="space-y-2 text-[13px] text-neutral-600">
+              <div v-else class="space-y-2 text-[13px]" style="color: var(--app-ink-2);">
                 <p v-if="current">Created {{ formatDate(current.createdAt) }}</p>
                 <p v-if="current">Updated {{ formatDate(current.updatedAt) }}</p>
-                <p v-if="mainFile">{{ mainFile.width }} x {{ mainFile.height }} px</p>
-                <p v-if="mainFile">{{ formatFileSize(mainFile.fileSizeBytes) }} · {{ mainFile.fileExtension }}</p>
-                <p v-if="mainFile?.isMissing" class="font-medium text-red-600">Physical file is missing</p>
-                <p v-if="mainFile" class="break-all font-mono text-[11px] text-neutral-500">{{ mainFile.filePath }}</p>
+                <p v-if="activeFile">{{ activeFile.width }} x {{ activeFile.height }} px</p>
+                <p v-if="activeFile">{{ formatFileSize(activeFile.fileSizeBytes) }} · {{ activeFile.fileExtension }}</p>
+                <p v-if="activeFile?.isMissing" class="font-medium text-red-500">Physical file is missing</p>
+                <p v-if="activeFile" class="break-all font-mono text-[11px]" style="color: var(--app-muted);">{{ activeFile.filePath }}</p>
               </div>
             </section>
 
@@ -239,7 +299,7 @@
     </template>
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton label="Cancel" color="neutral" variant="outline" @click="confirmTrashOpen = false" />
+        <UButton label="Cancel" color="neutral" variant="outline" @click="() => { confirmTrashOpen = false }" />
         <UButton label="Move to trash" color="error" :loading="actionBusy" @click="trashCurrent" />
       </div>
     </template>
@@ -273,17 +333,30 @@ const { get, put, post, del } = useApi()
 const toast = useToast()
 
 const internalIndex = ref(props.currentIndex)
+const activeFileIndex = ref(0)
+const zoomScale = ref(1)
+const panX = ref(0)
+const panY = ref(0)
+const isDragging = ref(false)
+let dragStartX = 0
+let dragStartY = 0
+let dragOriginX = 0
+let dragOriginY = 0
+
 const current = ref<IllustrationDetailDto | null>(null)
 const pending = ref(false)
 const actionBusy = ref(false)
-const panelOpen = ref(true)
+const panelOpen = ref(false)
 const confirmTrashOpen = ref(false)
 const tagIdsToAdd = ref<string[]>([])
 const authorIdsToAdd = ref<string[]>([])
 
 const currentId = computed(() => props.itemIds[internalIndex.value])
-const mainFile = computed(() => current.value?.files[0])
-const currentTitle = computed(() => current.value?.title || mainFile.value?.fileName || 'Untitled illustration')
+const activeFile = computed(() => current.value?.files[activeFileIndex.value] ?? current.value?.files[0])
+const currentTitle = computed(() => current.value?.title || activeFile.value?.fileName || 'Untitled illustration')
+const imageTransformStyle = computed(() => ({
+  transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoomScale.value})`,
+}))
 const hasPrev = computed(() => internalIndex.value > 0)
 const hasNext = computed(() => internalIndex.value < props.itemIds.length - 1)
 
@@ -304,7 +377,7 @@ watch(() => props.currentIndex, (value) => {
 watch(open, (value) => {
   if (value) {
     internalIndex.value = props.currentIndex
-    panelOpen.value = window.innerWidth >= 1024
+    panelOpen.value = false
     loadCurrent()
   }
 })
@@ -317,13 +390,75 @@ async function loadCurrent() {
   if (!currentId.value) return
 
   pending.value = true
+  activeFileIndex.value = 0
+  resetZoom()
   tagIdsToAdd.value = []
   authorIdsToAdd.value = []
   try {
     current.value = await get<IllustrationDetailDto>(`/api/illustrations/${currentId.value}`)
+    // Preload additional files for multi-file illustrations
+    if (current.value?.files.length > 1) {
+      for (const file of current.value.files.slice(1, 5)) {
+        const img = new Image()
+        img.src = `/api/images/${file.id}/full`
+      }
+    }
   } finally {
     pending.value = false
   }
+}
+
+function selectFile(index: number) {
+  activeFileIndex.value = index
+  resetZoom()
+}
+
+function adjustZoom(delta: number) {
+  const next = Math.min(5, Math.max(0.5, Number((zoomScale.value + delta).toFixed(2))))
+  zoomScale.value = next
+  if (next <= 1) {
+    panX.value = 0
+    panY.value = 0
+  }
+}
+
+function resetZoom() {
+  zoomScale.value = 1
+  panX.value = 0
+  panY.value = 0
+}
+
+function toggleDoubleClickZoom() {
+  if (zoomScale.value > 1) {
+    resetZoom()
+  } else {
+    zoomScale.value = 2
+  }
+}
+
+function onWheelZoom(e: WheelEvent) {
+  if (!activeFile.value) return
+  adjustZoom(e.deltaY < 0 ? 0.2 : -0.2)
+}
+
+function onPointerDown(e: PointerEvent) {
+  if (zoomScale.value <= 1) return
+  isDragging.value = true
+  dragStartX = e.clientX
+  dragStartY = e.clientY
+  dragOriginX = panX.value
+  dragOriginY = panY.value
+  ;(e.currentTarget as HTMLElement)?.setPointerCapture?.(e.pointerId)
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!isDragging.value) return
+  panX.value = dragOriginX + (e.clientX - dragStartX)
+  panY.value = dragOriginY + (e.clientY - dragStartY)
+}
+
+function onPointerUp() {
+  isDragging.value = false
 }
 
 function prev() {
@@ -352,9 +487,9 @@ async function toggleFavorite() {
 }
 
 async function copyPath() {
-  if (!mainFile.value) return
+  if (!activeFile.value) return
   try {
-    await navigator.clipboard.writeText(mainFile.value.filePath)
+    await navigator.clipboard.writeText(activeFile.value.filePath)
     toast.add({ title: 'Path copied', color: 'success' })
   } catch {
     toast.add({ title: 'Copy failed', color: 'warning' })
@@ -431,9 +566,22 @@ async function trashCurrent() {
 
 function onKeyDown(e: KeyboardEvent) {
   if (!open.value || confirmTrashOpen.value) return
+  const target = e.target as HTMLElement | null
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+    return
+  }
+
   if (e.key === 'ArrowLeft') { e.preventDefault(); prev() }
-  if (e.key === 'ArrowRight') { e.preventDefault(); next() }
-  if (e.key === 'i') { e.preventDefault(); panelOpen.value = !panelOpen.value }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); next() }
+  else if (e.key === 'i' || e.key === 'I') { e.preventDefault(); panelOpen.value = !panelOpen.value }
+  else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); void toggleFavorite() }
+  else if (e.key === '0') { e.preventDefault(); resetZoom() }
+  else if (e.key === '=' || e.key === '+') { e.preventDefault(); adjustZoom(0.25) }
+  else if (e.key === '-') { e.preventDefault(); adjustZoom(-0.25) }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && current.value && !actionBusy.value) {
+    e.preventDefault()
+    confirmTrashOpen.value = true
+  }
 }
 
 onMounted(() => window.addEventListener('keydown', onKeyDown))

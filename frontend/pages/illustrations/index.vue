@@ -1,9 +1,17 @@
 <template>
-  <div class="gallery-page">
+  <div class="gallery-page" :class="selectedIds.length ? 'pb-24' : ''">
     <section class="gallery-toolbar">
       <div class="gallery-scope">
-        <UIcon name="i-heroicons-photo" class="h-5 w-5" />
-        <USelect v-model="selectedSource" :items="sourceOptions" class="w-40" />
+        <USelect v-model="selectedSource" :items="sourceOptions" class="w-36" />
+        <button
+          type="button"
+          class="tool-button"
+          title="Jump to date"
+          @click="timeNavOpen = true"
+        >
+          <UIcon name="i-heroicons-calendar-days" class="h-4 w-4" />
+          <span>{{ currentMonthLabel }}</span>
+        </button>
       </div>
 
       <UInput
@@ -14,57 +22,6 @@
       />
 
       <div class="gallery-actions">
-        <UButton
-          icon="i-heroicons-arrow-path"
-          class="gallery-icon-button"
-          color="neutral"
-          variant="ghost"
-          aria-label="Refresh"
-          title="Refresh"
-          :loading="initialPending || loadingMore || indexPending"
-          @click="refreshAll"
-        />
-        <UButton
-          to="/import"
-          icon="i-heroicons-cloud-arrow-up"
-          class="gallery-icon-button"
-          color="neutral"
-          variant="ghost"
-          aria-label="Import"
-          title="Import"
-        />
-        <UButton
-          icon="i-heroicons-calendar-days"
-          class="gallery-icon-button"
-          color="neutral"
-          variant="ghost"
-          aria-label="Jump date"
-          title="Jump date"
-          @click="timeNavOpen = true"
-        />
-        <UButton
-          icon="i-heroicons-adjustments-horizontal"
-          class="gallery-icon-button"
-          color="neutral"
-          variant="ghost"
-          aria-label="Filters"
-          title="Filters"
-          @click="filtersOpen = true"
-        >
-          <template v-if="activeFilterCount" #trailing>
-            <span class="gallery-action-dot">{{ activeFilterCount }}</span>
-          </template>
-        </UButton>
-      </div>
-    </section>
-
-    <section class="gallery-subbar">
-      <div class="min-w-0">
-        <p class="flat-kicker">Timeline</p>
-        <h1 class="gallery-month-title">{{ currentMonthLabel }}</h1>
-      </div>
-
-      <div class="gallery-view-controls">
         <div class="segmented-control">
           <button
             v-for="mode in viewModes"
@@ -74,9 +31,10 @@
             @click="viewMode = mode.value"
           >
             <UIcon :name="mode.icon" class="h-4 w-4" />
-            <span>{{ mode.label }}</span>
+            <span class="hidden sm:inline">{{ mode.label }}</span>
           </button>
         </div>
+
         <div class="segmented-control segmented-control-icons">
           <button
             type="button"
@@ -95,6 +53,53 @@
             <UIcon name="i-heroicons-view-columns" class="h-4 w-4" />
           </button>
         </div>
+
+        <button
+          type="button"
+          class="tool-button"
+          :class="cleanMode ? 'tool-button-on' : ''"
+          :aria-pressed="cleanMode"
+          title="Hide tags and overlays on thumbnails"
+          @click="cleanMode = !cleanMode"
+        >
+          <UIcon :name="cleanMode ? 'i-heroicons-eye-slash' : 'i-heroicons-eye'" class="h-4 w-4" />
+          <span class="hidden md:inline">Clean</span>
+        </button>
+
+        <UButton
+          v-if="selectedIds.length"
+          icon="i-heroicons-x-mark"
+          :label="`Deselect all (${selectedIds.length})`"
+          color="neutral"
+          variant="soft"
+          size="sm"
+          @click="clearSelection"
+        />
+
+        <UButton
+          icon="i-heroicons-adjustments-horizontal"
+          class="gallery-icon-button"
+          color="neutral"
+          variant="ghost"
+          aria-label="Filters"
+          title="Filters"
+          @click="() => { filtersOpen = true }"
+        >
+          <template v-if="activeFilterCount" #trailing>
+            <span class="gallery-action-dot">{{ activeFilterCount }}</span>
+          </template>
+        </UButton>
+
+        <UButton
+          icon="i-heroicons-arrow-path"
+          class="gallery-icon-button"
+          color="neutral"
+          variant="ghost"
+          aria-label="Refresh"
+          title="Refresh"
+          :loading="initialPending || loadingMore || indexPending"
+          @click="refreshAll"
+        />
       </div>
     </section>
 
@@ -119,7 +124,7 @@
 
     <div class="gallery-layout">
       <main class="gallery-main">
-        <div v-if="memoryCards.length" class="memory-strip">
+        <div v-if="memoryCards.length" class="memory-strip flat-scroll">
           <button
             v-for="memory in memoryCards"
             :key="`${memory.year}-${memory.date}`"
@@ -127,11 +132,9 @@
             class="memory-card"
             @click="jumpToMemory(memory)"
           >
-            <span class="memory-card-collage">
+            <span class="memory-card-cover">
               <img
-                v-for="fileId in memory.coverFileIds.slice(0, 3)"
-                :key="fileId"
-                :src="`/api/images/${fileId}/thumbnail`"
+                :src="`/api/images/${memory.coverFileIds[0]}/thumbnail`"
                 alt=""
                 loading="lazy"
               >
@@ -154,7 +157,7 @@
           description="Jump to another date, clear filters, or import more files."
         >
           <template #actions>
-            <UButton label="Jump date" color="neutral" variant="outline" @click="timeNavOpen = true" />
+            <UButton label="Jump date" color="neutral" variant="outline" @click="() => { timeNavOpen = true }" />
             <UButton label="Clear filters" color="primary" @click="clearFilters" />
           </template>
         </EmptyState>
@@ -167,36 +170,24 @@
             :data-timeline-month="monthGroup.key"
           >
             <div class="gallery-month-header">
-              <div>
-                <p class="flat-kicker">Month</p>
-                <h2>{{ monthGroup.label }}</h2>
-              </div>
-              <button type="button" class="tool-button" @click="selectMonthGroup(monthGroup)">
-                <UIcon name="i-heroicons-check-circle" class="h-4 w-4" />
-                Select month
-              </button>
+              <h2>{{ monthGroup.label }}</h2>
             </div>
 
             <div class="space-y-7">
               <section v-for="day in monthGroup.days" :key="day.day" class="gallery-day">
                 <div class="gallery-day-header">
-                  <div>
-                    <p class="flat-kicker">Day</p>
-                    <h3>{{ formatTimelineDay(day.day) }}</h3>
-                  </div>
-                  <button type="button" class="tool-button" @click="selectDay(day)">
-                    <UIcon name="i-heroicons-check-circle" class="h-4 w-4" />
-                    Select day
-                  </button>
+                  <h3>{{ formatTimelineDay(day.day) }}</h3>
+                  <span class="gallery-day-count">{{ day.list.length }}</span>
                 </div>
 
                 <JustifiedTimelineGrid
                   :items="day.list"
                   :density="density"
+                  :clean-mode="cleanMode"
                   :selected-ids="selectedSet"
                   :duplicate-ids="duplicateIds"
                   @open="openQuickView"
-                  @toggle-select="toggleSelected($event.id)"
+                  @toggle-select="(item, event) => toggleSelected(item.id, event)"
                   @toggle-favorite="toggleFavorite"
                 />
               </section>
@@ -205,24 +196,14 @@
         </div>
 
         <section v-else class="gallery-day">
-          <div class="gallery-day-header">
-            <div>
-              <p class="flat-kicker">Loaded timeline</p>
-              <h2>{{ currentMonthLabel }}</h2>
-            </div>
-            <button type="button" class="tool-button" @click="selectLoadedItems">
-              <UIcon name="i-heroicons-check-circle" class="h-4 w-4" />
-              Select loaded
-            </button>
-          </div>
-
           <JustifiedTimelineGrid
             :items="allItems"
             :density="density"
+            :clean-mode="cleanMode"
             :selected-ids="selectedSet"
             :duplicate-ids="duplicateIds"
             @open="openQuickView"
-            @toggle-select="toggleSelected($event.id)"
+            @toggle-select="(item, event) => toggleSelected(item.id, event)"
             @toggle-favorite="toggleFavorite"
           />
         </section>
@@ -249,7 +230,14 @@
         </div>
       </main>
 
-      <aside class="gallery-rail">
+      <aside ref="railRef" class="gallery-rail">
+        <div
+          v-if="hoveredRailTooltip"
+          class="gallery-rail-tooltip"
+          :style="{ top: `${hoveredRailTooltip.top}px` }"
+        >
+          {{ hoveredRailTooltip.label }}
+        </div>
         <div class="gallery-rail-track">
           <div v-for="year in timelineIndex?.years ?? []" :key="year.year" class="gallery-rail-year">
             <button
@@ -264,13 +252,21 @@
                 v-for="month in year.months"
                 :key="`${year.year}-${month.month}`"
                 type="button"
-                :title="`${year.year}-${String(month.month).padStart(2, '0')} · ${month.count}`"
+                class="gallery-rail-month-btn"
+                :aria-label="`${year.year}-${String(month.month).padStart(2, '0')} (${month.count})`"
                 :class="[
                   activeTimelineMonth === monthKey(year.year, month.month) ? 'gallery-rail-month-on' : '',
                   loadedMonthKeys.has(monthKey(year.year, month.month)) ? 'gallery-rail-month-loaded' : '',
                 ]"
                 @click="jumpToMonth(year.year, month.month)"
-              />
+                @mouseenter="showRailTooltip($event, `${year.year}-${String(month.month).padStart(2, '0')} · ${month.count}`)"
+                @mouseleave="hideRailTooltip"
+                @focus="showRailTooltip($event, `${year.year}-${String(month.month).padStart(2, '0')} · ${month.count}`)"
+                @blur="hideRailTooltip"
+              >
+                <span class="gallery-rail-month-num">{{ String(month.month).padStart(2, '0') }}</span>
+                <span class="gallery-rail-month-dot" />
+              </button>
             </div>
           </div>
         </div>
@@ -280,7 +276,7 @@
     <section v-if="selectedIds.length" class="selection-bar">
       <div class="flex items-center gap-2">
         <UBadge color="primary" variant="solid" :label="`${selectedIds.length} selected`" />
-        <UButton label="Clear" color="neutral" variant="ghost" size="sm" @click="clearSelection" />
+        <UButton icon="i-heroicons-x-mark" label="Deselect all" color="neutral" variant="ghost" size="sm" @click="clearSelection" />
       </div>
       <div class="selection-actions">
         <USelectMenu
@@ -303,7 +299,8 @@
           class="w-44"
         />
         <UButton icon="i-heroicons-user-plus" label="Add authors" color="neutral" variant="outline" size="sm" :disabled="!bulkAuthorIds.length || bulkBusy" @click="runBulk('add-authors')" />
-        <UButton icon="i-heroicons-star" label="Favorite" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('favorite')" />
+        <UButton icon="i-heroicons-star-solid" label="Favorite" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('favorite')" />
+        <UButton icon="i-heroicons-star" label="Unfavorite" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('unfavorite')" />
         <UButton icon="i-heroicons-trash" label="Trash" color="error" variant="outline" size="sm" :loading="bulkBusy" @click="runBulk('trash')" />
       </div>
     </section>
@@ -353,7 +350,7 @@
       <template #footer>
         <div class="flex w-full justify-between gap-2">
           <UButton label="Clear all" color="neutral" variant="outline" @click="clearFilters" />
-          <UButton label="Close" color="primary" @click="filtersOpen = false" />
+          <UButton label="Close" color="primary" @click="() => { filtersOpen = false }" />
         </div>
       </template>
     </USlideover>
@@ -445,6 +442,7 @@ const validDensity = new Set<Density>(['comfortable', 'dense'])
 const cursor = ref(new Date(now.getFullYear(), now.getMonth(), 1))
 const viewMode = ref<ViewMode>('timeline')
 const density = ref<Density>('comfortable')
+const cleanMode = ref(false)
 const search = ref('')
 const selectedSource = ref(allSourcesValue)
 const selectedTags = ref<string[]>([])
@@ -668,29 +666,49 @@ function parseDayParts(day: string) {
   }
 }
 
-function toggleSelected(id: string) {
+const lastSelectedId = ref<string | null>(null)
+const railRef = ref<HTMLElement | null>(null)
+const hoveredRailTooltip = ref<{ label: string; top: number } | null>(null)
+
+function showRailTooltip(event: Event, label: string) {
+  const target = event.currentTarget as HTMLElement | null
+  const rail = railRef.value
+  if (!target || !rail) return
+  const targetRect = target.getBoundingClientRect()
+  const railRect = rail.getBoundingClientRect()
+  hoveredRailTooltip.value = {
+    label,
+    top: targetRect.top - railRect.top + targetRect.height / 2,
+  }
+}
+
+function hideRailTooltip() {
+  hoveredRailTooltip.value = null
+}
+
+function toggleSelected(id: string, event?: MouseEvent) {
+  if (event?.shiftKey && lastSelectedId.value && lastSelectedId.value !== id) {
+    const ids = allItemIds.value
+    const startIdx = ids.indexOf(lastSelectedId.value)
+    const endIdx = ids.indexOf(id)
+    if (startIdx !== -1 && endIdx !== -1) {
+      const [from, to] = startIdx < endIdx ? [startIdx, endIdx] : [endIdx, startIdx]
+      const rangeIds = ids.slice(from, to + 1)
+      selectedIds.value = Array.from(new Set([...selectedIds.value, ...rangeIds]))
+      lastSelectedId.value = id
+      return
+    }
+  }
+
   selectedIds.value = selectedSet.value.has(id)
     ? selectedIds.value.filter(item => item !== id)
     : [...selectedIds.value, id]
-}
-
-function selectDay(day: IllustrationTimelineDayDto) {
-  selectedIds.value = Array.from(new Set([...selectedIds.value, ...day.list.map(item => item.id)]))
-}
-
-function selectMonthGroup(monthGroup: TimelineMonthGroup) {
-  selectedIds.value = Array.from(new Set([
-    ...selectedIds.value,
-    ...monthGroup.days.flatMap(day => day.list.map(item => item.id)),
-  ]))
-}
-
-function selectLoadedItems() {
-  selectedIds.value = Array.from(new Set([...selectedIds.value, ...allItemIds.value]))
+  lastSelectedId.value = id
 }
 
 function clearSelection() {
   selectedIds.value = []
+  lastSelectedId.value = null
 }
 
 function openQuickView(item: IllustrationTimelineItemDto) {
@@ -909,6 +927,7 @@ function applyRouteQuery() {
 
   const nextDensity = readQueryString(route.query.density, 'comfortable') as Density
   density.value = validDensity.has(nextDensity) ? nextDensity : 'comfortable'
+  cleanMode.value = readQueryBoolean(route.query.clean)
 
   const nextMonthKey = monthKey(cursorYear.value, cursorMonth.value)
   if (!isReplacingRoute && timelineWindows.value.length && previousMonthKey !== nextMonthKey) {
@@ -933,6 +952,7 @@ function buildRouteQuery() {
     ...(showDuplicates.value ? { hasDuplicates: 'true' } : {}),
     ...(viewMode.value !== 'timeline' ? { view: viewMode.value } : {}),
     ...(density.value !== 'comfortable' ? { density: density.value } : {}),
+    ...(cleanMode.value ? { clean: 'true' } : {}),
   }
 }
 
@@ -945,7 +965,7 @@ watch([search, selectedSource, selectedTags, selectedAuthors, showFavorites, sho
   void replaceRouteQuery()
 }, { deep: true })
 
-watch([viewMode, density], () => {
+watch([viewMode, density, cleanMode], () => {
   if (isApplyingRouteQuery) return
   void replaceRouteQuery()
 })

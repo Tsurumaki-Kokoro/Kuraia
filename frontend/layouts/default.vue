@@ -54,7 +54,7 @@
     </aside>
 
     <!-- Main area -->
-    <div class="flex min-w-0 flex-1 flex-col">
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
       <!-- Top header bar -->
       <header
         class="flex h-[52px] shrink-0 items-center gap-3 px-4 md:px-6"
@@ -66,9 +66,20 @@
           variant="ghost"
           size="sm"
           class="lg:hidden"
-          @click="sidebarOpen = !sidebarOpen"
+          @click="() => { sidebarOpen = !sidebarOpen }"
         />
         <span class="text-sm font-semibold" style="color: var(--app-ink);">{{ pageTitle }}</span>
+        <div class="ml-auto flex items-center gap-1.5">
+          <UButton
+            :icon="isDark ? 'i-heroicons-sun' : 'i-heroicons-moon'"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'"
+            :title="isDark ? 'Light mode' : 'Dark mode'"
+            @click="() => { toggleDark() }"
+          />
+        </div>
       </header>
 
       <!-- Page -->
@@ -80,8 +91,17 @@
 </template>
 
 <script setup lang="ts">
+import { useDark, useToggle } from '@vueuse/core'
+
 const route = useRoute()
 const sidebarOpen = ref(false)
+const isDark = useDark({
+  selector: 'html',
+  attribute: 'class',
+  valueDark: 'dark',
+  valueLight: '',
+})
+const toggleDark = useToggle(isDark)
 
 const navGroups = [
   {
@@ -89,7 +109,6 @@ const navGroups = [
     items: [
       { to: '/', label: 'Overview', icon: 'i-heroicons-squares-2x2' },
       { to: '/illustrations', label: 'Illustrations', icon: 'i-heroicons-photo' },
-      { to: '/illustrations/timeline', label: 'Timeline', icon: 'i-heroicons-calendar-days' },
       { to: '/duplicates', label: 'Duplicates', icon: 'i-heroicons-document-duplicate' },
     ],
   },

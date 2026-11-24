@@ -33,11 +33,11 @@ export function useApi() {
     return $fetch<T>(fullUrl, { method: 'GET' }).catch(handleError)
   }
 
-  async function post<T>(url: string, body?: unknown): Promise<T> {
+  async function post<T>(url: string, body?: Record<string, any> | BodyInit | null): Promise<T> {
     return $fetch<T>(url, { method: 'POST', body }).catch(handleError)
   }
 
-  async function put<T>(url: string, body?: unknown): Promise<T> {
+  async function put<T>(url: string, body?: Record<string, any> | BodyInit | null): Promise<T> {
     return $fetch<T>(url, { method: 'PUT', body }).catch(handleError)
   }
 

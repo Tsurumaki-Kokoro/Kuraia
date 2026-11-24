@@ -19,10 +19,11 @@
           layout="justified"
           :tile-style="tileStyle(entry)"
           :density="density"
+          :clean-mode="cleanMode"
           :selected="selectedIds.has(entry.item.id)"
           :is-duplicate="duplicateIds.has(entry.item.id)"
           @open="$emit('open', $event)"
-          @toggle-select="$emit('toggleSelect', $event)"
+          @toggle-select="(item, event) => $emit('toggleSelect', item, event)"
           @toggle-favorite="$emit('toggleFavorite', $event)"
         />
       </div>
@@ -42,17 +43,19 @@ type Density = 'comfortable' | 'dense'
 const props = withDefaults(defineProps<{
   items: IllustrationTimelineItemDto[]
   density?: Density
+  cleanMode?: boolean
   selectedIds?: ReadonlySet<string>
   duplicateIds?: ReadonlySet<string>
 }>(), {
   density: 'comfortable',
+  cleanMode: false,
   selectedIds: () => new Set<string>(),
   duplicateIds: () => new Set<string>(),
 })
 
 defineEmits<{
   open: [item: IllustrationTimelineItemDto]
-  toggleSelect: [item: IllustrationTimelineItemDto]
+  toggleSelect: [item: IllustrationTimelineItemDto, event?: MouseEvent]
   toggleFavorite: [item: IllustrationTimelineItemDto]
 }>()
 

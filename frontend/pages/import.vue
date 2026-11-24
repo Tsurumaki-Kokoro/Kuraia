@@ -24,30 +24,30 @@
         description="The queue is in-memory, so this page is the primary place to monitor the current run."
       >
         <div class="space-y-4">
-          <div class="rounded-lg border border-neutral-200 bg-neutral-50 p-4">
+          <div class="rounded-lg border p-4" style="border-color: var(--app-border); background: var(--app-surface-sub);">
             <p class="flat-kicker mb-2">Current state</p>
             <div class="flex items-center gap-2">
               <UBadge :label="jobStatus || 'Idle'" :color="statusColor" variant="soft" />
-              <span class="text-sm text-neutral-500">
+              <span class="text-sm" style="color: var(--app-muted);">
                 {{ currentJob ? 'Job loaded' : 'No active job yet' }}
               </span>
             </div>
           </div>
 
-          <div v-if="currentJob" class="space-y-2 text-sm text-neutral-600">
-            <div class="flex items-center justify-between rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
+          <div v-if="currentJob" class="space-y-2 text-sm" style="color: var(--app-ink-2);">
+            <div class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
               <span>Job ID</span>
-              <code class="text-xs text-neutral-800">{{ currentJob.id }}</code>
+              <code class="font-mono text-xs" style="color: var(--app-ink);">{{ currentJob.id }}</code>
             </div>
-            <div v-if="currentJob.id" class="flex items-center justify-between rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
+            <div v-if="currentJob.id" class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
               <span>Queued</span>
               <span>{{ formatDate(currentJob.queuedAt) }}</span>
             </div>
-            <div v-if="currentJob.startedAt" class="flex items-center justify-between rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
+            <div v-if="currentJob.startedAt" class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
               <span>Started</span>
               <span>{{ formatDate(currentJob.startedAt) }}</span>
             </div>
-            <div v-if="currentJob.completedAt" class="flex items-center justify-between rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3">
+            <div v-if="currentJob.completedAt" class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
               <span>Completed</span>
               <span>{{ formatDate(currentJob.completedAt) }}</span>
             </div>
