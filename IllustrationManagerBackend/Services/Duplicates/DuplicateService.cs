@@ -1,9 +1,8 @@
 using IllustrationManagerBackend.Application.Duplicates;
-using IllustrationManagerBackend.Configuration;
 using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
+using IllustrationManagerBackend.Services.Paths;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace IllustrationManagerBackend.Services.Duplicates;
 
@@ -19,17 +18,14 @@ public class DuplicateService : IDuplicateService
     };
 
     private readonly AppDbContext _dbContext;
-    private readonly StorageOptions _storageOptions;
-    private readonly StorageRootOptions _storageRootOptions;
+    private readonly IStoragePathResolver _storagePathResolver;
 
     public DuplicateService(
         AppDbContext dbContext,
-        IOptions<StorageOptions> storageOptions,
-        IOptions<StorageRootOptions> storageRootOptions)
+        IStoragePathResolver storagePathResolver)
     {
         _dbContext = dbContext;
-        _storageOptions = storageOptions.Value;
-        _storageRootOptions = storageRootOptions.Value;
+        _storagePathResolver = storagePathResolver;
     }
 
     public async Task<List<DuplicateGroupDto>> GetDuplicateGroupsAsync(CancellationToken cancellationToken = default)
@@ -52,6 +48,7 @@ public class DuplicateService : IDuplicateService
             {
                 f.Id,
                 f.Checksum,
+                f.RootName,
                 f.FileName,
                 f.FilePath,
                 f.FileSizeBytes,
@@ -90,7 +87,7 @@ public class DuplicateService : IDuplicateService
                         ThumbnailPath = f.ThumbnailPath,
                         LastModified = f.LastModified,
                         IsMissing = f.IsMissing,
-                        Source = f.Source
+                        Source = !string.IsNullOrWhiteSpace(f.RootName) ? f.RootName : f.Source
                     })
                     .ToList()
             })
@@ -186,9 +183,13 @@ public class DuplicateService : IDuplicateService
             }
 
             var keptIllustration = keptFile.Illustration;
-            var keptTagIds = keptIllustration.IllustrationTags.Select(it => it.TagId).ToHashSet();
+            var keptTagMap = keptIllustration.IllustrationTags.ToDictionary(it => it.TagId);
             var keptAuthorIds = keptIllustration.IllustrationAuthors.Select(ia => ia.AuthorId).ToHashSet();
-            var keptPhysicalPath = ResolvePhysicalPath(keptFile.FilePath, keptIllustration.Source);
+            var keptRootName = !string.IsNullOrWhiteSpace(keptFile.RootName) ? keptFile.RootName : keptIllustration.Source;
+            var keptPhysicalPath = _storagePathResolver.ResolvePhysicalFilePath(
+                keptFile.FilePath,
+                keptRootName,
+                fallbackToOtherRoots: true);
 
             var redundantFiles = groupFiles.Where(f => f.Id != keptFile.Id).ToList();
             if (redundantFiles.Count == 0) continue;
@@ -201,16 +202,35 @@ public class DuplicateService : IDuplicateService
                 {
                     affectedIllustrationIds.Add(redundant.IllustrationId);
 
-                    foreach (var tag in redundant.Illustration.IllustrationTags)
+                    foreach (var tag in redundant.Illustration.IllustrationTags.Where(it => !it.IsRejected))
                     {
-                        if (keptTagIds.Add(tag.TagId))
+                        if (keptTagMap.TryGetValue(tag.TagId, out var existingJoin))
                         {
-                            _dbContext.IllustrationTags.Add(new IllustrationTag
+                            if (existingJoin.IsRejected && string.Equals(tag.Source, "manual", StringComparison.OrdinalIgnoreCase))
                             {
-                                IllustrationId = keptIllustration.Id,
-                                TagId = tag.TagId
-                            });
+                                existingJoin.IsRejected = false;
+                                existingJoin.Source = "manual";
+                                existingJoin.Provider = null;
+                                existingJoin.ModelVersion = null;
+                                existingJoin.Confidence = null;
+                                existingJoin.CreatedAt = now;
+                            }
+                            continue;
                         }
+
+                        var newJoin = new IllustrationTag
+                        {
+                            IllustrationId = keptIllustration.Id,
+                            TagId = tag.TagId,
+                            Source = tag.Source,
+                            Provider = tag.Provider,
+                            ModelVersion = tag.ModelVersion,
+                            Confidence = tag.Confidence,
+                            IsRejected = false,
+                            CreatedAt = tag.CreatedAt
+                        };
+                        keptTagMap[tag.TagId] = newJoin;
+                        _dbContext.IllustrationTags.Add(newJoin);
                     }
 
                     foreach (var author in redundant.Illustration.IllustrationAuthors)
@@ -228,7 +248,13 @@ public class DuplicateService : IDuplicateService
 
                 if (request.DeletePhysicalFiles && !redundant.IsMissing)
                 {
-                    var redundantPhysicalPath = ResolvePhysicalPath(redundant.FilePath, redundant.Illustration.Source);
+                    var redundantRootName = !string.IsNullOrWhiteSpace(redundant.RootName)
+                        ? redundant.RootName
+                        : redundant.Illustration.Source;
+                    var redundantPhysicalPath = _storagePathResolver.ResolvePhysicalFilePath(
+                        redundant.FilePath,
+                        redundantRootName,
+                        fallbackToOtherRoots: true);
                     filesToDeletePhysically.Add((redundantPhysicalPath, keptPhysicalPath));
                 }
 
@@ -344,69 +370,5 @@ public class DuplicateService : IDuplicateService
             .ThenBy(f => f.FilePath, StringComparer.OrdinalIgnoreCase)
             .ThenBy(f => f.Id)
             .FirstOrDefault();
-    }
-
-    private string? ResolvePhysicalPath(string filePath, string? preferredSource)
-    {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return null;
-        }
-
-        var normalizedRelative = filePath
-            .Replace('\\', Path.DirectorySeparatorChar)
-            .Replace('/', Path.DirectorySeparatorChar);
-
-        if (Path.IsPathRooted(normalizedRelative))
-        {
-            return normalizedRelative;
-        }
-
-        var candidateRoots = new List<string>();
-
-        if (!string.IsNullOrWhiteSpace(preferredSource))
-        {
-            var matchedRoot = _storageRootOptions.Roots
-                .FirstOrDefault(r => string.Equals(r.Name, preferredSource, StringComparison.OrdinalIgnoreCase));
-            if (matchedRoot != null && !string.IsNullOrWhiteSpace(matchedRoot.RootDirectory))
-            {
-                candidateRoots.Add(matchedRoot.RootDirectory);
-            }
-        }
-
-        foreach (var root in _storageRootOptions.Roots)
-        {
-            if (!string.IsNullOrWhiteSpace(root.RootDirectory) &&
-                !candidateRoots.Contains(root.RootDirectory, StringComparer.OrdinalIgnoreCase))
-            {
-                candidateRoots.Add(root.RootDirectory);
-            }
-        }
-
-        if (_storageRootOptions.Roots.Count == 0 && !string.IsNullOrWhiteSpace(_storageOptions.RootDirectory))
-        {
-            candidateRoots.Add(_storageOptions.RootDirectory);
-        }
-
-        string? firstSafeCandidate = null;
-
-        foreach (var rootDir in candidateRoots)
-        {
-            var fullRoot = Path.GetFullPath(rootDir);
-            var combined = Path.GetFullPath(Path.Combine(fullRoot, normalizedRelative));
-            if (!combined.StartsWith(fullRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(combined, fullRoot, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            firstSafeCandidate ??= combined;
-            if (File.Exists(combined))
-            {
-                return combined;
-            }
-        }
-
-        return firstSafeCandidate;
     }
 }

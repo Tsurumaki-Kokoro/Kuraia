@@ -1,13 +1,10 @@
 using System;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using IllustrationManagerBackend.Configuration;
 using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Paths;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace IllustrationManagerBackend.Controllers;
 
@@ -17,19 +14,16 @@ public class ImagesController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
     private readonly IThumbnailPathService _thumbnailPathService;
-    private readonly StorageOptions _storageOptions;
-    private readonly StorageRootOptions _storageRootOptions;
+    private readonly IStoragePathResolver _storagePathResolver;
 
     public ImagesController(
         AppDbContext dbContext,
         IThumbnailPathService thumbnailPathService,
-        IOptions<StorageOptions> storageOptions,
-        IOptions<StorageRootOptions> storageRootOptions)
+        IStoragePathResolver storagePathResolver)
     {
         _dbContext = dbContext;
         _thumbnailPathService = thumbnailPathService;
-        _storageOptions = storageOptions.Value;
-        _storageRootOptions = storageRootOptions.Value;
+        _storagePathResolver = storagePathResolver;
     }
 
     /// <summary>
@@ -43,6 +37,7 @@ public class ImagesController : ControllerBase
             .Where(f => f.Id == fileId)
             .Select(f => new
             {
+                f.RootName,
                 f.FilePath,
                 f.FileExtension,
                 Source = f.Illustration.Source
@@ -54,17 +49,19 @@ public class ImagesController : ControllerBase
             return NotFound();
         }
 
-        var rootDirectory = ResolveRootDirectory(file.Source);
+        var rootName = !string.IsNullOrWhiteSpace(file.RootName) ? file.RootName : file.Source;
+        var rootDirectory = _storagePathResolver.ResolveRootDirectory(rootName);
         if (string.IsNullOrWhiteSpace(rootDirectory))
         {
             return Problem("Storage root is not configured for this image.");
         }
 
-        var physicalPath = Path.Combine(
-            rootDirectory,
-            file.FilePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar));
+        var physicalPath = _storagePathResolver.ResolvePhysicalFilePath(
+            file.FilePath,
+            rootName,
+            fallbackToOtherRoots: false);
 
-        if (!System.IO.File.Exists(physicalPath))
+        if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
         {
             return NotFound();
         }
@@ -132,21 +129,5 @@ public class ImagesController : ControllerBase
             "webp" => "image/webp",
             _ => null
         };
-    }
-
-    private string? ResolveRootDirectory(string? rootName)
-    {
-        if (!string.IsNullOrWhiteSpace(rootName))
-        {
-            var configuredRoot = _storageRootOptions.Roots.FirstOrDefault(r => r.Name == rootName);
-            if (configuredRoot != null)
-            {
-                return configuredRoot.RootDirectory;
-            }
-        }
-
-        return _storageRootOptions.Roots.Count == 0 || string.IsNullOrWhiteSpace(rootName)
-            ? _storageOptions.RootDirectory
-            : null;
     }
 }

@@ -44,11 +44,53 @@
               @click="sidebarOpen = false"
             >
               <UIcon :name="item.icon" class="h-[15px] w-[15px] shrink-0" />
-              <span>{{ item.label }}</span>
+              <span class="flex-1 truncate">{{ item.label }}</span>
+              <span
+                v-if="item.to === '/import' && activeJobs.length"
+                class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-semibold"
+                style="background: color-mix(in srgb, var(--app-accent) 14%, transparent); color: var(--app-accent);"
+              >
+                <span class="h-1.5 w-1.5 animate-pulse rounded-full" style="background: var(--app-accent);" />
+                {{ activeJobs.length }}
+              </span>
             </ULink>
           </div>
         </div>
       </nav>
+
+      <!-- Global active job indicator -->
+      <div
+        v-if="primaryActiveJob"
+        class="shrink-0 p-2.5"
+        style="border-top: 1px solid var(--app-border); background: var(--app-surface-sub);"
+      >
+        <NuxtLink
+          to="/import"
+          class="block rounded-lg border p-2.5 transition hover:border-[var(--app-accent)]"
+          style="border-color: var(--app-border); background: var(--app-surface);"
+          @click="sidebarOpen = false"
+        >
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="inline-flex items-center gap-1.5 font-semibold" style="color: var(--app-ink);">
+              <UIcon name="i-heroicons-arrow-path" class="h-3.5 w-3.5 animate-spin" style="color: var(--app-accent);" />
+              {{ t(`import.jobTypes.${primaryActiveJob.jobType}`) }}
+            </span>
+            <span class="font-mono text-[11px] tabular-nums" style="color: var(--app-muted);">
+              {{ activeProgressPercent }}%
+            </span>
+          </div>
+          <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style="background: var(--app-border);">
+            <div
+              class="h-full rounded-full transition-all duration-300"
+              style="background: var(--app-accent);"
+              :style="{ width: `${activeProgressPercent}%` }"
+            />
+          </div>
+          <p v-if="primaryActiveJob.currentItemLabel" class="mt-1 truncate font-mono text-[10px]" style="color: var(--app-muted);">
+            {{ primaryActiveJob.currentItemLabel }}
+          </p>
+        </NuxtLink>
+      </div>
     </aside>
 
     <!-- Main area -->
@@ -104,7 +146,23 @@ import { useDark, useToggle } from '@vueuse/core'
 
 const route = useRoute()
 const { t, locale, locales, setLocale } = useI18n()
+const { activeJobs, startGlobalPolling, stopGlobalPolling } = useActiveJobs()
 const sidebarOpen = ref(false)
+
+const primaryActiveJob = computed(() => activeJobs.value[0] ?? null)
+const activeProgressPercent = computed(() => {
+  const job = primaryActiveJob.value
+  if (!job || !job.totalItems) return 0
+  return Math.min(100, Math.round((job.processedItems / job.totalItems) * 100))
+})
+
+onMounted(() => {
+  startGlobalPolling()
+})
+
+onBeforeUnmount(() => {
+  stopGlobalPolling()
+})
 const isDark = useDark({
   selector: 'html',
   attribute: 'class',

@@ -15,6 +15,10 @@ public class AppDbContext : DbContext
     public DbSet<IllustrationTag> IllustrationTags => Set<IllustrationTag>();
     public DbSet<Author> Authors => Set<Author>();
     public DbSet<IllustrationAuthor> IllustrationAuthors => Set<IllustrationAuthor>();
+    public DbSet<IllustrationInferenceLog> IllustrationInferenceLogs => Set<IllustrationInferenceLog>();
+    public DbSet<IllustrationExternalSource> IllustrationExternalSources => Set<IllustrationExternalSource>();
+    public DbSet<AuthorExternalAccount> AuthorExternalAccounts => Set<AuthorExternalAccount>();
+    public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -33,9 +37,35 @@ public class AppDbContext : DbContext
             .WithMany(t => t.IllustrationTags)
             .HasForeignKey(it => it.TagId);
 
+        modelBuilder.Entity<IllustrationTag>()
+            .Property(it => it.Source)
+            .HasDefaultValue("manual");
+
+        modelBuilder.Entity<IllustrationTag>()
+            .Property(it => it.IsRejected)
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<IllustrationTag>()
+            .Property(it => it.CreatedAt)
+            .HasDefaultValueSql("now()");
+
+        modelBuilder.Entity<IllustrationTag>()
+            .HasIndex(it => new { it.IllustrationId, it.IsRejected });
+
+        modelBuilder.Entity<IllustrationTag>()
+            .HasIndex(it => new { it.TagId, it.IsRejected });
+
         modelBuilder.Entity<Tag>()
-            .HasIndex(t => t.Name)
+            .Property(t => t.DisplayNamesJson)
+            .HasColumnType("jsonb");
+
+        modelBuilder.Entity<Tag>()
+            .HasIndex(t => t.NormalizedName)
             .IsUnique();
+
+        modelBuilder.Entity<IllustrationFile>()
+            .Property(f => f.RootName)
+            .HasDefaultValue("local-default");
 
         modelBuilder.Entity<IllustrationFile>()
             .Property(f => f.HashAlgorithm)
@@ -45,8 +75,11 @@ public class AppDbContext : DbContext
             .HasIndex(f => f.Checksum);
 
         modelBuilder.Entity<IllustrationFile>()
-            .HasIndex(f => f.FilePath)
+            .HasIndex(f => new { f.RootName, f.FilePath })
             .IsUnique();
+
+        modelBuilder.Entity<IllustrationFile>()
+            .HasIndex(f => new { f.IllustrationId, f.LastModified });
 
         modelBuilder.Entity<IllustrationAuthor>()
             .HasKey(ia => new { ia.IllustrationId, ia.AuthorId });
@@ -66,5 +99,81 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Author>()
             .HasIndex(a => a.Name)
             .IsUnique();
+
+        modelBuilder.Entity<Illustration>()
+            .HasIndex(i => new { i.IsDeleted, i.CreatedAt });
+
+        modelBuilder.Entity<Illustration>()
+            .HasIndex(i => new { i.IsDeleted, i.IsFavorite });
+
+        modelBuilder.Entity<Illustration>()
+            .HasIndex(i => i.Source);
+
+        modelBuilder.Entity<Illustration>()
+            .HasIndex(i => i.Rating);
+
+        modelBuilder.Entity<Illustration>()
+            .HasIndex(i => i.AutoTaggedAt);
+
+        modelBuilder.Entity<IllustrationInferenceLog>()
+            .HasOne(l => l.Illustration)
+            .WithMany(i => i.InferenceLogs)
+            .HasForeignKey(l => l.IllustrationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<IllustrationInferenceLog>()
+            .HasIndex(l => new { l.IllustrationId, l.Provider, l.ModelVersion })
+            .IsUnique();
+
+        modelBuilder.Entity<IllustrationExternalSource>()
+            .HasOne(s => s.Illustration)
+            .WithMany(i => i.ExternalSources)
+            .HasForeignKey(s => s.IllustrationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<IllustrationExternalSource>()
+            .Property(s => s.RawMetadataJson)
+            .HasColumnType("jsonb");
+
+        modelBuilder.Entity<IllustrationExternalSource>()
+            .HasIndex(s => new { s.IllustrationId, s.Platform })
+            .IsUnique();
+
+        modelBuilder.Entity<IllustrationExternalSource>()
+            .HasIndex(s => new { s.Platform, s.ExternalId, s.PageIndex });
+
+        modelBuilder.Entity<IllustrationExternalSource>()
+            .HasIndex(s => s.PublishedAt);
+
+        modelBuilder.Entity<IllustrationExternalSource>()
+            .HasIndex(s => s.SyncStatus);
+
+        modelBuilder.Entity<AuthorExternalAccount>()
+            .HasOne(a => a.Author)
+            .WithMany(au => au.ExternalAccounts)
+            .HasForeignKey(a => a.AuthorId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<AuthorExternalAccount>()
+            .HasIndex(a => new { a.Platform, a.ExternalUserId })
+            .IsUnique();
+
+        modelBuilder.Entity<BackgroundJob>()
+            .Property(j => j.PayloadJson)
+            .HasColumnType("jsonb");
+
+        modelBuilder.Entity<BackgroundJob>()
+            .Property(j => j.ResultSummaryJson)
+            .HasColumnType("jsonb");
+
+        modelBuilder.Entity<BackgroundJob>()
+            .Property(j => j.ErrorSamplesJson)
+            .HasColumnType("jsonb");
+
+        modelBuilder.Entity<BackgroundJob>()
+            .HasIndex(j => new { j.Status, j.QueuedAt });
+
+        modelBuilder.Entity<BackgroundJob>()
+            .HasIndex(j => new { j.JobType, j.QueuedAt });
     }
 }

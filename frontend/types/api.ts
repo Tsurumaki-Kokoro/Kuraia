@@ -12,6 +12,8 @@ export interface IllustrationTagDto {
   id: string
   name: string
   category?: string
+  source?: string
+  confidence?: number
 }
 
 export interface IllustrationAuthorDto {
@@ -22,6 +24,7 @@ export interface IllustrationAuthorDto {
 
 export interface IllustrationFileSummaryDto {
   id: string
+  rootName?: string
   filePath: string
   fileName: string
   thumbnailPath?: string
@@ -53,6 +56,8 @@ export interface IllustrationDetailDto {
   createdAt: string
   updatedAt: string
   isFavorite: boolean
+  rating?: string
+  autoTaggedAt?: string
   isDeleted: boolean
   deletedAt?: string
   deletedBy?: string
@@ -422,11 +427,18 @@ export interface BrowseResultDto {
 // ---- Import ----
 export type ImportJobStatus = 'Pending' | 'Running' | 'Completed' | 'Failed'
 
+export interface ImportFileError {
+  filePath: string
+  reason: string
+}
+
 export interface ImportResult {
   newIllustrations: number
   newFiles: number
   updatedFiles: number
   skippedExisting: number
+  failedFiles?: number
+  errors?: ImportFileError[]
 }
 
 export interface ImportJob {
@@ -437,4 +449,40 @@ export interface ImportJob {
   completedAt?: string
   error?: string
   result?: ImportResult
+}
+
+// ---- Persistent Background Jobs ----
+export type BackgroundJobType = 'import' | 'missing-scan' | 'pixai-tag' | 'pixiv-sync'
+
+export type BackgroundJobStatus =
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'completed_with_errors'
+  | 'failed'
+  | 'cancelled'
+
+export interface BackgroundJobErrorSample {
+  itemKey: string
+  reason: string
+}
+
+export interface BackgroundJobDto {
+  id: string
+  jobType: BackgroundJobType | string
+  status: BackgroundJobStatus
+  payloadJson?: string
+  totalItems: number
+  processedItems: number
+  succeededItems: number
+  failedItems: number
+  skippedItems: number
+  currentItemLabel?: string
+  resultSummaryJson?: string
+  errorMessage?: string
+  errorSamples: BackgroundJobErrorSample[]
+  queuedAt: string
+  startedAt?: string
+  completedAt?: string
+  updatedAt: string
 }

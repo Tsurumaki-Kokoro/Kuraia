@@ -1,37 +1,28 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using IllustrationManagerBackend.Application.Storage;
-using IllustrationManagerBackend.Configuration;
 using IllustrationManagerBackend.Infrastructure.Persistence;
+using IllustrationManagerBackend.Services.Jobs;
+using IllustrationManagerBackend.Services.Paths;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace IllustrationManagerBackend.Services.Storage;
 
 public class StorageService : IStorageService
 {
     private readonly AppDbContext _dbContext;
-    private readonly StorageOptions _storageOptions;
-    private readonly StorageRootOptions _storageRootOptions;
+    private readonly IStoragePathResolver _storagePathResolver;
 
     public StorageService(
         AppDbContext dbContext,
-        IOptions<StorageOptions> storageOptions,
-        IOptions<StorageRootOptions> storageRootOptions)
+        IStoragePathResolver storagePathResolver)
     {
         _dbContext = dbContext;
-        _storageOptions = storageOptions.Value;
-        _storageRootOptions = storageRootOptions.Value;
+        _storagePathResolver = storagePathResolver;
     }
 
     public async Task<List<StorageRootStatDto>> GetRootStatsAsync(CancellationToken cancellationToken = default)
     {
         var dbStats = await _dbContext.IllustrationFiles
-            .GroupBy(f => f.Illustration.Source)
+            .GroupBy(f => f.RootName)
             .Select(g => new
             {
                 Source = g.Key ?? string.Empty,
@@ -40,25 +31,13 @@ public class StorageService : IStorageService
             })
             .ToListAsync(cancellationToken);
 
-        var roots = _storageRootOptions.Roots;
-
-        if (roots.Count == 0)
-        {
-            roots = new List<StorageRoot>
-            {
-                new StorageRoot
-                {
-                    Name = _storageOptions.DefaultRootName ?? "default",
-                    RootDirectory = _storageOptions.RootDirectory
-                }
-            };
-        }
-
+        var roots = _storagePathResolver.GetConfiguredRoots();
         var result = new List<StorageRootStatDto>();
 
         foreach (var root in roots)
         {
-            var stat = dbStats.FirstOrDefault(s => s.Source == root.Name);
+            var stat = dbStats.FirstOrDefault(s =>
+                string.Equals(s.Source, root.Name, StringComparison.OrdinalIgnoreCase));
             result.Add(new StorageRootStatDto
             {
                 Name = root.Name,
@@ -69,7 +48,10 @@ public class StorageService : IStorageService
             });
         }
 
-        var configuredNames = roots.Select(r => r.Name).ToHashSet();
+        var configuredNames = roots
+            .Select(r => r.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var stat in dbStats)
         {
             if (!configuredNames.Contains(stat.Source))
@@ -88,7 +70,9 @@ public class StorageService : IStorageService
         return result;
     }
 
-    public async Task<ScanMissingResultDto> ScanMissingFilesAsync(CancellationToken cancellationToken = default)
+    public async Task<ScanMissingResultDto> ScanMissingFilesAsync(
+        IJobProgressReporter? progressReporter = null,
+        CancellationToken cancellationToken = default)
     {
         var files = await _dbContext.IllustrationFiles
             .Include(f => f.Illustration)
@@ -99,20 +83,35 @@ public class StorageService : IStorageService
             return new ScanMissingResultDto();
         }
 
-        var rootMap = BuildRootMap();
         int totalScanned = 0;
         int newlyMissing = 0;
         int newlyFound = 0;
 
-        foreach (var file in files)
+        if (progressReporter != null)
         {
-            if (!TryGetRootDirectory(rootMap, file.Illustration.Source, out var rootDir))
+            await progressReporter.ReportAsync(
+                new JobProgressSnapshot(files.Count, 0, 0, 0, 0, null),
+                force: true,
+                cancellationToken);
+        }
+
+        for (var i = 0; i < files.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var file = files[i];
+            var rootName = !string.IsNullOrWhiteSpace(file.RootName) ? file.RootName : file.Illustration.Source;
+            var rootDir = _storagePathResolver.ResolveRootDirectory(rootName);
+            if (string.IsNullOrWhiteSpace(rootDir))
+            {
+                continue;
+            }
+
+            if (!_storagePathResolver.TryResolveWithinRoot(rootDir, file.FilePath, out var physicalPath))
             {
                 continue;
             }
 
             totalScanned++;
-            var physicalPath = Path.Combine(rootDir, file.FilePath.TrimStart('/', '\\'));
             var exists = System.IO.File.Exists(physicalPath);
 
             if (!exists && !file.IsMissing)
@@ -125,11 +124,27 @@ public class StorageService : IStorageService
                 file.IsMissing = false;
                 newlyFound++;
             }
+
+            if (progressReporter != null)
+            {
+                await progressReporter.ReportAsync(
+                    new JobProgressSnapshot(files.Count, i + 1, totalScanned, 0, 0, file.FilePath),
+                    force: false,
+                    cancellationToken);
+            }
         }
 
         if (newlyMissing > 0 || newlyFound > 0)
         {
             await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        if (progressReporter != null)
+        {
+            await progressReporter.ReportAsync(
+                new JobProgressSnapshot(files.Count, files.Count, totalScanned, 0, 0, null),
+                force: true,
+                cancellationToken);
         }
 
         return new ScanMissingResultDto
@@ -140,76 +155,12 @@ public class StorageService : IStorageService
         };
     }
 
-    private Dictionary<string, string> BuildRootMap()
-    {
-        var rootMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-        if (_storageRootOptions.Roots.Count > 0)
-        {
-            foreach (var root in _storageRootOptions.Roots)
-            {
-                if (string.IsNullOrWhiteSpace(root.Name) || string.IsNullOrWhiteSpace(root.RootDirectory))
-                {
-                    continue;
-                }
-
-                rootMap[root.Name] = root.RootDirectory;
-            }
-
-            return rootMap;
-        }
-
-        if (!string.IsNullOrWhiteSpace(_storageOptions.RootDirectory))
-        {
-            rootMap[_storageOptions.DefaultRootName ?? "default"] = _storageOptions.RootDirectory;
-            rootMap[string.Empty] = _storageOptions.RootDirectory;
-        }
-
-        return rootMap;
-    }
-
-    private static bool TryGetRootDirectory(
-        IReadOnlyDictionary<string, string> rootMap,
-        string? source,
-        out string rootDirectory)
-    {
-        var key = source ?? string.Empty;
-        if (rootMap.TryGetValue(key, out var configuredRootDirectory) &&
-            !string.IsNullOrWhiteSpace(configuredRootDirectory))
-        {
-            rootDirectory = configuredRootDirectory;
-            return true;
-        }
-
-        rootDirectory = string.Empty;
-        return false;
-    }
-
     public async Task<BrowseResultDto?> BrowseDirectoryAsync(
         string rootName, string relativePath, CancellationToken cancellationToken = default)
     {
-        var root = _storageRootOptions.Roots.FirstOrDefault(r => r.Name == rootName);
-        string? rootDir;
-
-        if (root != null)
-        {
-            rootDir = root.RootDirectory;
-        }
-        else if (_storageRootOptions.Roots.Count == 0)
-        {
-            rootDir = _storageOptions.RootDirectory;
-        }
-        else
-        {
+        var browsePath = _storagePathResolver.ResolveBrowseDirectory(rootName, relativePath, out var rootDir);
+        if (string.IsNullOrWhiteSpace(browsePath) || string.IsNullOrWhiteSpace(rootDir))
             return null;
-        }
-
-        if (string.IsNullOrEmpty(rootDir))
-            return null;
-
-        var browsePath = string.IsNullOrEmpty(relativePath)
-            ? rootDir
-            : Path.Combine(rootDir, relativePath.TrimStart('/', '\\'));
 
         if (!Directory.Exists(browsePath))
             return null;
@@ -233,7 +184,7 @@ public class StorageService : IStorageService
         var sourceNames = GetBrowseSourceNames(rootName);
         var fileLookup = await _dbContext.IllustrationFiles
             .Where(f => relativePaths.Contains(f.FilePath) &&
-                        sourceNames.Contains(f.Illustration.Source ?? string.Empty))
+                        sourceNames.Contains(f.RootName))
             .Select(f => new { f.FilePath })
             .ToListAsync(cancellationToken);
 
@@ -274,7 +225,7 @@ public class StorageService : IStorageService
     {
         var sourceNames = new List<string> { rootName };
 
-        if (_storageRootOptions.Roots.Count == 0)
+        if (_storagePathResolver.GetConfiguredRoots().Count <= 1)
         {
             sourceNames.Add(string.Empty);
         }

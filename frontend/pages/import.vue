@@ -7,56 +7,96 @@
     >
       <template #actions>
         <UButton
+          :label="t('import.scanMissing')"
+          icon="i-heroicons-magnifying-glass"
+          color="neutral"
+          variant="outline"
+          :loading="startingMissingScan"
+          :disabled="hasActiveMissingScan"
+          @click="startJob('missing-scan')"
+        />
+        <UButton
           :label="t('import.runImport')"
           icon="i-heroicons-arrow-up-tray"
           color="primary"
-          :loading="starting"
-          :disabled="jobStatus === 'Running' || jobStatus === 'Pending'"
-          @click="startImport"
+          :loading="startingImport"
+          :disabled="hasActiveImport"
+          @click="startJob('import')"
         />
       </template>
     </PageHeader>
 
-    <div class="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
+    <div class="grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
       <Panel
         :title="t('import.statusTitle')"
         :eyebrow="t('import.statusEyebrow')"
         :description="t('import.statusDesc')"
       >
+        <template v-if="selectedJob && isJobActive(selectedJob.status)" #actions>
+          <UButton
+            :label="t('import.cancelJob')"
+            icon="i-heroicons-stop"
+            color="error"
+            variant="soft"
+            size="xs"
+            :loading="cancelling"
+            @click="cancelSelectedJob"
+          />
+        </template>
+
         <div class="space-y-4">
           <div class="rounded-lg border p-4" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker mb-2">{{ t('import.currentState') }}</p>
-            <div class="flex items-center gap-2">
-              <UBadge :label="jobStatusLabel" :color="statusColor" variant="soft" />
-              <span class="text-sm" style="color: var(--app-muted);">
-                {{ currentJob ? t('import.jobLoaded') : t('import.noActiveJob') }}
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="flat-kicker mb-1.5">{{ t('import.currentState') }}</p>
+                <div class="flex items-center gap-2">
+                  <UBadge :label="jobStatusLabel" :color="statusColor" variant="soft" />
+                  <UBadge v-if="selectedJob" :label="jobTypeLabel(selectedJob.jobType)" color="neutral" variant="outline" />
+                </div>
+              </div>
+              <span v-if="selectedJob && selectedJob.totalItems > 0" class="font-mono text-sm font-semibold tabular-nums" style="color: var(--app-ink);">
+                {{ selectedJob.processedItems }} / {{ selectedJob.totalItems }} ({{ progressPercent }}%)
               </span>
+            </div>
+
+            <div v-if="selectedJob && (selectedJob.totalItems > 0 || isJobActive(selectedJob.status))" class="mt-3 space-y-1.5">
+              <div class="h-2 w-full overflow-hidden rounded-full" style="background: var(--app-border);">
+                <div
+                  class="h-full rounded-full transition-all duration-300"
+                  :class="selectedJob.status === 'running' && !selectedJob.totalItems ? 'animate-pulse' : ''"
+                  style="background: var(--app-accent);"
+                  :style="{ width: `${selectedJob.totalItems ? progressPercent : (selectedJob.status === 'running' ? 35 : 0)}%` }"
+                />
+              </div>
+              <p v-if="selectedJob.currentItemLabel" class="truncate font-mono text-[11px]" style="color: var(--app-muted);">
+                {{ selectedJob.currentItemLabel }}
+              </p>
             </div>
           </div>
 
-          <div v-if="currentJob" class="space-y-2 text-sm" style="color: var(--app-ink-2);">
-            <div class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+          <div v-if="selectedJob" class="space-y-2 text-sm" style="color: var(--app-ink-2);">
+            <div class="flex items-center justify-between rounded-lg border px-4 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
               <span>{{ t('import.jobId') }}</span>
-              <code class="font-mono text-xs" style="color: var(--app-ink);">{{ currentJob.id }}</code>
+              <code class="font-mono text-xs" style="color: var(--app-ink);">{{ selectedJob.id }}</code>
             </div>
-            <div v-if="currentJob.id" class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <div class="flex items-center justify-between rounded-lg border px-4 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
               <span>{{ t('import.queued') }}</span>
-              <span>{{ formatDate(currentJob.queuedAt) }}</span>
+              <span>{{ formatDate(selectedJob.queuedAt) }}</span>
             </div>
-            <div v-if="currentJob.startedAt" class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <div v-if="selectedJob.startedAt" class="flex items-center justify-between rounded-lg border px-4 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
               <span>{{ t('import.started') }}</span>
-              <span>{{ formatDate(currentJob.startedAt) }}</span>
+              <span>{{ formatDate(selectedJob.startedAt) }}</span>
             </div>
-            <div v-if="currentJob.completedAt" class="flex items-center justify-between rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <div v-if="selectedJob.completedAt" class="flex items-center justify-between rounded-lg border px-4 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
               <span>{{ t('import.completed') }}</span>
-              <span>{{ formatDate(currentJob.completedAt) }}</span>
+              <span>{{ formatDate(selectedJob.completedAt) }}</span>
             </div>
           </div>
 
           <UAlert
-            v-if="currentJob?.status === 'Failed' && currentJob.error"
+            v-if="selectedJob?.errorMessage"
             :title="t('import.importFailed')"
-            :description="currentJob.error"
+            :description="selectedJob.errorMessage"
             color="error"
             variant="soft"
           />
@@ -68,11 +108,47 @@
         :eyebrow="t('import.resultEyebrow')"
         :description="t('import.resultDesc')"
       >
-        <div v-if="currentJob?.result" class="grid gap-3 md:grid-cols-2">
-          <StatCard icon="i-heroicons-sparkles" :label="t('import.newIllustrations')" :value="currentJob.result.newIllustrations" color="green" />
-          <StatCard icon="i-heroicons-document-plus" :label="t('import.newFiles')" :value="currentJob.result.newFiles" color="blue" />
-          <StatCard icon="i-heroicons-arrow-path" :label="t('import.updatedFiles')" :value="currentJob.result.updatedFiles" color="amber" />
-          <StatCard icon="i-heroicons-minus-circle" :label="t('import.skippedExisting')" :value="currentJob.result.skippedExisting" color="orange" />
+        <div v-if="selectedJob && (parsedImportResult || parsedMissingResult || selectedJob.errorSamples.length)" class="space-y-4">
+          <div v-if="parsedImportResult" class="grid gap-3 md:grid-cols-2">
+            <StatCard icon="i-heroicons-sparkles" :label="t('import.newIllustrations')" :value="parsedImportResult.newIllustrations" color="green" />
+            <StatCard icon="i-heroicons-document-plus" :label="t('import.newFiles')" :value="parsedImportResult.newFiles" color="blue" />
+            <StatCard icon="i-heroicons-arrow-path" :label="t('import.updatedFiles')" :value="parsedImportResult.updatedFiles" color="amber" />
+            <StatCard icon="i-heroicons-minus-circle" :label="t('import.skippedExisting')" :value="parsedImportResult.skippedExisting" color="orange" />
+            <StatCard
+              v-if="parsedImportResult.failedFiles"
+              icon="i-heroicons-exclamation-triangle"
+              :label="t('import.failedFiles')"
+              :value="parsedImportResult.failedFiles"
+              color="red"
+            />
+          </div>
+
+          <div v-else-if="parsedMissingResult" class="grid gap-3 md:grid-cols-3">
+            <StatCard icon="i-heroicons-document-magnifying-glass" :label="t('import.totalScanned')" :value="parsedMissingResult.totalScanned" color="blue" />
+            <StatCard icon="i-heroicons-exclamation-triangle" :label="t('import.newlyMissing')" :value="parsedMissingResult.newlyMissing" color="red" />
+            <StatCard icon="i-heroicons-check-circle" :label="t('import.newlyFound')" :value="parsedMissingResult.newlyFound" color="green" />
+          </div>
+
+          <div
+            v-if="selectedJob.errorSamples.length"
+            class="rounded-lg border p-3"
+            style="border-color: var(--app-border); background: var(--app-surface-sub);"
+          >
+            <p class="mb-2 text-xs font-semibold" style="color: var(--app-ink);">
+              {{ t('import.errorSamplesTitle', { count: selectedJob.errorSamples.length }) }}
+            </p>
+            <div class="max-h-52 space-y-1.5 overflow-y-auto text-xs">
+              <div
+                v-for="(item, index) in selectedJob.errorSamples"
+                :key="`${item.itemKey}-${index}`"
+                class="rounded border px-2.5 py-2"
+                style="border-color: var(--app-border); background: var(--app-surface);"
+              >
+                <p class="truncate font-mono font-medium" style="color: var(--app-ink);">{{ item.itemKey }}</p>
+                <p class="mt-0.5 break-all" style="color: var(--app-muted);">{{ item.reason }}</p>
+              </div>
+            </div>
+          </div>
         </div>
         <EmptyState
           v-else
@@ -82,66 +158,228 @@
         />
       </Panel>
     </div>
+
+    <Panel
+      :title="t('import.historyTitle')"
+      :eyebrow="t('import.historyEyebrow')"
+      :description="t('import.historyDesc')"
+    >
+      <template #actions>
+        <UButton :label="t('common.refresh')" icon="i-heroicons-arrow-path" color="neutral" variant="ghost" size="sm" :loading="loadingHistory" @click="loadJobs" />
+      </template>
+
+      <div v-if="loadingHistory && !jobs.length" class="space-y-2">
+        <USkeleton v-for="n in 4" :key="n" class="h-14 rounded-lg" />
+      </div>
+
+      <EmptyState
+        v-else-if="!jobs.length"
+        icon="i-heroicons-queue-list"
+        :title="t('import.historyEmptyTitle')"
+        :description="t('import.historyEmptyDesc')"
+      />
+
+      <div v-else class="space-y-2">
+        <button
+          v-for="job in jobs"
+          :key="job.id"
+          type="button"
+          class="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-left transition"
+          :style="selectedJob?.id === job.id ? 'border-color: var(--app-accent); background: var(--app-surface-raised);' : 'border-color: var(--app-border); background: var(--app-surface-sub);'"
+          @click="selectedJob = job"
+        >
+          <div class="flex min-w-0 items-center gap-2.5">
+            <UBadge :label="t(`import.statuses.${job.status}`)" :color="badgeColorFor(job.status)" variant="soft" size="sm" />
+            <span class="text-sm font-medium" style="color: var(--app-ink);">{{ jobTypeLabel(job.jobType) }}</span>
+            <code class="hidden font-mono text-xs sm:inline" style="color: var(--app-muted);">{{ job.id.slice(0, 8) }}</code>
+          </div>
+          <div class="flex items-center gap-4 text-xs" style="color: var(--app-muted);">
+            <span v-if="job.totalItems > 0" class="font-mono tabular-nums">{{ job.processedItems }}/{{ job.totalItems }}</span>
+            <span>{{ formatDate(job.queuedAt) }}</span>
+          </div>
+        </button>
+      </div>
+    </Panel>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { ImportJob } from '~/types/api'
+import type {
+  BackgroundJobDto,
+  BackgroundJobStatus,
+  ImportResult,
+  PagedResult,
+  ScanMissingResultDto,
+} from '~/types/api'
 import { formatDate } from '~/utils/format'
 
 const { t } = useI18n()
 const { post, get } = useApi()
+const { refreshActiveJobs } = useActiveJobs()
 const toast = useToast()
-const starting = ref(false)
-const currentJob = ref<ImportJob | null>(null)
+
+const startingImport = ref(false)
+const startingMissingScan = ref(false)
+const cancelling = ref(false)
+const loadingHistory = ref(false)
+const jobs = ref<BackgroundJobDto[]>([])
+const selectedJob = ref<BackgroundJobDto | null>(null)
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
-const jobStatus = computed(() => currentJob.value?.status)
-const jobStatusLabel = computed(() =>
-  jobStatus.value ? t(`import.statuses.${jobStatus.value}`) : t('import.idle'),
+const hasActiveImport = computed(() =>
+  jobs.value.some(j => j.jobType === 'import' && isJobActive(j.status)),
 )
-const statusColor = computed(() => {
-  switch (currentJob.value?.status) {
-    case 'Completed':
+const hasActiveMissingScan = computed(() =>
+  jobs.value.some(j => j.jobType === 'missing-scan' && isJobActive(j.status)),
+)
+
+const jobStatusLabel = computed(() =>
+  selectedJob.value ? t(`import.statuses.${selectedJob.value.status}`) : t('import.idle'),
+)
+
+const statusColor = computed(() =>
+  selectedJob.value ? badgeColorFor(selectedJob.value.status) : 'neutral',
+)
+
+const progressPercent = computed(() => {
+  if (!selectedJob.value || !selectedJob.value.totalItems) return 0
+  return Math.min(100, Math.round((selectedJob.value.processedItems / selectedJob.value.totalItems) * 100))
+})
+
+const parsedImportResult = computed<ImportResult | null>(() => {
+  if (!selectedJob.value || selectedJob.value.jobType !== 'import' || !selectedJob.value.resultSummaryJson) {
+    return null
+  }
+  try {
+    return JSON.parse(selectedJob.value.resultSummaryJson) as ImportResult
+  } catch {
+    return null
+  }
+})
+
+const parsedMissingResult = computed<ScanMissingResultDto | null>(() => {
+  if (!selectedJob.value || selectedJob.value.jobType !== 'missing-scan' || !selectedJob.value.resultSummaryJson) {
+    return null
+  }
+  try {
+    return JSON.parse(selectedJob.value.resultSummaryJson) as ScanMissingResultDto
+  } catch {
+    return null
+  }
+})
+
+function isJobActive(status: BackgroundJobStatus) {
+  return status === 'queued' || status === 'running'
+}
+
+function jobTypeLabel(jobType: string) {
+  return t(`import.jobTypes.${jobType}`)
+}
+
+function badgeColorFor(status: BackgroundJobStatus) {
+  switch (status) {
+    case 'completed':
       return 'success'
-    case 'Failed':
+    case 'completed_with_errors':
+      return 'warning'
+    case 'failed':
       return 'error'
-    case 'Running':
+    case 'cancelled':
+      return 'neutral'
+    case 'running':
       return 'primary'
     default:
       return 'neutral'
   }
-})
+}
 
-async function startImport() {
-  starting.value = true
+async function loadJobs() {
+  loadingHistory.value = true
   try {
-    const result = await post<ImportJob>('/api/import/run')
-    currentJob.value = result
-    startPolling(result.id)
-  } catch {
-    toast.add({ title: t('import.failedStartToast'), color: 'error' })
+    const res = await get<PagedResult<BackgroundJobDto>>('/api/jobs?page=1&pageSize=20')
+    jobs.value = res.items
+
+    if (selectedJob.value) {
+      const updated = res.items.find(j => j.id === selectedJob.value?.id)
+      if (updated) {
+        selectedJob.value = updated
+      }
+    } else if (res.items.length) {
+      selectedJob.value = res.items.find(j => isJobActive(j.status)) ?? res.items[0] ?? null
+    }
+
+    ensurePolling()
   } finally {
-    starting.value = false
+    loadingHistory.value = false
   }
 }
 
-function startPolling(jobId: string) {
-  stopPolling()
+async function startJob(type: 'import' | 'missing-scan') {
+  if (type === 'import') startingImport.value = true
+  else startingMissingScan.value = true
+
+  try {
+    const endpoint = type === 'import' ? '/api/import/run' : '/api/jobs/missing-scan'
+    const job = await post<BackgroundJobDto>(endpoint)
+    selectedJob.value = job
+    jobs.value = [job, ...jobs.value.filter(j => j.id !== job.id)]
+    await refreshActiveJobs()
+    ensurePolling()
+  } catch {
+    toast.add({ title: t('import.failedStartToast'), color: 'error' })
+  } finally {
+    startingImport.value = false
+    startingMissingScan.value = false
+  }
+}
+
+async function cancelSelectedJob() {
+  if (!selectedJob.value) return
+  cancelling.value = true
+  try {
+    const updated = await post<BackgroundJobDto>(`/api/jobs/${selectedJob.value.id}/cancel`)
+    selectedJob.value = updated
+    jobs.value = jobs.value.map(j => (j.id === updated.id ? updated : j))
+    await refreshActiveJobs()
+  } finally {
+    cancelling.value = false
+  }
+}
+
+function ensurePolling() {
+  const anyActive = jobs.value.some(j => isJobActive(j.status)) || (selectedJob.value && isJobActive(selectedJob.value.status))
+  if (!anyActive) {
+    stopPolling()
+    return
+  }
+
+  if (pollTimer) return
   pollTimer = setInterval(async () => {
     try {
-      const job = await get<ImportJob>(`/api/import/status/${jobId}`)
-      currentJob.value = job
-      if (job.status === 'Completed' || job.status === 'Failed') {
-        stopPolling()
-        if (job.status === 'Completed') {
-          toast.add({ title: t('import.completedToast'), color: 'success' })
+      const previousStatus = selectedJob.value?.status
+      const res = await get<PagedResult<BackgroundJobDto>>('/api/jobs?page=1&pageSize=20')
+      jobs.value = res.items
+
+      if (selectedJob.value) {
+        const refreshed = res.items.find(j => j.id === selectedJob.value?.id)
+          ?? await get<BackgroundJobDto>(`/api/jobs/${selectedJob.value.id}`)
+        selectedJob.value = refreshed
+
+        if (previousStatus && isJobActive(previousStatus) && !isJobActive(refreshed.status)) {
+          if (refreshed.status === 'completed' || refreshed.status === 'completed_with_errors') {
+            toast.add({ title: t('import.completedToast'), color: 'success' })
+          }
         }
+      }
+
+      await refreshActiveJobs()
+      if (!res.items.some(j => isJobActive(j.status))) {
+        stopPolling()
       }
     } catch {
       stopPolling()
     }
-  }, 3000)
+  }, 2000)
 }
 
 function stopPolling() {
@@ -150,6 +388,10 @@ function stopPolling() {
     pollTimer = null
   }
 }
+
+onMounted(() => {
+  void loadJobs()
+})
 
 onUnmounted(stopPolling)
 </script>

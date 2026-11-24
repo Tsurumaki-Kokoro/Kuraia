@@ -42,8 +42,8 @@ public class TagService : ITagService
         tags = (query.SortBy ?? "name").ToLowerInvariant() switch
         {
             "usagecount" => sortDirection == "asc"
-                ? tags.OrderBy(t => t.IllustrationTags.Count)
-                : tags.OrderByDescending(t => t.IllustrationTags.Count),
+                ? tags.OrderBy(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted))
+                : tags.OrderByDescending(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted)),
             "category" => sortDirection == "asc"
                 ? tags.OrderBy(t => t.Category).ThenBy(t => t.Name)
                 : tags.OrderByDescending(t => t.Category).ThenBy(t => t.Name),
@@ -67,7 +67,7 @@ public class TagService : ITagService
                 Id = t.Id,
                 Name = t.Name,
                 Category = t.Category,
-                UsageCount = t.IllustrationTags.Count
+                UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted)
             })
             .ToListAsync(cancellationToken);
 
@@ -93,8 +93,9 @@ public class TagService : ITagService
 
     public async Task<TagListItemDto> CreateTagAsync(CreateTagRequest request, CancellationToken cancellationToken = default)
     {
+        var normalizedName = NormalizeTagName(request.Name);
         var existing = await _dbContext.Tags
-            .AnyAsync(t => t.Name == request.Name, cancellationToken);
+            .AnyAsync(t => t.NormalizedName == normalizedName, cancellationToken);
 
         if (existing)
         {
@@ -104,7 +105,8 @@ public class TagService : ITagService
         var tag = new Tag
         {
             Id = Guid.NewGuid(),
-            Name = request.Name,
+            Name = request.Name.Trim(),
+            NormalizedName = normalizedName,
             Category = request.Category
         };
 
@@ -125,15 +127,21 @@ public class TagService : ITagService
         var tag = await _dbContext.Tags.FindAsync(new object[] { id }, cancellationToken);
         if (tag == null) return null;
 
-        if (request.Name.HasValue && request.Name.Value != null && request.Name.Value != tag.Name)
+        if (request.Name.HasValue && !string.IsNullOrWhiteSpace(request.Name.Value))
         {
-            var nameExists = await _dbContext.Tags
-                .AnyAsync(t => t.Name == request.Name.Value && t.Id != id, cancellationToken);
-            if (nameExists)
+            var trimmedName = request.Name.Value.Trim();
+            var normalizedName = NormalizeTagName(trimmedName);
+            if (normalizedName != tag.NormalizedName)
             {
-                throw new InvalidOperationException($"Tag with name '{request.Name.Value}' already exists.");
+                var nameExists = await _dbContext.Tags
+                    .AnyAsync(t => t.NormalizedName == normalizedName && t.Id != id, cancellationToken);
+                if (nameExists)
+                {
+                    throw new InvalidOperationException($"Tag with name '{trimmedName}' already exists.");
+                }
             }
-            tag.Name = request.Name.Value;
+            tag.Name = trimmedName;
+            tag.NormalizedName = normalizedName;
         }
 
         if (request.Category.HasValue)
@@ -148,9 +156,14 @@ public class TagService : ITagService
                 Id = t.Id,
                 Name = t.Name,
                 Category = t.Category,
-                UsageCount = t.IllustrationTags.Count
+                UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted)
             })
             .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    private static string NormalizeTagName(string name)
+    {
+        return name.Trim().ToLowerInvariant();
     }
 
     public async Task<bool> DeleteTagAsync(Guid id, CancellationToken cancellationToken = default)

@@ -8,6 +8,8 @@ public class IllustrationTagDto
     public Guid Id { get; set; }
     public string Name { get; set; } = null!;
     public string? Category { get; set; }
+    public string? Source { get; set; }
+    public float? Confidence { get; set; }
 }
 
 public class IllustrationAuthorDto
@@ -20,6 +22,7 @@ public class IllustrationAuthorDto
 public class IllustrationFileSummaryDto
 {
     public Guid Id { get; set; }
+    public string RootName { get; set; } = "local-default";
     public string FilePath { get; set; } = null!;
     public string FileName { get; set; } = null!;
     public string? ThumbnailPath { get; set; }
@@ -54,6 +57,8 @@ public class IllustrationDetailDto
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public bool IsFavorite { get; set; }
+    public string? Rating { get; set; }
+    public DateTimeOffset? AutoTaggedAt { get; set; }
 
     public bool IsDeleted { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }

@@ -75,6 +75,7 @@ public class IllustrationQueryService : IIllustrationQueryService
                     .Select(f => new IllustrationFileSummaryDto
                     {
                         Id = f.Id,
+                        RootName = f.RootName,
                         FilePath = f.FilePath,
                         FileName = f.FileName,
                         ThumbnailPath = f.ThumbnailPath,
@@ -87,11 +88,14 @@ public class IllustrationQueryService : IIllustrationQueryService
                     })
                     .FirstOrDefault(),
                 Tags = i.IllustrationTags
+                    .Where(it => !it.IsRejected)
                     .Select(it => new IllustrationTagDto
                     {
                         Id = it.TagId,
                         Name = it.Tag.Name,
-                        Category = it.Tag.Category
+                        Category = it.Tag.Category,
+                        Source = it.Source,
+                        Confidence = it.Confidence
                     })
                     .ToList(),
                 Authors = i.IllustrationAuthors
@@ -148,6 +152,7 @@ public class IllustrationQueryService : IIllustrationQueryService
                 IsFavorite = i.IsFavorite,
                 CreatedAt = i.CreatedAt,
                 Tags = i.IllustrationTags
+                    .Where(it => !it.IsRejected)
                     .Select(it => new TimelineTagProjection
                     {
                         TagId = it.TagId,
@@ -254,6 +259,7 @@ public class IllustrationQueryService : IIllustrationQueryService
                 IsFavorite = i.IsFavorite,
                 CreatedAt = i.CreatedAt,
                 Tags = i.IllustrationTags
+                    .Where(it => !it.IsRejected)
                     .Select(it => new TimelineTagProjection
                     {
                         TagId = it.TagId,
@@ -401,32 +407,32 @@ public class IllustrationQueryService : IIllustrationQueryService
                 foreach (var tagId in query.TagIds)
                 {
                     var currentTagId = tagId;
-                    illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => it.TagId == currentTagId));
+                    illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && it.TagId == currentTagId));
                 }
             }
             else
             {
                 var tagIds = query.TagIds;
-                illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => tagIds.Contains(it.TagId)));
+                illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && tagIds.Contains(it.TagId)));
             }
         }
 
         if (query.ExcludeTagIds is { Count: > 0 })
         {
             var excludeTagIds = query.ExcludeTagIds;
-            illustrations = illustrations.Where(i => !i.IllustrationTags.Any(it => excludeTagIds.Contains(it.TagId)));
+            illustrations = illustrations.Where(i => !i.IllustrationTags.Any(it => !it.IsRejected && excludeTagIds.Contains(it.TagId)));
         }
 
         if (query.TagNames is { Count: > 0 })
         {
-            var tagNames = query.TagNames.Select(n => n.ToLower()).ToList();
-            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => tagNames.Contains(it.Tag.Name.ToLower())));
+            var tagNames = query.TagNames.Select(n => n.Trim().ToLower()).ToList();
+            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && tagNames.Contains(it.Tag.NormalizedName)));
         }
 
         if (!string.IsNullOrWhiteSpace(query.Category))
         {
             var category = query.Category;
-            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => it.Tag.Category == category));
+            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && it.Tag.Category == category));
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -436,7 +442,7 @@ public class IllustrationQueryService : IIllustrationQueryService
                 (i.Title != null && EF.Functions.ILike(i.Title, pattern)) ||
                 (i.Description != null && EF.Functions.ILike(i.Description, pattern)) ||
                 i.Files.Any(f => EF.Functions.ILike(f.FileName, pattern)) ||
-                i.IllustrationTags.Any(it => EF.Functions.ILike(it.Tag.Name, pattern)) ||
+                i.IllustrationTags.Any(it => !it.IsRejected && EF.Functions.ILike(it.Tag.Name, pattern)) ||
                 i.IllustrationAuthors.Any(ia => EF.Functions.ILike(ia.Author.Name, pattern)));
         }
 
@@ -455,7 +461,7 @@ public class IllustrationQueryService : IIllustrationQueryService
         if (!string.IsNullOrWhiteSpace(query.Source))
         {
             var source = query.Source;
-            illustrations = illustrations.Where(i => i.Source == source);
+            illustrations = illustrations.Where(i => i.Files.Any(f => f.RootName == source) || i.Source == source);
         }
 
         if (query.HasMissingFiles == true)
@@ -465,7 +471,7 @@ public class IllustrationQueryService : IIllustrationQueryService
 
         if (query.Untagged == true)
         {
-            illustrations = illustrations.Where(i => !i.IllustrationTags.Any());
+            illustrations = illustrations.Where(i => !i.IllustrationTags.Any(it => !it.IsRejected));
         }
 
         if (query.Unattributed == true)
@@ -726,6 +732,8 @@ public class IllustrationQueryService : IIllustrationQueryService
                     CreatedAt = i.CreatedAt,
                     UpdatedAt = i.UpdatedAt,
                     IsFavorite = i.IsFavorite,
+                    Rating = i.Rating,
+                    AutoTaggedAt = i.AutoTaggedAt,
                     IsDeleted = i.IsDeleted,
                     DeletedAt = i.DeletedAt,
                     DeletedBy = i.DeletedBy,
@@ -734,6 +742,7 @@ public class IllustrationQueryService : IIllustrationQueryService
                         .Select(f => new IllustrationFileSummaryDto
                         {
                             Id = f.Id,
+                            RootName = f.RootName,
                             FilePath = f.FilePath,
                             FileName = f.FileName,
                             ThumbnailPath = f.ThumbnailPath,
@@ -746,11 +755,14 @@ public class IllustrationQueryService : IIllustrationQueryService
                         })
                         .ToList(),
                     Tags = i.IllustrationTags
+                        .Where(it => !it.IsRejected)
                         .Select(it => new IllustrationTagDto
                         {
                             Id = it.TagId,
                             Name = it.Tag.Name,
-                            Category = it.Tag.Category
+                            Category = it.Tag.Category,
+                            Source = it.Source,
+                            Confidence = it.Confidence
                         })
                         .ToList(),
                     Authors = i.IllustrationAuthors

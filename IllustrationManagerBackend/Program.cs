@@ -5,7 +5,7 @@ using IllustrationManagerBackend.Services.Authors;
 using IllustrationManagerBackend.Services.Duplicates;
 using IllustrationManagerBackend.Services.FileSystem;
 using IllustrationManagerBackend.Services.Images;
-using IllustrationManagerBackend.Services.Import;
+using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Illustrations;
 using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Stats;
@@ -49,8 +49,9 @@ public class Program
         builder.Services.Configure<StorageRootOptions>(
             builder.Configuration.GetSection(StorageRootOptions.SectionName));
 
-        // 统一路径服务：缩略图写入 ThumbnailRoot
+        // 统一路径服务：缩略图写入 ThumbnailRoot，原图根目录统一解析
         builder.Services.AddSingleton<IThumbnailPathService, ThumbnailPathService>();
+        builder.Services.AddSingleton<IStoragePathResolver, StoragePathResolver>();
 
         // 文件系统扫描和哈希服务
         builder.Services.AddScoped<IDirectoryScanner, DirectoryScanner>();
@@ -62,9 +63,10 @@ public class Program
         // 导入应用服务
         builder.Services.AddScoped<IllustrationImportService>();
 
-        // 导入后台任务队列和服务
-        builder.Services.AddSingleton<IImportJobQueue, InMemoryImportJobQueue>();
-        builder.Services.AddHostedService<ImportBackgroundService>();
+        // 持久化后台任务队列与执行器
+        builder.Services.AddSingleton<BackgroundJobCoordinator>();
+        builder.Services.AddScoped<IBackgroundJobService, BackgroundJobService>();
+        builder.Services.AddHostedService<BackgroundJobWorkerService>();
 
         // 插画查询服务
         builder.Services.AddScoped<IIllustrationQueryService, IllustrationQueryService>();

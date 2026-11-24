@@ -15,7 +15,10 @@ public class StatsService : IStatsService
 
     public async Task<StatsDto> GetStatsAsync(CancellationToken cancellationToken = default)
     {
-        var duplicateGroups = await _dbContext.IllustrationFiles
+        var activeFiles = _dbContext.IllustrationFiles
+            .Where(f => !f.Illustration.IsDeleted);
+
+        var duplicateGroups = await activeFiles
             .GroupBy(f => f.Checksum)
             .Where(g => g.Count() > 1)
             .Select(g => new { Count = g.Count() })
@@ -25,12 +28,12 @@ public class StatsService : IStatsService
         {
             TotalIllustrations = await _dbContext.Illustrations.LongCountAsync(cancellationToken),
             ActiveIllustrations = await _dbContext.Illustrations.LongCountAsync(i => !i.IsDeleted, cancellationToken),
-            TotalFiles = await _dbContext.IllustrationFiles.LongCountAsync(cancellationToken),
-            FavoriteCount = await _dbContext.Illustrations.LongCountAsync(i => i.IsFavorite, cancellationToken),
+            TotalFiles = await activeFiles.LongCountAsync(cancellationToken),
+            FavoriteCount = await _dbContext.Illustrations.LongCountAsync(i => !i.IsDeleted && i.IsFavorite, cancellationToken),
             DeletedCount = await _dbContext.Illustrations.LongCountAsync(i => i.IsDeleted, cancellationToken),
-            MissingFileCount = await _dbContext.IllustrationFiles.LongCountAsync(f => f.IsMissing, cancellationToken),
+            MissingFileCount = await activeFiles.LongCountAsync(f => f.IsMissing, cancellationToken),
             UntaggedCount = await _dbContext.Illustrations
-                .LongCountAsync(i => !i.IsDeleted && !i.IllustrationTags.Any(), cancellationToken),
+                .LongCountAsync(i => !i.IsDeleted && !i.IllustrationTags.Any(it => !it.IsRejected), cancellationToken),
             UnattributedCount = await _dbContext.Illustrations
                 .LongCountAsync(i => !i.IsDeleted && !i.IllustrationAuthors.Any(), cancellationToken),
             DuplicateGroupCount = duplicateGroups.Count,
@@ -38,15 +41,17 @@ public class StatsService : IStatsService
         };
 
         var topTags = await _dbContext.Tags
-            .OrderByDescending(t => t.IllustrationTags.Count)
-            .Take(20)
             .Select(t => new TagUsageDto
             {
                 Id = t.Id,
                 Name = t.Name,
                 Category = t.Category,
-                UsageCount = t.IllustrationTags.Count
+                UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted)
             })
+            .Where(t => t.UsageCount > 0)
+            .OrderByDescending(t => t.UsageCount)
+            .ThenBy(t => t.Name)
+            .Take(20)
             .ToListAsync(cancellationToken);
 
         var tagCategoryCounts = await _dbContext.Tags
@@ -60,17 +65,19 @@ public class StatsService : IStatsService
             .ToListAsync(cancellationToken);
 
         var topAuthors = await _dbContext.Authors
-            .OrderByDescending(a => a.IllustrationAuthors.Count)
-            .Take(20)
             .Select(a => new AuthorUsageDto
             {
                 Id = a.Id,
                 Name = a.Name,
-                IllustrationCount = a.IllustrationAuthors.Count
+                IllustrationCount = a.IllustrationAuthors.Count(ia => !ia.Illustration.IsDeleted)
             })
+            .Where(a => a.IllustrationCount > 0)
+            .OrderByDescending(a => a.IllustrationCount)
+            .ThenBy(a => a.Name)
+            .Take(20)
             .ToListAsync(cancellationToken);
 
-        var extensionStats = await _dbContext.IllustrationFiles
+        var extensionStats = await activeFiles
             .GroupBy(f => f.FileExtension)
             .Select(g => new FileExtensionStatDto
             {
@@ -81,7 +88,8 @@ public class StatsService : IStatsService
             .OrderByDescending(fs => fs.Count)
             .ToListAsync(cancellationToken);
 
-        var avgDimensions = await _dbContext.IllustrationFiles
+        var avgDimensions = await activeFiles
+            .Where(f => f.Width > 0 && f.Height > 0)
             .GroupBy(_ => 1)
             .Select(g => new
             {

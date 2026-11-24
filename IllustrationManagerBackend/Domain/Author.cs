@@ -13,4 +13,5 @@ public class Author
     public DateTimeOffset UpdatedAt { get; set; }
 
     public ICollection<IllustrationAuthor> IllustrationAuthors { get; set; } = new List<IllustrationAuthor>();
+    public ICollection<AuthorExternalAccount> ExternalAccounts { get; set; } = new List<AuthorExternalAccount>();
 }

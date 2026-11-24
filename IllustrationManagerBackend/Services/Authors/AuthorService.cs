@@ -40,8 +40,8 @@ public class AuthorService : IAuthorService
                 ? authors.OrderBy(a => a.CreatedAt)
                 : authors.OrderByDescending(a => a.CreatedAt),
             "illustrationcount" => sortDirection == "asc"
-                ? authors.OrderBy(a => a.IllustrationAuthors.Count)
-                : authors.OrderByDescending(a => a.IllustrationAuthors.Count),
+                ? authors.OrderBy(a => a.IllustrationAuthors.Count(ia => !ia.Illustration.IsDeleted))
+                : authors.OrderByDescending(a => a.IllustrationAuthors.Count(ia => !ia.Illustration.IsDeleted)),
             _ => sortDirection == "asc"
                 ? authors.OrderBy(a => a.Name)
                 : authors.OrderByDescending(a => a.Name)
@@ -65,7 +65,7 @@ public class AuthorService : IAuthorService
                 AvatarPath = a.AvatarPath,
                 CreatedAt = a.CreatedAt,
                 UpdatedAt = a.UpdatedAt,
-                IllustrationCount = a.IllustrationAuthors.Count
+                IllustrationCount = a.IllustrationAuthors.Count(ia => !ia.Illustration.IsDeleted)
             })
             .ToListAsync(cancellationToken);
 
@@ -91,7 +91,7 @@ public class AuthorService : IAuthorService
                 AvatarPath = a.AvatarPath,
                 CreatedAt = a.CreatedAt,
                 UpdatedAt = a.UpdatedAt,
-                IllustrationCount = a.IllustrationAuthors.Count
+                IllustrationCount = a.IllustrationAuthors.Count(ia => !ia.Illustration.IsDeleted)
             })
             .FirstOrDefaultAsync(cancellationToken);
     }

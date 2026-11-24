@@ -78,6 +78,8 @@ public class IllustrationCommandService : IIllustrationCommandService
                 CreatedAt = i.CreatedAt,
                 UpdatedAt = i.UpdatedAt,
                 IsFavorite = i.IsFavorite,
+                Rating = i.Rating,
+                AutoTaggedAt = i.AutoTaggedAt,
                 IsDeleted = i.IsDeleted,
                 DeletedAt = i.DeletedAt,
                 DeletedBy = i.DeletedBy,
@@ -86,6 +88,7 @@ public class IllustrationCommandService : IIllustrationCommandService
                     .Select(f => new IllustrationFileSummaryDto
                     {
                         Id = f.Id,
+                        RootName = f.RootName,
                         FilePath = f.FilePath,
                         FileName = f.FileName,
                         ThumbnailPath = f.ThumbnailPath,
@@ -98,11 +101,14 @@ public class IllustrationCommandService : IIllustrationCommandService
                     })
                     .ToList(),
                 Tags = i.IllustrationTags
+                    .Where(it => !it.IsRejected)
                     .Select(it => new IllustrationTagDto
                     {
                         Id = it.TagId,
                         Name = it.Tag.Name,
-                        Category = it.Tag.Category
+                        Category = it.Tag.Category,
+                        Source = it.Source,
+                        Confidence = it.Confidence
                     })
                     .ToList(),
                 Authors = i.IllustrationAuthors
@@ -124,14 +130,32 @@ public class IllustrationCommandService : IIllustrationCommandService
         if (!illustrationExists || !tagExists) return false;
 
         var existing = await _dbContext.IllustrationTags
-            .AnyAsync(it => it.IllustrationId == illustrationId && it.TagId == tagId, cancellationToken);
+            .FirstOrDefaultAsync(it => it.IllustrationId == illustrationId && it.TagId == tagId, cancellationToken);
 
-        if (existing) return true;
+        if (existing != null)
+        {
+            if (!existing.IsRejected)
+            {
+                return true;
+            }
+
+            existing.IsRejected = false;
+            existing.Source = "manual";
+            existing.Provider = null;
+            existing.ModelVersion = null;
+            existing.Confidence = null;
+            existing.CreatedAt = DateTimeOffset.UtcNow;
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
 
         _dbContext.IllustrationTags.Add(new IllustrationTag
         {
             IllustrationId = illustrationId,
-            TagId = tagId
+            TagId = tagId,
+            Source = "manual",
+            IsRejected = false,
+            CreatedAt = DateTimeOffset.UtcNow
         });
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -145,7 +169,16 @@ public class IllustrationCommandService : IIllustrationCommandService
 
         if (join == null) return true;
 
-        _dbContext.IllustrationTags.Remove(join);
+        if (string.Equals(join.Source, "ai", StringComparison.OrdinalIgnoreCase))
+        {
+            if (join.IsRejected) return true;
+            join.IsRejected = true;
+        }
+        else
+        {
+            _dbContext.IllustrationTags.Remove(join);
+        }
+
         await _dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -300,23 +333,35 @@ public class IllustrationCommandService : IIllustrationCommandService
                 {
                     var existing = await _dbContext.IllustrationTags
                         .Where(it => ids.Contains(it.IllustrationId) && validTagIds.Contains(it.TagId))
-                        .Select(it => new { it.IllustrationId, it.TagId })
                         .ToListAsync(cancellationToken);
 
-                    var existingSet = existing
-                        .Select(it => (it.IllustrationId, it.TagId))
-                        .ToHashSet();
+                    var existingMap = existing.ToDictionary(it => (it.IllustrationId, it.TagId));
 
                     foreach (var illustration in illustrations)
                     {
                         var changed = false;
                         foreach (var tagId in validTagIds)
                         {
-                            if (existingSet.Contains((illustration.Id, tagId))) continue;
+                            if (existingMap.TryGetValue((illustration.Id, tagId), out var join))
+                            {
+                                if (!join.IsRejected) continue;
+                                join.IsRejected = false;
+                                join.Source = "manual";
+                                join.Provider = null;
+                                join.ModelVersion = null;
+                                join.Confidence = null;
+                                join.CreatedAt = now;
+                                changed = true;
+                                continue;
+                            }
+
                             _dbContext.IllustrationTags.Add(new IllustrationTag
                             {
                                 IllustrationId = illustration.Id,
-                                TagId = tagId
+                                TagId = tagId,
+                                Source = "manual",
+                                IsRejected = false,
+                                CreatedAt = now
                             });
                             changed = true;
                         }
@@ -329,11 +374,23 @@ public class IllustrationCommandService : IIllustrationCommandService
                 else
                 {
                     var joins = await _dbContext.IllustrationTags
-                        .Where(it => ids.Contains(it.IllustrationId) && validTagIds.Contains(it.TagId))
+                        .Where(it => ids.Contains(it.IllustrationId) && validTagIds.Contains(it.TagId) && !it.IsRejected)
                         .ToListAsync(cancellationToken);
 
-                    var affectedIds = joins.Select(it => it.IllustrationId).Distinct().ToHashSet();
-                    _dbContext.IllustrationTags.RemoveRange(joins);
+                    var affectedIds = new HashSet<Guid>();
+                    foreach (var join in joins)
+                    {
+                        affectedIds.Add(join.IllustrationId);
+                        if (string.Equals(join.Source, "ai", StringComparison.OrdinalIgnoreCase))
+                        {
+                            join.IsRejected = true;
+                        }
+                        else
+                        {
+                            _dbContext.IllustrationTags.Remove(join);
+                        }
+                    }
+
                     foreach (var illustration in illustrations.Where(i => affectedIds.Contains(i.Id)))
                     {
                         illustration.UpdatedAt = now;

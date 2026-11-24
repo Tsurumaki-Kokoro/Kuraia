@@ -1,4 +1,5 @@
-using IllustrationManagerBackend.Services.Import;
+using IllustrationManagerBackend.Application.Jobs;
+using IllustrationManagerBackend.Services.Jobs;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IllustrationManagerBackend.Controllers;
@@ -7,31 +8,32 @@ namespace IllustrationManagerBackend.Controllers;
 [Route("api/[controller]")]
 public class ImportController : ControllerBase
 {
-    private readonly IImportJobQueue _jobQueue;
+    private readonly IBackgroundJobService _jobService;
 
-    public ImportController(IImportJobQueue jobQueue)
+    public ImportController(IBackgroundJobService jobService)
     {
-        _jobQueue = jobQueue;
+        _jobService = jobService;
     }
 
     [HttpPost("run")]
-    public IActionResult RunImport()
+    public async Task<IActionResult> RunImport(CancellationToken cancellationToken = default)
     {
-        var job = _jobQueue.Enqueue();
-        var location = Url.ActionLink(nameof(GetStatus), values: new { id = job.Id });
-
-        return Accepted(location, new
+        try
         {
-            job.Id,
-            job.Status,
-            job.QueuedAt
-        });
+            var job = await _jobService.EnqueueAsync(BackgroundJobTypes.Import, null, cancellationToken);
+            var location = Url.ActionLink(nameof(GetStatus), values: new { id = job.Id });
+            return Accepted(location, job);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
     }
 
     [HttpGet("status/{id:guid}")]
-    public IActionResult GetStatus(Guid id)
+    public async Task<IActionResult> GetStatus(Guid id, CancellationToken cancellationToken = default)
     {
-        var job = _jobQueue.GetJob(id);
+        var job = await _jobService.GetJobByIdAsync(id, cancellationToken);
         if (job is null)
         {
             return NotFound();
@@ -40,4 +42,3 @@ public class ImportController : ControllerBase
         return Ok(job);
     }
 }
-

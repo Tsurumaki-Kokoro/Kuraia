@@ -1,0 +1,248 @@
+<template>
+  <USlideover
+    v-model:open="open"
+    :title="t('gallery.filterDrawer.title')"
+    :description="t('gallery.filterDrawer.description')"
+    :ui="{ content: 'max-w-md' }"
+  >
+    <template #body>
+      <div class="space-y-5">
+        <!-- 1. Visual Specs -->
+        <section class="filter-section">
+          <h3 class="filter-section-title">{{ t('gallery.filterDrawer.visualSpecs') }}</h3>
+
+          <UFormField :label="t('gallery.filterDrawer.orientation')">
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                class="quick-pill"
+                :class="{ 'quick-pill-on': !selectedOrientation }"
+                @click="selectedOrientation = ''"
+              >
+                {{ t('common.all') }}
+              </button>
+              <button
+                v-for="opt in orientationOptions"
+                :key="opt.value"
+                type="button"
+                class="quick-pill"
+                :class="{ 'quick-pill-on': selectedOrientation === opt.value }"
+                @click="emit('toggleOrientation', opt.value)"
+              >
+                <UIcon :name="opt.icon" class="h-3.5 w-3.5" />
+                <span>{{ opt.label }}</span>
+              </button>
+            </div>
+          </UFormField>
+
+          <UFormField :label="t('gallery.filterDrawer.resolution')">
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                class="quick-pill"
+                :class="{ 'quick-pill-on': !selectedResolution }"
+                @click="selectedResolution = ''"
+              >
+                {{ t('common.any') }}
+              </button>
+              <button
+                v-for="preset in resolutionPresets"
+                :key="preset.value"
+                type="button"
+                class="quick-pill"
+                :class="{ 'quick-pill-on': selectedResolution === preset.value }"
+                @click="emit('toggleResolution', preset.value)"
+              >
+                <span>{{ preset.label }}</span>
+              </button>
+            </div>
+          </UFormField>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <UFormField :label="t('gallery.filterDrawer.minWidth')">
+              <UInput v-model="minWidthInput" type="number" min="0" :placeholder="t('gallery.filterDrawer.minWidthPlaceholder')" />
+            </UFormField>
+            <UFormField :label="t('gallery.filterDrawer.minHeight')">
+              <UInput v-model="minHeightInput" type="number" min="0" :placeholder="t('gallery.filterDrawer.minHeightPlaceholder')" />
+            </UFormField>
+          </div>
+
+          <UFormField :label="t('gallery.filterDrawer.fileFormat')">
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="ext in extensionOptions"
+                :key="ext"
+                type="button"
+                class="quick-pill uppercase"
+                :class="{ 'quick-pill-on': selectedExtensions.includes(ext) }"
+                @click="emit('toggleExtension', ext)"
+              >
+                {{ ext }}
+              </button>
+            </div>
+          </UFormField>
+        </section>
+
+        <!-- 2. Tags & Authors -->
+        <section class="filter-section">
+          <h3 class="filter-section-title">{{ t('gallery.filterDrawer.tagsAuthors') }}</h3>
+
+          <UFormField :label="t('gallery.filterDrawer.includeTags')">
+            <div class="space-y-2">
+              <USelectMenu
+                v-model="selectedTags"
+                v-model:search-term="tagSearch"
+                :items="tagOptions"
+                value-key="value"
+                multiple
+                :search-input="{ placeholder: t('gallery.selection.searchTags') }"
+                :placeholder="t('gallery.filterDrawer.filterTags')"
+              />
+              <div class="segmented-control w-full">
+                <button
+                  type="button"
+                  class="flex-1"
+                  :class="tagMatchMode === 'all' ? 'segmented-control-on' : ''"
+                  @click="tagMatchMode = 'all'"
+                >
+                  {{ t('gallery.filterDrawer.matchAll') }}
+                </button>
+                <button
+                  type="button"
+                  class="flex-1"
+                  :class="tagMatchMode === 'any' ? 'segmented-control-on' : ''"
+                  @click="tagMatchMode = 'any'"
+                >
+                  {{ t('gallery.filterDrawer.matchAny') }}
+                </button>
+              </div>
+            </div>
+          </UFormField>
+
+          <UFormField :label="t('gallery.filterDrawer.excludeTags')">
+            <USelectMenu
+              v-model="excludedTags"
+              v-model:search-term="tagSearch"
+              :items="tagOptions"
+              value-key="value"
+              multiple
+              :search-input="{ placeholder: t('gallery.filterDrawer.searchExcludeTags') }"
+              :placeholder="t('gallery.filterDrawer.excludeTags')"
+            />
+          </UFormField>
+
+          <UFormField :label="t('gallery.filterDrawer.tagCategory')">
+            <USelect v-model="selectedCategory" :items="categoryOptions" class="w-full" />
+          </UFormField>
+
+          <UFormField :label="t('gallery.filterDrawer.authors')">
+            <USelectMenu
+              v-model="selectedAuthors"
+              v-model:search-term="authorSearch"
+              :items="authorOptions"
+              value-key="value"
+              multiple
+              :search-input="{ placeholder: t('gallery.selection.searchAuthors') }"
+              :placeholder="t('gallery.filterDrawer.filterAuthors')"
+            />
+          </UFormField>
+        </section>
+
+        <!-- 3. Library Health -->
+        <section class="filter-section">
+          <h3 class="filter-section-title">{{ t('gallery.filterDrawer.libraryHealth') }}</h3>
+          <div class="space-y-2">
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showFavorites }" @click="showFavorites = !showFavorites">
+              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-star" class="h-4 w-4" /> {{ t('gallery.quick.favorites') }}</span>
+              <UIcon v-if="showFavorites" name="i-heroicons-check" class="h-4 w-4" />
+            </button>
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUntagged }" @click="showUntagged = !showUntagged">
+              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-tag" class="h-4 w-4" /> {{ t('gallery.quick.untagged') }}</span>
+              <UIcon v-if="showUntagged" name="i-heroicons-check" class="h-4 w-4" />
+            </button>
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUnattributed }" @click="showUnattributed = !showUnattributed">
+              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-user" class="h-4 w-4" /> {{ t('gallery.chips.unattributed') }}</span>
+              <UIcon v-if="showUnattributed" name="i-heroicons-check" class="h-4 w-4" />
+            </button>
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMultiFile }" @click="showMultiFile = !showMultiFile">
+              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-square-2-stack" class="h-4 w-4" /> {{ t('gallery.filterDrawer.multiFileSets') }}</span>
+              <UIcon v-if="showMultiFile" name="i-heroicons-check" class="h-4 w-4" />
+            </button>
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMissing }" @click="showMissing = !showMissing">
+              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-exclamation-triangle" class="h-4 w-4" /> {{ t('gallery.filterDrawer.missingFiles') }}</span>
+              <UIcon v-if="showMissing" name="i-heroicons-check" class="h-4 w-4" />
+            </button>
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showDuplicates }" @click="showDuplicates = !showDuplicates">
+              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-document-duplicate" class="h-4 w-4" /> {{ t('gallery.chips.duplicates') }}</span>
+              <UIcon v-if="showDuplicates" name="i-heroicons-check" class="h-4 w-4" />
+            </button>
+          </div>
+        </section>
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex w-full justify-between gap-2">
+        <UButton :label="t('common.clearAll')" color="neutral" variant="outline" @click="() => { emit('clear') }" />
+        <UButton :label="t('common.close')" color="primary" @click="() => { open = false }" />
+      </div>
+    </template>
+  </USlideover>
+</template>
+
+<script setup lang="ts">
+import type { GalleryOrientation, GalleryResolutionPreset } from '~/composables/useGalleryFilters'
+
+interface SelectOption {
+  label: string
+  value: string
+}
+
+interface OrientationOption {
+  value: Exclude<GalleryOrientation, ''>
+  label: string
+  icon: string
+}
+
+interface ResolutionPresetOption {
+  value: Exclude<GalleryResolutionPreset, ''>
+  label: string
+}
+
+defineProps<{
+  orientationOptions: OrientationOption[]
+  resolutionPresets: ResolutionPresetOption[]
+  extensionOptions: string[]
+  categoryOptions: SelectOption[]
+  tagOptions: SelectOption[]
+  authorOptions: SelectOption[]
+  selectedExtensions: string[]
+}>()
+
+const emit = defineEmits<{
+  toggleOrientation: [value: Exclude<GalleryOrientation, ''>]
+  toggleResolution: [value: Exclude<GalleryResolutionPreset, ''>]
+  toggleExtension: [ext: string]
+  clear: []
+}>()
+
+const { t } = useI18n()
+
+const open = defineModel<boolean>('open', { required: true })
+const selectedOrientation = defineModel<GalleryOrientation>('selectedOrientation', { required: true })
+const selectedResolution = defineModel<GalleryResolutionPreset>('selectedResolution', { required: true })
+const minWidthInput = defineModel<string>('minWidthInput', { required: true })
+const minHeightInput = defineModel<string>('minHeightInput', { required: true })
+const selectedTags = defineModel<string[]>('selectedTags', { required: true })
+const excludedTags = defineModel<string[]>('excludedTags', { required: true })
+const tagMatchMode = defineModel<'all' | 'any'>('tagMatchMode', { required: true })
+const selectedCategory = defineModel<string>('selectedCategory', { required: true })
+const selectedAuthors = defineModel<string[]>('selectedAuthors', { required: true })
+const tagSearch = defineModel<string>('tagSearch', { required: true })
+const authorSearch = defineModel<string>('authorSearch', { required: true })
+const showFavorites = defineModel<boolean>('showFavorites', { required: true })
+const showUntagged = defineModel<boolean>('showUntagged', { required: true })
+const showUnattributed = defineModel<boolean>('showUnattributed', { required: true })
+const showMultiFile = defineModel<boolean>('showMultiFile', { required: true })
+const showMissing = defineModel<boolean>('showMissing', { required: true })
+const showDuplicates = defineModel<boolean>('showDuplicates', { required: true })
+</script>

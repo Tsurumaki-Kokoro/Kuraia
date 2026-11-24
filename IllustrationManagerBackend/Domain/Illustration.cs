@@ -12,6 +12,8 @@ public class Illustration
     public DateTimeOffset UpdatedAt { get; set; }
     public string? Source { get; set; }
     public bool IsFavorite { get; set; }
+    public string? Rating { get; set; }
+    public DateTimeOffset? AutoTaggedAt { get; set; }
 
     // Soft delete
     public bool IsDeleted { get; set; }
@@ -21,4 +23,6 @@ public class Illustration
     public ICollection<IllustrationFile> Files { get; set; } = new List<IllustrationFile>();
     public ICollection<IllustrationTag> IllustrationTags { get; set; } = new List<IllustrationTag>();
     public ICollection<IllustrationAuthor> IllustrationAuthors { get; set; } = new List<IllustrationAuthor>();
+    public ICollection<IllustrationExternalSource> ExternalSources { get; set; } = new List<IllustrationExternalSource>();
+    public ICollection<IllustrationInferenceLog> InferenceLogs { get; set; } = new List<IllustrationInferenceLog>();
 }

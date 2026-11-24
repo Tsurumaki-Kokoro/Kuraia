@@ -6,6 +6,7 @@ public class IllustrationFile
     public Guid IllustrationId { get; set; }
     public Illustration Illustration { get; set; } = null!;
 
+    public string RootName { get; set; } = "local-default";
     public string FilePath { get; set; } = null!;
     public string FileName { get; set; } = null!;
     public string FileExtension { get; set; } = null!;

@@ -25,7 +25,7 @@ public class StorageController : ControllerBase
     [HttpPost("scan-missing")]
     public async Task<ActionResult<ScanMissingResultDto>> ScanMissing(CancellationToken cancellationToken = default)
     {
-        var result = await _storageService.ScanMissingFilesAsync(cancellationToken);
+        var result = await _storageService.ScanMissingFilesAsync(null, cancellationToken);
         return Ok(result);
     }
 

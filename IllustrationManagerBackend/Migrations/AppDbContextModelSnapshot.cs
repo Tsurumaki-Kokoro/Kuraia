@@ -52,11 +52,118 @@ namespace IllustrationManagerBackend.Migrations
                     b.ToTable("Authors");
                 });
 
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.AuthorExternalAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DisplayName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ExternalAccount")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ExternalUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProfileUrl")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("SyncedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("Platform", "ExternalUserId")
+                        .IsUnique();
+
+                    b.ToTable("AuthorExternalAccounts");
+                });
+
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.BackgroundJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CurrentItemLabel")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ErrorSamplesJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("FailedItems")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("JobType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("ProcessedItems")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("QueuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ResultSummaryJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("SkippedItems")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("SucceededItems")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TotalItems")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobType", "QueuedAt");
+
+                    b.HasIndex("Status", "QueuedAt");
+
+                    b.ToTable("BackgroundJobs");
+                });
+
             modelBuilder.Entity("IllustrationManagerBackend.Domain.Illustration", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AutoTaggedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -76,6 +183,9 @@ namespace IllustrationManagerBackend.Migrations
                     b.Property<bool>("IsFavorite")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Rating")
+                        .HasColumnType("text");
+
                     b.Property<string>("Source")
                         .HasColumnType("text");
 
@@ -86,6 +196,16 @@ namespace IllustrationManagerBackend.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AutoTaggedAt");
+
+                    b.HasIndex("Rating");
+
+                    b.HasIndex("Source");
+
+                    b.HasIndex("IsDeleted", "CreatedAt");
+
+                    b.HasIndex("IsDeleted", "IsFavorite");
 
                     b.ToTable("Illustrations");
                 });
@@ -103,6 +223,65 @@ namespace IllustrationManagerBackend.Migrations
                     b.HasIndex("AuthorId");
 
                     b.ToTable("IllustrationAuthors");
+                });
+
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationExternalSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("IllustrationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OriginalCaption")
+                        .HasColumnType("text");
+
+                    b.Property<string>("OriginalTitle")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("PageIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RawMetadataJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("SourceUrl")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SyncStatus")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("SyncedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("XRestrict")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PublishedAt");
+
+                    b.HasIndex("SyncStatus");
+
+                    b.HasIndex("IllustrationId", "Platform")
+                        .IsUnique();
+
+                    b.HasIndex("Platform", "ExternalId", "PageIndex");
+
+                    b.ToTable("IllustrationExternalSources");
                 });
 
             modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationFile", b =>
@@ -154,6 +333,12 @@ namespace IllustrationManagerBackend.Migrations
                     b.Property<DateTimeOffset>("LastModified")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("RootName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("local-default");
+
                     b.Property<string>("ThumbnailPath")
                         .HasColumnType("text");
 
@@ -164,12 +349,47 @@ namespace IllustrationManagerBackend.Migrations
 
                     b.HasIndex("Checksum");
 
-                    b.HasIndex("FilePath")
+                    b.HasIndex("IllustrationId", "LastModified");
+
+                    b.HasIndex("RootName", "FilePath")
                         .IsUnique();
 
-                    b.HasIndex("IllustrationId");
-
                     b.ToTable("IllustrationFiles");
+                });
+
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationInferenceLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("IllustrationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ModelVersion")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IllustrationId", "Provider", "ModelVersion")
+                        .IsUnique();
+
+                    b.ToTable("IllustrationInferenceLogs");
                 });
 
             modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationTag", b =>
@@ -180,9 +400,36 @@ namespace IllustrationManagerBackend.Migrations
                     b.Property<Guid>("TagId")
                         .HasColumnType("uuid");
 
+                    b.Property<float?>("Confidence")
+                        .HasColumnType("real");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<bool>("IsRejected")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("ModelVersion")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Provider")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("manual");
+
                     b.HasKey("IllustrationId", "TagId");
 
-                    b.HasIndex("TagId");
+                    b.HasIndex("IllustrationId", "IsRejected");
+
+                    b.HasIndex("TagId", "IsRejected");
 
                     b.ToTable("IllustrationTags");
                 });
@@ -196,16 +443,34 @@ namespace IllustrationManagerBackend.Migrations
                     b.Property<string>("Category")
                         .HasColumnType("text");
 
+                    b.Property<string>("DisplayNamesJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NormalizedName")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("NormalizedName")
                         .IsUnique();
 
                     b.ToTable("Tags");
+                });
+
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.AuthorExternalAccount", b =>
+                {
+                    b.HasOne("IllustrationManagerBackend.Domain.Author", "Author")
+                        .WithMany("ExternalAccounts")
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
                 });
 
             modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationAuthor", b =>
@@ -227,10 +492,32 @@ namespace IllustrationManagerBackend.Migrations
                     b.Navigation("Illustration");
                 });
 
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationExternalSource", b =>
+                {
+                    b.HasOne("IllustrationManagerBackend.Domain.Illustration", "Illustration")
+                        .WithMany("ExternalSources")
+                        .HasForeignKey("IllustrationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Illustration");
+                });
+
             modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationFile", b =>
                 {
                     b.HasOne("IllustrationManagerBackend.Domain.Illustration", "Illustration")
                         .WithMany("Files")
+                        .HasForeignKey("IllustrationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Illustration");
+                });
+
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.IllustrationInferenceLog", b =>
+                {
+                    b.HasOne("IllustrationManagerBackend.Domain.Illustration", "Illustration")
+                        .WithMany("InferenceLogs")
                         .HasForeignKey("IllustrationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -259,16 +546,22 @@ namespace IllustrationManagerBackend.Migrations
 
             modelBuilder.Entity("IllustrationManagerBackend.Domain.Author", b =>
                 {
+                    b.Navigation("ExternalAccounts");
+
                     b.Navigation("IllustrationAuthors");
                 });
 
             modelBuilder.Entity("IllustrationManagerBackend.Domain.Illustration", b =>
                 {
+                    b.Navigation("ExternalSources");
+
                     b.Navigation("Files");
 
                     b.Navigation("IllustrationAuthors");
 
                     b.Navigation("IllustrationTags");
+
+                    b.Navigation("InferenceLogs");
                 });
 
             modelBuilder.Entity("IllustrationManagerBackend.Domain.Tag", b =>
