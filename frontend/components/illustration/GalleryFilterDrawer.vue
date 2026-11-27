@@ -81,6 +81,29 @@
               </button>
             </div>
           </UFormField>
+
+          <UFormField :label="t('gallery.filterDrawer.rating')">
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                class="quick-pill"
+                :class="{ 'quick-pill-on': !selectedRating }"
+                @click="selectedRating = ''"
+              >
+                {{ t('common.all') }}
+              </button>
+              <button
+                v-for="opt in ratingOptions"
+                :key="opt.value"
+                type="button"
+                class="quick-pill"
+                :class="{ 'quick-pill-on': selectedRating === opt.value }"
+                @click="emit('toggleRating', opt.value)"
+              >
+                <span>{{ opt.label }}</span>
+              </button>
+            </div>
+          </UFormField>
         </section>
 
         <!-- 2. Tags & Authors -->
@@ -160,6 +183,10 @@
               <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-tag" class="h-4 w-4" /> {{ t('gallery.quick.untagged') }}</span>
               <UIcon v-if="showUntagged" name="i-heroicons-check" class="h-4 w-4" />
             </button>
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showNotAutoTagged }" @click="showNotAutoTagged = !showNotAutoTagged">
+              <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-sparkles" class="h-4 w-4" /> {{ t('gallery.chips.notAutoTagged') }}</span>
+              <UIcon v-if="showNotAutoTagged" name="i-heroicons-check" class="h-4 w-4" />
+            </button>
             <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUnattributed }" @click="showUnattributed = !showUnattributed">
               <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-user" class="h-4 w-4" /> {{ t('gallery.chips.unattributed') }}</span>
               <UIcon v-if="showUnattributed" name="i-heroicons-check" class="h-4 w-4" />
@@ -190,7 +217,7 @@
 </template>
 
 <script setup lang="ts">
-import type { GalleryOrientation, GalleryResolutionPreset } from '~/composables/useGalleryFilters'
+import type { GalleryOrientation, GalleryRating, GalleryResolutionPreset } from '~/composables/useGalleryFilters'
 
 interface SelectOption {
   label: string
@@ -208,9 +235,15 @@ interface ResolutionPresetOption {
   label: string
 }
 
+interface RatingOption {
+  value: Exclude<GalleryRating, ''>
+  label: string
+}
+
 defineProps<{
   orientationOptions: OrientationOption[]
   resolutionPresets: ResolutionPresetOption[]
+  ratingOptions: RatingOption[]
   extensionOptions: string[]
   categoryOptions: SelectOption[]
   tagOptions: SelectOption[]
@@ -221,6 +254,7 @@ defineProps<{
 const emit = defineEmits<{
   toggleOrientation: [value: Exclude<GalleryOrientation, ''>]
   toggleResolution: [value: Exclude<GalleryResolutionPreset, ''>]
+  toggleRating: [value: Exclude<GalleryRating, ''>]
   toggleExtension: [ext: string]
   clear: []
 }>()
@@ -230,6 +264,7 @@ const { t } = useI18n()
 const open = defineModel<boolean>('open', { required: true })
 const selectedOrientation = defineModel<GalleryOrientation>('selectedOrientation', { required: true })
 const selectedResolution = defineModel<GalleryResolutionPreset>('selectedResolution', { required: true })
+const selectedRating = defineModel<GalleryRating>('selectedRating', { required: true })
 const minWidthInput = defineModel<string>('minWidthInput', { required: true })
 const minHeightInput = defineModel<string>('minHeightInput', { required: true })
 const selectedTags = defineModel<string[]>('selectedTags', { required: true })
@@ -241,6 +276,7 @@ const tagSearch = defineModel<string>('tagSearch', { required: true })
 const authorSearch = defineModel<string>('authorSearch', { required: true })
 const showFavorites = defineModel<boolean>('showFavorites', { required: true })
 const showUntagged = defineModel<boolean>('showUntagged', { required: true })
+const showNotAutoTagged = defineModel<boolean>('showNotAutoTagged', { required: true })
 const showUnattributed = defineModel<boolean>('showUnattributed', { required: true })
 const showMultiFile = defineModel<boolean>('showMultiFile', { required: true })
 const showMissing = defineModel<boolean>('showMissing', { required: true })

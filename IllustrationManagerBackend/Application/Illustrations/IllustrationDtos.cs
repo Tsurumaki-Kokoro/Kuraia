@@ -43,6 +43,8 @@ public class IllustrationListItemDto
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
     public bool IsFavorite { get; set; }
+    public string? Rating { get; set; }
+    public DateTimeOffset? AutoTaggedAt { get; set; }
 
     public IllustrationFileSummaryDto? MainFile { get; set; }
     public List<IllustrationTagDto> Tags { get; set; } = new();

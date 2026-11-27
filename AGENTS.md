@@ -74,8 +74,12 @@ All list and detail projections pick the "main file" by ordering `Files` by `Las
 ## Unique Name Enforcement
 Tags (`Tag.Name`) and Authors (`Author.Name`) have unique DB indexes. Services check for duplicates and throw, controllers surface the collision as **409 Conflict** with an `{ error: "..." }` body.
 
-## Constraints
-- `NetVips.Native.osx-arm64` is the only native package included — image processing only works on Apple Silicon without adding other `NetVips.Native.*` packages.
+## Constraints & Docker Compose Architecture
+- `NetVips.Native.osx-arm64` (OSX) and `NetVips.Native.linux-x64` (Linux) are conditioned by OS in `.csproj` so local Apple Silicon dev and Linux Docker builds both work.
+- Production deployment uses `docker-compose.yml` (`postgres` + lightweight CPU `backend` + `frontend` nginx + standalone `tagger` container + optional `ollama` profile):
+  - **Inference separation (Option B)**: `backend` stays a pure CPU container and calls the standalone `tagger` container over HTTP (`AutoTagging__DefaultProvider=pixai-http`, `AutoTagging__HttpTagger__BaseUrl=http://tagger:8000`) via `HttpAutoTaggerProvider`, uploading image bytes so `tagger` does not require matching host storage mounts.
+  - **Tesla P4 (`sm_61`) compatibility**: `tagger/Dockerfile` targets `nvidia/cuda:11.8.0-cudnn8-runtime-ubuntu22.04` + `onnxruntime-gpu==1.18.1` with FP32 weights, `gpu_mem_limit` capped below 8GB, and `/unload` after jobs to share VRAM with `ollama`.
+  - **Linux container paths & mounts**: Path comparisons use OS-appropriate case sensitivity (`Ordinal` on Linux). Multi-root configs support optional `ReadOnly` and `SentinelFile` to protect against empty Docker bind mounts and `:ro` physical deletions.
 - `PixivApi/` is a stub — not wired into the main application.
-- All PKs are `uuid` (Guid); connection string is in `appsettings.Development.json`.
+- All PKs are `uuid` (Guid); local dev connection string is in `appsettings.Development.json`, while Docker Compose injects `ConnectionStrings__Default` and `Database__AutoMigrate=true`.
 

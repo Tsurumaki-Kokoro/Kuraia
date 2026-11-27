@@ -44,6 +44,8 @@ export interface IllustrationListItemDto {
   updatedAt: string
   deletedAt?: string
   isFavorite: boolean
+  rating?: string
+  autoTaggedAt?: string
   mainFile?: IllustrationFileSummaryDto
   tags: IllustrationTagDto[]
   authors: IllustrationAuthorDto[]
@@ -86,6 +88,8 @@ export interface IllustrationQueryParams {
   hasDuplicates?: boolean
   untagged?: boolean
   unattributed?: boolean
+  rating?: string
+  autoTagged?: boolean
   orientation?: 'landscape' | 'portrait' | 'square'
   minLongEdge?: number
   maxLongEdge?: number
@@ -402,6 +406,8 @@ export interface StorageRootStatDto {
   fileCount: number
   missingFileCount: number
   isConfigured: boolean
+  isOnline?: boolean
+  isReadOnly?: boolean
 }
 
 export interface ScanMissingResultDto {
@@ -485,4 +491,54 @@ export interface BackgroundJobDto {
   startedAt?: string
   completedAt?: string
   updatedAt: string
+}
+
+// ---- Auto-Tagging ----
+export interface AutoTaggingStatusDto {
+  enabled: boolean
+  providerName: string
+  modelVersion: string
+  isReady: boolean
+  reason?: string
+  modelPath?: string
+  executionProvider: string
+  maxTagsPerIllustration: number
+  categoryThresholds: Record<string, number>
+  activeIllustrations: number
+  pendingAutoTagCount: number
+  untaggedCount: number
+  externalLlmEnabled: boolean
+  externalLlmProtocol: string
+  externalLlmBaseUrl?: string
+  externalLlmModel?: string
+}
+
+export interface RunAutoTaggingJobRequest {
+  provider?: string
+  illustrationIds?: string[]
+  forceRetag?: boolean
+  onlyUntagged?: boolean
+  maxItems?: number
+  maxTagsPerIllustration?: number
+  categoryThresholds?: Record<string, number>
+}
+
+export interface AutoTaggingFileError {
+  illustrationId: string
+  filePath: string
+  reason: string
+}
+
+export interface AutoTaggingJobResultDto {
+  providerName: string
+  modelVersion: string
+  totalCandidates: number
+  processedIllustrations: number
+  taggedIllustrations: number
+  skippedIllustrations: number
+  failedIllustrations: number
+  newTagsCreated: number
+  tagLinksAdded: number
+  tagLinksUpdated: number
+  errors: AutoTaggingFileError[]
 }

@@ -197,6 +197,9 @@
               <div v-else class="space-y-2 text-[13px]" style="color: var(--app-ink-2);">
                 <p v-if="current">{{ t('quickView.created', { date: formatDate(current.createdAt) }) }}</p>
                 <p v-if="current">{{ t('quickView.updated', { date: formatDate(current.updatedAt) }) }}</p>
+                <p v-if="current?.rating">
+                  <UBadge :label="t(`gallery.ratings.${current.rating}`)" color="info" variant="soft" size="xs" />
+                </p>
                 <p v-if="activeFile">{{ activeFile.width }} x {{ activeFile.height }} px</p>
                 <p v-if="activeFile">{{ formatFileSize(activeFile.fileSizeBytes) }} · {{ activeFile.fileExtension }}</p>
                 <p v-if="activeFile?.isMissing" class="font-medium text-red-500">{{ t('quickView.missingFile') }}</p>
@@ -206,7 +209,20 @@
 
             <section>
               <div class="mb-2 flex items-center justify-between gap-2">
-                <p class="flat-kicker">{{ t('quickView.tags') }}</p>
+                <div class="flex items-center gap-1.5">
+                  <p class="flat-kicker">{{ t('quickView.tags') }}</p>
+                  <button
+                    type="button"
+                    class="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition hover:opacity-80"
+                    style="background: color-mix(in srgb, var(--app-accent) 12%, transparent); color: var(--app-accent);"
+                    :disabled="!current || actionBusy"
+                    :title="t('detail.autoTag')"
+                    @click="runSingleAutoTag"
+                  >
+                    <UIcon name="i-heroicons-sparkles" class="h-3 w-3" />
+                    <span>{{ t('detail.autoTag') }}</span>
+                  </button>
+                </div>
                 <USelectMenu
                   v-model="tagIdsToAdd"
                   :items="availableTagOptions"
@@ -230,7 +246,7 @@
                     :title="t('quickView.filterByTag')"
                     @click="filterByTag(tag.id)"
                   >
-                    {{ tag.category ? `${tag.name} · ${tag.category}` : tag.name }}
+                    {{ formatQuickTagLabel(tag) }}
                   </button>
                   <button
                     type="button"
@@ -508,6 +524,31 @@ async function copyPath() {
     toast.add({ title: t('quickView.pathCopied'), color: 'success' })
   } catch {
     toast.add({ title: t('quickView.copyFailed'), color: 'warning' })
+  }
+}
+
+const { refreshActiveJobs } = useActiveJobs()
+
+function formatQuickTagLabel(tag: { name: string; category?: string; source?: string; confidence?: number }) {
+  const base = tag.category ? `${tag.name} · ${tag.category}` : tag.name
+  if (tag.source === 'ai' && typeof tag.confidence === 'number') {
+    return `${base} (${Math.round(tag.confidence * 100)}%)`
+  }
+  return base
+}
+
+async function runSingleAutoTag() {
+  if (!current.value) return
+  actionBusy.value = true
+  try {
+    await post('/api/tagging/jobs', {
+      illustrationIds: [current.value.id],
+      forceRetag: true,
+    })
+    await refreshActiveJobs()
+    toast.add({ title: t('detail.autoTagQueued'), color: 'success' })
+  } finally {
+    actionBusy.value = false
   }
 }
 

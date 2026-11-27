@@ -1,8 +1,10 @@
 using System.Text.Json;
 using IllustrationManagerBackend.Application.Import;
 using IllustrationManagerBackend.Application.Jobs;
+using IllustrationManagerBackend.Application.Tagging;
 using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Storage;
+using IllustrationManagerBackend.Services.Tagging;
 using Microsoft.EntityFrameworkCore;
 
 namespace IllustrationManagerBackend.Services.Jobs;
@@ -166,6 +168,35 @@ public sealed class BackgroundJobWorkerService : BackgroundService
                         0,
                         JsonSerializer.Serialize(result, JsonOptions),
                         null,
+                        null,
+                        stoppingToken);
+                    break;
+                }
+
+                case BackgroundJobTypes.PixaiTag:
+                {
+                    var taggingService = scope.ServiceProvider.GetRequiredService<IAutoTaggingService>();
+                    var request = string.IsNullOrWhiteSpace(job.PayloadJson)
+                        ? new RunAutoTaggingJobRequest()
+                        : JsonSerializer.Deserialize<RunAutoTaggingJobRequest>(job.PayloadJson, JsonOptions)
+                          ?? new RunAutoTaggingJobRequest();
+
+                    var result = await taggingService.RunTaggingAsync(request, reporter, jobCts.Token);
+                    var samples = result.Errors
+                        .Select(e => new BackgroundJobErrorSample { ItemKey = e.FilePath, Reason = e.Reason })
+                        .ToList();
+
+                    await CompleteJobAsync(
+                        db,
+                        jobId,
+                        result.FailedIllustrations > 0 ? BackgroundJobStatuses.CompletedWithErrors : BackgroundJobStatuses.Completed,
+                        result.TotalCandidates,
+                        result.ProcessedIllustrations,
+                        result.TaggedIllustrations,
+                        result.FailedIllustrations,
+                        result.SkippedIllustrations,
+                        JsonSerializer.Serialize(result, JsonOptions),
+                        samples.Count > 0 ? JsonSerializer.Serialize(samples, JsonOptions) : null,
                         null,
                         stoppingToken);
                     break;

@@ -26,6 +26,91 @@
       </template>
     </PageHeader>
 
+    <Panel
+      :title="t('import.autoTagTitle')"
+      :eyebrow="t('import.autoTagEyebrow')"
+      :description="t('import.autoTagDesc')"
+    >
+      <template #actions>
+        <div class="flex items-center gap-2">
+          <UBadge
+            v-if="taggingStatus"
+            :label="taggingStatus.isReady ? t('import.modelReady') : t('import.modelNotReady')"
+            :color="taggingStatus.isReady ? 'success' : 'warning'"
+            variant="soft"
+          />
+          <UButton
+            :label="t('import.runAutoTag')"
+            icon="i-heroicons-sparkles"
+            color="primary"
+            :loading="startingAutoTag"
+            :disabled="!taggingStatus?.isReady || hasActivePixaiTag"
+            @click="startAutoTagJob"
+          />
+        </div>
+      </template>
+
+      <div v-if="taggingStatus" class="space-y-4">
+        <div class="grid gap-3 md:grid-cols-4">
+          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p class="flat-kicker text-[10px]">{{ t('import.providerLabel') }}</p>
+            <p class="mt-1 font-mono text-sm font-semibold" style="color: var(--app-ink);">
+              {{ taggingStatus.providerName }} ({{ taggingStatus.modelVersion }})
+            </p>
+            <p class="mt-0.5 text-[11px]" style="color: var(--app-muted);">{{ taggingStatus.executionProvider }}</p>
+          </div>
+          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p class="flat-kicker text-[10px]">{{ t('import.pendingAutoTag') }}</p>
+            <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
+              {{ taggingStatus.pendingAutoTagCount.toLocaleString() }}
+            </p>
+          </div>
+          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p class="flat-kicker text-[10px]">{{ t('import.untaggedLabel') }}</p>
+            <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
+              {{ taggingStatus.untaggedCount.toLocaleString() }}
+            </p>
+          </div>
+          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p class="flat-kicker text-[10px]">{{ t('import.externalLlmLabel') }}</p>
+            <p class="mt-1 text-sm font-medium" style="color: var(--app-ink-2);">
+              {{ taggingStatus.externalLlmEnabled ? `${taggingStatus.externalLlmProtocol} (${taggingStatus.externalLlmModel || '-'})` : t('import.externalLlmReserved') }}
+            </p>
+          </div>
+        </div>
+
+        <UAlert
+          v-if="!taggingStatus.isReady && taggingStatus.reason"
+          :title="t('import.modelNotReady')"
+          :description="taggingStatus.reason"
+          color="warning"
+          variant="soft"
+        />
+
+        <div class="grid gap-3 md:grid-cols-4">
+          <UFormField :label="t('import.batchLimitLabel')">
+            <UInput v-model="autoTagForm.maxItemsInput" type="number" min="1" :placeholder="t('import.batchLimitPlaceholder')" />
+          </UFormField>
+          <UFormField :label="t('import.generalThreshold')">
+            <UInput v-model="autoTagForm.generalThreshold" type="number" min="0.05" max="0.95" step="0.05" />
+          </UFormField>
+          <UFormField :label="t('import.characterThreshold')">
+            <UInput v-model="autoTagForm.characterThreshold" type="number" min="0.05" max="0.95" step="0.05" />
+          </UFormField>
+          <div class="flex flex-col justify-end gap-1.5">
+            <label class="flex cursor-pointer items-center gap-2 text-xs" style="color: var(--app-ink-2);">
+              <input v-model="autoTagForm.onlyUntagged" type="checkbox" class="rounded">
+              <span>{{ t('import.onlyUntaggedOption') }}</span>
+            </label>
+            <label class="flex cursor-pointer items-center gap-2 text-xs" style="color: var(--app-ink-2);">
+              <input v-model="autoTagForm.forceRetag" type="checkbox" class="rounded">
+              <span>{{ t('import.forceRetagOption') }}</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </Panel>
+
     <div class="grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
       <Panel
         :title="t('import.statusTitle')"
@@ -108,7 +193,7 @@
         :eyebrow="t('import.resultEyebrow')"
         :description="t('import.resultDesc')"
       >
-        <div v-if="selectedJob && (parsedImportResult || parsedMissingResult || selectedJob.errorSamples.length)" class="space-y-4">
+        <div v-if="selectedJob && (parsedImportResult || parsedMissingResult || parsedAutoTagResult || selectedJob.errorSamples.length)" class="space-y-4">
           <div v-if="parsedImportResult" class="grid gap-3 md:grid-cols-2">
             <StatCard icon="i-heroicons-sparkles" :label="t('import.newIllustrations')" :value="parsedImportResult.newIllustrations" color="green" />
             <StatCard icon="i-heroicons-document-plus" :label="t('import.newFiles')" :value="parsedImportResult.newFiles" color="blue" />
@@ -127,6 +212,20 @@
             <StatCard icon="i-heroicons-document-magnifying-glass" :label="t('import.totalScanned')" :value="parsedMissingResult.totalScanned" color="blue" />
             <StatCard icon="i-heroicons-exclamation-triangle" :label="t('import.newlyMissing')" :value="parsedMissingResult.newlyMissing" color="red" />
             <StatCard icon="i-heroicons-check-circle" :label="t('import.newlyFound')" :value="parsedMissingResult.newlyFound" color="green" />
+          </div>
+
+          <div v-else-if="parsedAutoTagResult" class="grid gap-3 md:grid-cols-2">
+            <StatCard icon="i-heroicons-sparkles" :label="t('import.taggedIllustrations')" :value="parsedAutoTagResult.taggedIllustrations" color="green" />
+            <StatCard icon="i-heroicons-tag" :label="t('import.tagLinksAdded')" :value="parsedAutoTagResult.tagLinksAdded" color="blue" />
+            <StatCard icon="i-heroicons-plus-circle" :label="t('import.newTagsCreated')" :value="parsedAutoTagResult.newTagsCreated" color="amber" />
+            <StatCard icon="i-heroicons-minus-circle" :label="t('import.skippedIllustrations')" :value="parsedAutoTagResult.skippedIllustrations" color="orange" />
+            <StatCard
+              v-if="parsedAutoTagResult.failedIllustrations"
+              icon="i-heroicons-exclamation-triangle"
+              :label="t('import.failedIllustrations')"
+              :value="parsedAutoTagResult.failedIllustrations"
+              color="red"
+            />
           </div>
 
           <div
@@ -205,25 +304,37 @@
 
 <script setup lang="ts">
 import type {
+  AutoTaggingJobResultDto,
+  AutoTaggingStatusDto,
   BackgroundJobDto,
   BackgroundJobStatus,
   ImportResult,
   PagedResult,
+  RunAutoTaggingJobRequest,
   ScanMissingResultDto,
 } from '~/types/api'
 import { formatDate } from '~/utils/format'
 
 const { t } = useI18n()
 const { post, get } = useApi()
-const { refreshActiveJobs } = useActiveJobs()
+const { activeJobs, refreshActiveJobs } = useActiveJobs()
 const toast = useToast()
 
 const startingImport = ref(false)
 const startingMissingScan = ref(false)
+const startingAutoTag = ref(false)
 const cancelling = ref(false)
 const loadingHistory = ref(false)
 const jobs = ref<BackgroundJobDto[]>([])
 const selectedJob = ref<BackgroundJobDto | null>(null)
+const taggingStatus = ref<AutoTaggingStatusDto | null>(null)
+const autoTagForm = reactive({
+  maxItemsInput: '',
+  generalThreshold: '0.30',
+  characterThreshold: '0.45',
+  onlyUntagged: false,
+  forceRetag: false,
+})
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
 const hasActiveImport = computed(() =>
@@ -231,6 +342,9 @@ const hasActiveImport = computed(() =>
 )
 const hasActiveMissingScan = computed(() =>
   jobs.value.some(j => j.jobType === 'missing-scan' && isJobActive(j.status)),
+)
+const hasActivePixaiTag = computed(() =>
+  jobs.value.some(j => j.jobType === 'pixai-tag' && isJobActive(j.status)),
 )
 
 const jobStatusLabel = computed(() =>
@@ -268,6 +382,17 @@ const parsedMissingResult = computed<ScanMissingResultDto | null>(() => {
   }
 })
 
+const parsedAutoTagResult = computed<AutoTaggingJobResultDto | null>(() => {
+  if (!selectedJob.value || selectedJob.value.jobType !== 'pixai-tag' || !selectedJob.value.resultSummaryJson) {
+    return null
+  }
+  try {
+    return JSON.parse(selectedJob.value.resultSummaryJson) as AutoTaggingJobResultDto
+  } catch {
+    return null
+  }
+})
+
 function isJobActive(status: BackgroundJobStatus) {
   return status === 'queued' || status === 'running'
 }
@@ -290,6 +415,21 @@ function badgeColorFor(status: BackgroundJobStatus) {
       return 'primary'
     default:
       return 'neutral'
+  }
+}
+
+async function loadTaggingStatus() {
+  try {
+    const status = await get<AutoTaggingStatusDto>('/api/tagging/status')
+    taggingStatus.value = status
+    if (status.categoryThresholds.general !== undefined) {
+      autoTagForm.generalThreshold = String(status.categoryThresholds.general)
+    }
+    if (status.categoryThresholds.character !== undefined) {
+      autoTagForm.characterThreshold = String(status.categoryThresholds.character)
+    }
+  } catch {
+    // Keep silent if backend is offline
   }
 }
 
@@ -333,6 +473,35 @@ async function startJob(type: 'import' | 'missing-scan') {
   }
 }
 
+async function startAutoTagJob() {
+  startingAutoTag.value = true
+  try {
+    const parsedMax = Number(autoTagForm.maxItemsInput)
+    const generalVal = Number(autoTagForm.generalThreshold)
+    const characterVal = Number(autoTagForm.characterThreshold)
+
+    const body: RunAutoTaggingJobRequest = {
+      onlyUntagged: autoTagForm.onlyUntagged,
+      forceRetag: autoTagForm.forceRetag,
+      maxItems: Number.isFinite(parsedMax) && parsedMax > 0 ? Math.floor(parsedMax) : undefined,
+      categoryThresholds: {
+        ...(Number.isFinite(generalVal) && generalVal > 0 ? { general: generalVal } : {}),
+        ...(Number.isFinite(characterVal) && characterVal > 0 ? { character: characterVal } : {}),
+      },
+    }
+
+    const job = await post<BackgroundJobDto>('/api/tagging/jobs', body)
+    selectedJob.value = job
+    jobs.value = [job, ...jobs.value.filter(j => j.id !== job.id)]
+    await refreshActiveJobs()
+    ensurePolling()
+  } catch {
+    toast.add({ title: t('import.failedStartToast'), color: 'error' })
+  } finally {
+    startingAutoTag.value = false
+  }
+}
+
 async function cancelSelectedJob() {
   if (!selectedJob.value) return
   cancelling.value = true
@@ -369,11 +538,12 @@ function ensurePolling() {
           if (refreshed.status === 'completed' || refreshed.status === 'completed_with_errors') {
             toast.add({ title: t('import.completedToast'), color: 'success' })
           }
+          void loadTaggingStatus()
         }
       }
 
-      await refreshActiveJobs()
-      if (!res.items.some(j => isJobActive(j.status))) {
+      activeJobs.value = res.items.filter(j => isJobActive(j.status))
+      if (!activeJobs.value.length) {
         stopPolling()
       }
     } catch {
@@ -390,7 +560,7 @@ function stopPolling() {
 }
 
 onMounted(() => {
-  void loadJobs()
+  void Promise.all([loadJobs(), loadTaggingStatus()])
 })
 
 onUnmounted(stopPolling)

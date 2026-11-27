@@ -44,7 +44,9 @@ public class StorageService : IStorageService
                 RootDirectory = root.RootDirectory,
                 FileCount = stat?.FileCount ?? 0,
                 MissingFileCount = stat?.MissingFileCount ?? 0,
-                IsConfigured = true
+                IsConfigured = true,
+                IsOnline = _storagePathResolver.IsRootOnline(root),
+                IsReadOnly = root.ReadOnly
             });
         }
 
@@ -62,7 +64,9 @@ public class StorageService : IStorageService
                     RootDirectory = string.Empty,
                     FileCount = stat.FileCount,
                     MissingFileCount = stat.MissingFileCount,
-                    IsConfigured = false
+                    IsConfigured = false,
+                    IsOnline = false,
+                    IsReadOnly = false
                 });
             }
         }
@@ -100,6 +104,11 @@ public class StorageService : IStorageService
             cancellationToken.ThrowIfCancellationRequested();
             var file = files[i];
             var rootName = !string.IsNullOrWhiteSpace(file.RootName) ? file.RootName : file.Illustration.Source;
+            if (!_storagePathResolver.IsRootOnline(rootName))
+            {
+                continue;
+            }
+
             var rootDir = _storagePathResolver.ResolveRootDirectory(rootName);
             if (string.IsNullOrWhiteSpace(rootDir))
             {

@@ -5,6 +5,8 @@ public class StorageRoot
     public string Name { get; set; } = string.Empty; // 标识，比如 local1 / nas1
     public string RootDirectory { get; set; } = string.Empty; // 物理目录
     public string? ThumbnailsDirectory { get; set; } // 可单独为该根配置缩略图目录
+    public bool ReadOnly { get; set; } // 容器 :ro 只读挂载时禁用物理删除
+    public string? SentinelFile { get; set; } // 可选哨兵文件（如 .im-root），防止空挂载误标全库缺失
 }
 
 public class StorageRootOptions

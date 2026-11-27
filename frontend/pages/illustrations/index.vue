@@ -200,6 +200,8 @@
       </button>
       <button v-if="showFavorites" type="button" class="filter-chip" @click="showFavorites = false">{{ t('gallery.quick.favorites') }} <span class="filter-chip-x">x</span></button>
       <button v-if="showUntagged" type="button" class="filter-chip" @click="showUntagged = false">{{ t('gallery.quick.untagged') }} <span class="filter-chip-x">x</span></button>
+      <button v-if="showNotAutoTagged" type="button" class="filter-chip" @click="showNotAutoTagged = false">{{ t('gallery.chips.notAutoTagged') }} <span class="filter-chip-x">x</span></button>
+      <button v-if="selectedRating" type="button" class="filter-chip" @click="selectedRating = ''">{{ ratingLabel(selectedRating) }} <span class="filter-chip-x">x</span></button>
       <button v-if="showUnattributed" type="button" class="filter-chip" @click="showUnattributed = false">{{ t('gallery.chips.unattributed') }} <span class="filter-chip-x">x</span></button>
       <button v-if="showMultiFile" type="button" class="filter-chip" @click="showMultiFile = false">{{ t('gallery.quick.multiFile') }} <span class="filter-chip-x">x</span></button>
       <button v-if="showMissing" type="button" class="filter-chip" @click="showMissing = false">{{ t('gallery.chips.missing') }} <span class="filter-chip-x">x</span></button>
@@ -335,12 +337,14 @@
       :author-options="authorOptions"
       @clear="clearSelection"
       @bulk="runBulk"
+      @auto-tag="runAutoTagBulk"
     />
 
     <GalleryFilterDrawer
       v-model:open="filtersOpen"
       v-model:selected-orientation="selectedOrientation"
       v-model:selected-resolution="selectedResolution"
+      v-model:selected-rating="selectedRating"
       v-model:min-width-input="minWidthInput"
       v-model:min-height-input="minHeightInput"
       v-model:selected-tags="selectedTags"
@@ -352,12 +356,14 @@
       v-model:author-search="authorSearch"
       v-model:show-favorites="showFavorites"
       v-model:show-untagged="showUntagged"
+      v-model:show-not-auto-tagged="showNotAutoTagged"
       v-model:show-unattributed="showUnattributed"
       v-model:show-multi-file="showMultiFile"
       v-model:show-missing="showMissing"
       v-model:show-duplicates="showDuplicates"
       :orientation-options="orientationOptions"
       :resolution-presets="resolutionPresets"
+      :rating-options="ratingOptions"
       :extension-options="extensionOptions"
       :category-options="categoryOptions"
       :tag-options="tagOptions"
@@ -365,6 +371,7 @@
       :selected-extensions="selectedExtensions"
       @toggle-orientation="toggleOrientation"
       @toggle-resolution="toggleResolution"
+      @toggle-rating="toggleRating"
       @toggle-extension="toggleExtension"
       @clear="clearFilters"
     />
@@ -417,6 +424,7 @@ interface TimelineMonthGroup {
 const toast = useToast()
 const { t, locale } = useI18n()
 const { put, post } = useApi()
+const { refreshActiveJobs } = useActiveJobs()
 const now = new Date()
 
 const filtersOpen = ref(false)
@@ -467,14 +475,17 @@ const {
   selectedExtensions,
   showFavorites,
   showUntagged,
+  showNotAutoTagged,
   showUnattributed,
   showMultiFile,
   showMissing,
   showDuplicates,
+  selectedRating,
   tagSearch,
   authorSearch,
   orientationOptions,
   resolutionPresets,
+  ratingOptions,
   sourceOptions,
   categoryOptions,
   tagOptions,
@@ -485,8 +496,10 @@ const {
   authorLabel,
   orientationLabel,
   resolutionLabel,
+  ratingLabel,
   toggleOrientation,
   toggleResolution,
+  toggleRating,
   toggleExtension,
   addTagFilter,
   removeTag,
@@ -681,6 +694,26 @@ async function runBulk(action: BulkIllustrationAction) {
     bulkTagIds.value = []
     bulkAuthorIds.value = []
     await refreshAll()
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+async function runAutoTagBulk() {
+  if (!selectedIds.value.length) return
+  bulkBusy.value = true
+  try {
+    await post('/api/tagging/jobs', {
+      illustrationIds: selectedIds.value,
+      forceRetag: true,
+    })
+    await refreshActiveJobs()
+    toast.add({
+      title: t('gallery.selection.autoTagQueuedTitle'),
+      description: t('gallery.selection.autoTagQueuedDesc', { count: selectedIds.value.length }),
+      color: 'success',
+    })
+    selectedIds.value = []
   } finally {
     bulkBusy.value = false
   }

@@ -12,6 +12,7 @@ export type GalleryViewMode = 'timeline' | 'mosaic'
 export type GalleryDensity = 'comfortable' | 'dense'
 export type GalleryOrientation = '' | 'landscape' | 'portrait' | 'square'
 export type GalleryResolutionPreset = '' | 'low' | 'hd' | '2k' | '4k'
+export type GalleryRating = '' | 'general' | 'sensitive' | 'questionable' | 'explicit' | 'unrated'
 
 export function useGalleryFilters(options: {
   onFilterChanged: () => void
@@ -27,6 +28,7 @@ export function useGalleryFilters(options: {
   const validViewModes = new Set<GalleryViewMode>(['timeline', 'mosaic'])
   const validDensity = new Set<GalleryDensity>(['comfortable', 'dense'])
   const validOrientations = new Set<GalleryOrientation>(['landscape', 'portrait', 'square'])
+  const validRatings = new Set<GalleryRating>(['general', 'sensitive', 'questionable', 'explicit', 'unrated'])
   const extensionOptions = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 
   const cursor = ref(new Date(now.getFullYear(), now.getMonth(), 1))
@@ -50,10 +52,12 @@ export function useGalleryFilters(options: {
   const selectedExtensions = ref<string[]>([])
   const showFavorites = ref(false)
   const showUntagged = ref(false)
+  const showNotAutoTagged = ref(false)
   const showUnattributed = ref(false)
   const showMultiFile = ref(false)
   const showMissing = ref(false)
   const showDuplicates = ref(false)
+  const selectedRating = ref<GalleryRating>('')
 
   const tagSearch = ref('')
   const debouncedTagSearch = ref('')
@@ -79,6 +83,14 @@ export function useGalleryFilters(options: {
     { value: '2k' as const, label: t('gallery.quick.res2k'), minLongEdge: 2560, maxLongEdge: undefined },
     { value: '4k' as const, label: t('gallery.quick.res4k'), minLongEdge: 3840, maxLongEdge: undefined },
     { value: 'low' as const, label: t('gallery.quick.low'), minLongEdge: undefined, maxLongEdge: 1199 },
+  ])
+
+  const ratingOptions = computed(() => [
+    { value: 'general' as const, label: t('gallery.ratings.general') },
+    { value: 'sensitive' as const, label: t('gallery.ratings.sensitive') },
+    { value: 'questionable' as const, label: t('gallery.ratings.questionable') },
+    { value: 'explicit' as const, label: t('gallery.ratings.explicit') },
+    { value: 'unrated' as const, label: t('gallery.ratings.unrated') },
   ])
 
   const { data: roots } = useLazyFetch<StorageRootStatDto[]>('/api/storage-roots')
@@ -147,10 +159,12 @@ export function useGalleryFilters(options: {
       selectedExtensions.value.length > 0,
       showFavorites.value,
       showUntagged.value,
+      showNotAutoTagged.value,
       showUnattributed.value,
       showMultiFile.value,
       showMissing.value,
       showDuplicates.value,
+      Boolean(selectedRating.value),
     ].filter(Boolean).length,
   )
 
@@ -170,6 +184,8 @@ export function useGalleryFilters(options: {
     minHeight: minHeight.value || undefined,
     extensions: selectedExtensions.value.length ? selectedExtensions.value : undefined,
     untagged: showUntagged.value || undefined,
+    autoTagged: showNotAutoTagged.value ? false : undefined,
+    rating: selectedRating.value || undefined,
     unattributed: showUnattributed.value || undefined,
     hasMultipleFiles: showMultiFile.value || undefined,
     hasMissingFiles: showMissing.value || undefined,
@@ -190,6 +206,14 @@ export function useGalleryFilters(options: {
 
   function resolutionLabel(value: GalleryResolutionPreset) {
     return resolutionPresets.value.find(preset => preset.value === value)?.label || value
+  }
+
+  function ratingLabel(value: GalleryRating) {
+    return ratingOptions.value.find(opt => opt.value === value)?.label || value
+  }
+
+  function toggleRating(value: Exclude<GalleryRating, ''>) {
+    selectedRating.value = selectedRating.value === value ? '' : value
   }
 
   function toggleOrientation(value: Exclude<GalleryOrientation, ''>) {
@@ -242,10 +266,12 @@ export function useGalleryFilters(options: {
     selectedExtensions.value = []
     showFavorites.value = false
     showUntagged.value = false
+    showNotAutoTagged.value = false
     showUnattributed.value = false
     showMultiFile.value = false
     showMissing.value = false
     showDuplicates.value = false
+    selectedRating.value = ''
   }
 
   function buildRouteQuery() {
@@ -267,6 +293,8 @@ export function useGalleryFilters(options: {
       ...(selectedExtensions.value.length ? { extensions: selectedExtensions.value } : {}),
       ...(showFavorites.value ? { isFavorite: 'true' } : {}),
       ...(showUntagged.value ? { untagged: 'true' } : {}),
+      ...(showNotAutoTagged.value ? { autoTagged: 'false' } : {}),
+      ...(selectedRating.value ? { rating: selectedRating.value } : {}),
       ...(showUnattributed.value ? { unattributed: 'true' } : {}),
       ...(showMultiFile.value ? { hasMultipleFiles: 'true' } : {}),
       ...(showMissing.value ? { hasMissingFiles: 'true' } : {}),
@@ -338,6 +366,9 @@ export function useGalleryFilters(options: {
     selectedExtensions.value = readQueryArray(route.query.extensions)
     showFavorites.value = readQueryBoolean(route.query.isFavorite)
     showUntagged.value = readQueryBoolean(route.query.untagged)
+    showNotAutoTagged.value = readQueryString(route.query.autoTagged) === 'false'
+    const nextRating = readQueryString(route.query.rating, '') as GalleryRating
+    selectedRating.value = validRatings.has(nextRating) ? nextRating : ''
     showUnattributed.value = readQueryBoolean(route.query.unattributed)
     showMultiFile.value = readQueryBoolean(route.query.hasMultipleFiles)
     showMissing.value = readQueryBoolean(route.query.hasMissingFiles)
@@ -398,10 +429,12 @@ export function useGalleryFilters(options: {
     selectedExtensions,
     showFavorites,
     showUntagged,
+    showNotAutoTagged,
     showUnattributed,
     showMultiFile,
     showMissing,
     showDuplicates,
+    selectedRating,
   ], () => {
     if (isApplyingRouteQuery) return
     options.onFilterChanged()
@@ -445,14 +478,17 @@ export function useGalleryFilters(options: {
     selectedExtensions,
     showFavorites,
     showUntagged,
+    showNotAutoTagged,
     showUnattributed,
     showMultiFile,
     showMissing,
     showDuplicates,
+    selectedRating,
     tagSearch,
     authorSearch,
     orientationOptions,
     resolutionPresets,
+    ratingOptions,
     sourceOptions,
     categoryOptions,
     tagOptions,
@@ -463,8 +499,10 @@ export function useGalleryFilters(options: {
     authorLabel,
     orientationLabel,
     resolutionLabel,
+    ratingLabel,
     toggleOrientation,
     toggleResolution,
+    toggleRating,
     toggleExtension,
     addTagFilter,
     removeTag,

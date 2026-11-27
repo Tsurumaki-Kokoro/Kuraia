@@ -10,6 +10,7 @@ using IllustrationManagerBackend.Services.Illustrations;
 using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Stats;
 using IllustrationManagerBackend.Services.Storage;
+using IllustrationManagerBackend.Services.Tagging;
 using IllustrationManagerBackend.Services.Tags;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +18,7 @@ namespace IllustrationManagerBackend;
 
 public class Program
 {
-    public static void Main(string[] args)
+    public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
 
@@ -49,6 +50,10 @@ public class Program
         builder.Services.Configure<StorageRootOptions>(
             builder.Configuration.GetSection(StorageRootOptions.SectionName));
 
+        // 自动打标配置（PixAI ONNX + 预留外部 LLM 容器配置）
+        builder.Services.Configure<AutoTaggingOptions>(
+            builder.Configuration.GetSection(AutoTaggingOptions.SectionName));
+
         // 统一路径服务：缩略图写入 ThumbnailRoot，原图根目录统一解析
         builder.Services.AddSingleton<IThumbnailPathService, ThumbnailPathService>();
         builder.Services.AddSingleton<IStoragePathResolver, StoragePathResolver>();
@@ -79,7 +84,21 @@ public class Program
         builder.Services.AddScoped<IStorageService, StorageService>();
         builder.Services.AddScoped<IStatsService, StatsService>();
 
+        // 自动打标 Provider 与编排服务
+        builder.Services.AddHttpClient(HttpAutoTaggerProvider.HttpClientName);
+        builder.Services.AddSingleton<IAutoTaggerProvider, PixaiOnnxTaggerProvider>();
+        builder.Services.AddSingleton<IAutoTaggerProvider, HttpAutoTaggerProvider>();
+        builder.Services.AddSingleton<IAutoTaggerProviderResolver, AutoTaggerProviderResolver>();
+        builder.Services.AddScoped<IAutoTaggingService, AutoTaggingService>();
+
         var app = builder.Build();
+
+        if (app.Configuration.GetValue<bool>("Database:AutoMigrate"))
+        {
+            using var scope = app.Services.CreateScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await dbContext.Database.MigrateAsync();
+        }
 
         // Configure the HTTP request pipeline.
         if (app.Environment.IsDevelopment())
@@ -88,7 +107,10 @@ public class Program
         }
 
         app.UseCors();
-        app.UseHttpsRedirection();
+        if (app.Configuration.GetValue("UseHttpsRedirection", app.Environment.IsDevelopment()))
+        {
+            app.UseHttpsRedirection();
+        }
 
         app.MapControllers();
         app.MapHealthChecks("/health");

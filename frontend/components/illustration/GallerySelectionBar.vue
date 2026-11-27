@@ -27,6 +27,7 @@
       <UButton icon="i-heroicons-user-plus" :label="t('gallery.selection.addAuthors')" color="neutral" variant="outline" size="sm" :disabled="!bulkAuthorIds.length || bulkBusy" @click="() => { emit('bulk', 'add-authors') }" />
       <UButton icon="i-heroicons-star-solid" :label="t('gallery.selection.favorite')" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="() => { emit('bulk', 'favorite') }" />
       <UButton icon="i-heroicons-star" :label="t('gallery.selection.unfavorite')" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="() => { emit('bulk', 'unfavorite') }" />
+      <UButton icon="i-heroicons-sparkles" :label="t('gallery.selection.autoTag')" color="primary" variant="soft" size="sm" :loading="bulkBusy" @click="() => { emit('autoTag') }" />
       <UButton icon="i-heroicons-trash" :label="t('gallery.selection.trash')" color="error" variant="outline" size="sm" :loading="bulkBusy" @click="() => { emit('bulk', 'trash') }" />
     </div>
   </section>
@@ -50,6 +51,7 @@ defineProps<{
 const emit = defineEmits<{
   clear: []
   bulk: [action: BulkIllustrationAction]
+  autoTag: []
 }>()
 
 const { t } = useI18n()

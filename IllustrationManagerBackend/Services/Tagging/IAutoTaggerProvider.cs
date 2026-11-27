@@ -3,7 +3,9 @@ namespace IllustrationManagerBackend.Services.Tagging;
 public sealed record AutoTaggingInput(
     Guid IllustrationId,
     string PhysicalFilePath,
-    float ConfidenceThreshold = 0.35f);
+    float ConfidenceThreshold = 0.35f,
+    IReadOnlyDictionary<string, float>? CategoryThresholds = null,
+    int? MaxTags = null);
 
 public sealed record PredictedTag(
     string Name,
@@ -15,15 +17,45 @@ public sealed record AutoTaggingOutput(
     string? Rating = null,
     string? Caption = null);
 
+public sealed record AutoTaggerProviderStatus(
+    string ProviderName,
+    string ModelVersion,
+    bool IsReady,
+    string? Reason,
+    string? ModelPath,
+    string ExecutionProvider);
+
 /// <summary>
-/// 自动打标模型提供方统一抽象，同时兼容进程内 ONNX 与外部 Ollama 视觉模型容器。
+/// 自动打标模型提供方统一抽象，同时兼容进程内 ONNX 与外部 Ollama/OpenAI 视觉模型容器。
 /// </summary>
 public interface IAutoTaggerProvider
 {
     string ProviderName { get; }
     string ModelVersion { get; }
 
+    AutoTaggerProviderStatus GetStatus();
+
     Task<AutoTaggingOutput> PredictAsync(
         AutoTaggingInput input,
         CancellationToken cancellationToken = default);
+
+    Task<AutoTaggerProviderStatus> GetStatusAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(GetStatus());
+
+    /// <summary>
+    /// 任务结束后释放大模型权重与临时缓冲，避免长期常驻占用数 GB 内存。
+    /// </summary>
+    void ReleaseResources() { }
+
+    Task ReleaseResourcesAsync(CancellationToken cancellationToken = default)
+    {
+        ReleaseResources();
+        return Task.CompletedTask;
+    }
+}
+
+public interface IAutoTaggerProviderResolver
+{
+    IAutoTaggerProvider Resolve(string? providerName = null);
+    IReadOnlyList<AutoTaggerProviderStatus> GetAllStatuses();
 }

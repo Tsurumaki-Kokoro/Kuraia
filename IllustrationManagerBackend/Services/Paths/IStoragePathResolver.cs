@@ -13,6 +13,21 @@ public interface IStoragePathResolver
     IReadOnlyList<StorageRoot> GetConfiguredRoots();
 
     /// <summary>
+    /// 判断指定存储根当前是否在线（目录存在且若配置了 SentinelFile 则哨兵文件存在）。
+    /// </summary>
+    bool IsRootOnline(StorageRoot root);
+
+    /// <summary>
+    /// 判断指定存储根名称当前是否在线。
+    /// </summary>
+    bool IsRootOnline(string? rootName);
+
+    /// <summary>
+    /// 判断指定存储根是否标记为只读（或底层目录不可写）。
+    /// </summary>
+    bool IsRootReadOnly(string? rootName);
+
+    /// <summary>
     /// 根据存储根名称解析物理根目录；当未配置多根或根名称为空时按兼容规则回退。
     /// </summary>
     string? ResolveRootDirectory(string? rootName);

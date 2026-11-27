@@ -26,6 +26,14 @@
       <template #actions>
         <UButton to="/illustrations" :label="t('common.back')" color="neutral" variant="outline" />
         <UButton
+          :label="t('detail.autoTag')"
+          icon="i-heroicons-sparkles"
+          color="primary"
+          variant="soft"
+          :loading="autoTagging"
+          @click="runAutoTag"
+        />
+        <UButton
           :label="illustration.isFavorite ? t('detail.favorited') : t('detail.favorite')"
           :icon="illustration.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'"
           :color="illustration.isFavorite ? 'warning' : 'neutral'"
@@ -36,6 +44,7 @@
       <template #meta>
         <UBadge variant="soft" color="neutral" :label="t('detail.createdMeta', { date: formatDateShort(illustration.createdAt) })" />
         <UBadge variant="soft" color="neutral" :label="t('detail.filesMeta', { count: illustration.files.length })" />
+        <UBadge v-if="illustration.rating" variant="soft" color="info" :label="t(`gallery.ratings.${illustration.rating}`)" />
         <UBadge v-if="illustration.isDeleted" variant="soft" color="error" :label="t('detail.deletedBadge')" />
       </template>
     </PageHeader>
@@ -133,9 +142,9 @@
           <UBadge
             v-for="tag in illustration.tags"
             :key="tag.id"
-            :label="tag.category ? `${tag.name} · ${tag.category}` : tag.name"
+            :label="formatTagChipLabel(tag)"
             size="md"
-            color="neutral"
+            :color="tag.source === 'ai' ? 'info' : 'neutral'"
             variant="soft"
           >
             <template #trailing>
@@ -368,6 +377,31 @@ async function toggleFavorite() {
   if (!illustration.value) return
   await put(`/api/illustrations/${id}`, { isFavorite: !illustration.value.isFavorite })
   illustration.value.isFavorite = !illustration.value.isFavorite
+}
+
+const autoTagging = ref(false)
+const { refreshActiveJobs } = useActiveJobs()
+
+function formatTagChipLabel(tag: { name: string; category?: string; source?: string; confidence?: number }) {
+  const base = tag.category ? `${tag.name} · ${tag.category}` : tag.name
+  if (tag.source === 'ai' && typeof tag.confidence === 'number') {
+    return `${base} (${Math.round(tag.confidence * 100)}%)`
+  }
+  return base
+}
+
+async function runAutoTag() {
+  autoTagging.value = true
+  try {
+    await post('/api/tagging/jobs', {
+      illustrationIds: [id],
+      forceRetag: true,
+    })
+    await refreshActiveJobs()
+    toast.add({ title: t('detail.autoTagQueued'), color: 'success' })
+  } finally {
+    autoTagging.value = false
+  }
 }
 
 watch(tagToAdd, async (tagId) => {

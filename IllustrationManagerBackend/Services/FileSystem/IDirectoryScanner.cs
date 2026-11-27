@@ -1,8 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using IllustrationManagerBackend.Services.Paths;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using IllustrationManagerBackend.Configuration;
 
 namespace IllustrationManagerBackend.Services.FileSystem;
 
@@ -14,37 +13,32 @@ public interface IDirectoryScanner
 public class DirectoryScanner : IDirectoryScanner
 {
     private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"];
+    private static readonly StringComparison PathComparison = OperatingSystem.IsLinux()
+        ? StringComparison.Ordinal
+        : StringComparison.OrdinalIgnoreCase;
 
     private readonly ILogger<DirectoryScanner> _logger;
-    private readonly StorageRootOptions _rootOptions;
-    private readonly StorageOptions _storageOptions;
+    private readonly IStoragePathResolver _storagePathResolver;
 
     public DirectoryScanner(
         ILogger<DirectoryScanner> logger,
-        IOptions<StorageRootOptions> rootOptions,
-        IOptions<StorageOptions> storageOptions)
+        IStoragePathResolver storagePathResolver)
     {
         _logger = logger;
-        _rootOptions = rootOptions.Value;
-        _storageOptions = storageOptions.Value;
+        _storagePathResolver = storagePathResolver;
     }
 
     public async IAsyncEnumerable<FileInfoModel> ScanAllRootsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // 如果配置了 StorageRoots，则以其为准；否则退回到单 RootDirectory
-        if (_rootOptions.Roots.Count > 0)
+        foreach (var root in _storagePathResolver.GetConfiguredRoots())
         {
-            foreach (var root in _rootOptions.Roots)
+            if (!_storagePathResolver.IsRootOnline(root))
             {
-                await foreach (var file in ScanRootAsync(root.Name, root.RootDirectory, cancellationToken))
-                {
-                    yield return file;
-                }
+                _logger.LogWarning("Skipping offline storage root {RootName} at {RootDirectory}.", root.Name, root.RootDirectory);
+                continue;
             }
-        }
-        else if (!string.IsNullOrWhiteSpace(_storageOptions.RootDirectory))
-        {
-            await foreach (var file in ScanRootAsync(_storageOptions.DefaultRootName ?? "default", _storageOptions.RootDirectory, cancellationToken))
+
+            await foreach (var file in ScanRootAsync(root.Name, root.RootDirectory, cancellationToken))
             {
                 yield return file;
             }
@@ -55,7 +49,6 @@ public class DirectoryScanner : IDirectoryScanner
     {
         if (string.IsNullOrWhiteSpace(rootDirectory) || !Directory.Exists(rootDirectory))
         {
-            // _logger.LogWarning("Root directory {RootName} path {RootDirectory} does not exist.", rootName, rootDirectory);
             yield break;
         }
 
@@ -71,7 +64,7 @@ public class DirectoryScanner : IDirectoryScanner
                 continue;
 
             var fullPath = file.FullName;
-            if (!fullPath.StartsWith(rootFullPath, StringComparison.OrdinalIgnoreCase))
+            if (!fullPath.StartsWith(rootFullPath, PathComparison))
             {
                 continue;
             }

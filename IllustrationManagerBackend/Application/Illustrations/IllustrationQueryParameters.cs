@@ -23,6 +23,8 @@ public class IllustrationQueryParameters
     public bool? HasDuplicates { get; set; }
     public bool? Untagged { get; set; }
     public bool? Unattributed { get; set; }
+    public string? Rating { get; set; } // "general" | "sensitive" | "questionable" | "explicit" | "unrated"
+    public bool? AutoTagged { get; set; }
     public string? Orientation { get; set; } // "landscape" | "portrait" | "square"
     public int? MinLongEdge { get; set; }
     public int? MaxLongEdge { get; set; }

@@ -5,6 +5,14 @@ namespace IllustrationManagerBackend.Services.Paths;
 
 public class StoragePathResolver : IStoragePathResolver
 {
+    private static readonly StringComparison PathComparison = OperatingSystem.IsLinux()
+        ? StringComparison.Ordinal
+        : StringComparison.OrdinalIgnoreCase;
+
+    private static readonly StringComparer PathComparer = OperatingSystem.IsLinux()
+        ? StringComparer.Ordinal
+        : StringComparer.OrdinalIgnoreCase;
+
     private readonly StorageOptions _storageOptions;
     private readonly StorageRootOptions _storageRootOptions;
 
@@ -42,6 +50,75 @@ public class StoragePathResolver : IStoragePathResolver
         }
 
         return Array.Empty<StorageRoot>();
+    }
+
+    public bool IsRootOnline(StorageRoot root)
+    {
+        if (string.IsNullOrWhiteSpace(root.RootDirectory) || !Directory.Exists(root.RootDirectory))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(root.SentinelFile))
+        {
+            if (!TryResolveWithinRoot(root.RootDirectory, root.SentinelFile, out var sentinelPath))
+            {
+                return false;
+            }
+
+            return File.Exists(sentinelPath);
+        }
+
+        return true;
+    }
+
+    public bool IsRootOnline(string? rootName)
+    {
+        var roots = GetConfiguredRoots();
+        if (roots.Count == 0)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(rootName))
+        {
+            var fallbackDir = ResolveRootDirectory(null);
+            if (string.IsNullOrWhiteSpace(fallbackDir))
+            {
+                return false;
+            }
+
+            var matched = roots.FirstOrDefault(r => string.Equals(r.RootDirectory, fallbackDir, PathComparison));
+            return matched != null ? IsRootOnline(matched) : Directory.Exists(fallbackDir);
+        }
+
+        var root = roots.FirstOrDefault(r => string.Equals(r.Name, rootName, StringComparison.OrdinalIgnoreCase));
+        if (root != null)
+        {
+            return IsRootOnline(root);
+        }
+
+        if (_storageRootOptions.Roots.Count == 0)
+        {
+            return IsRootOnline(roots[0]);
+        }
+
+        return false;
+    }
+
+    public bool IsRootReadOnly(string? rootName)
+    {
+        var roots = GetConfiguredRoots();
+        if (roots.Count == 0)
+        {
+            return false;
+        }
+
+        var matched = string.IsNullOrWhiteSpace(rootName)
+            ? roots[0]
+            : roots.FirstOrDefault(r => string.Equals(r.Name, rootName, StringComparison.OrdinalIgnoreCase));
+
+        return matched?.ReadOnly ?? false;
     }
 
     public string? ResolveRootDirectory(string? rootName)
@@ -170,14 +247,14 @@ public class StoragePathResolver : IStoragePathResolver
         {
             foreach (var root in GetConfiguredRoots())
             {
-                if (!candidateRoots.Contains(root.RootDirectory, StringComparer.OrdinalIgnoreCase))
+                if (!candidateRoots.Contains(root.RootDirectory, PathComparer))
                 {
                     candidateRoots.Add(root.RootDirectory);
                 }
             }
 
             if (!string.IsNullOrWhiteSpace(_storageOptions.RootDirectory) &&
-                !candidateRoots.Contains(_storageOptions.RootDirectory, StringComparer.OrdinalIgnoreCase))
+                !candidateRoots.Contains(_storageOptions.RootDirectory, PathComparer))
             {
                 candidateRoots.Add(_storageOptions.RootDirectory);
             }
@@ -256,7 +333,7 @@ public class StoragePathResolver : IStoragePathResolver
 
     private static bool IsPathWithinRoot(string fullPath, string fullRoot)
     {
-        return string.Equals(fullPath, fullRoot, StringComparison.OrdinalIgnoreCase) ||
-               fullPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return string.Equals(fullPath, fullRoot, PathComparison) ||
+               fullPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, PathComparison);
     }
 }

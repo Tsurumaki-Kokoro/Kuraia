@@ -70,6 +70,8 @@ public class IllustrationQueryService : IIllustrationQueryService
                 UpdatedAt = i.UpdatedAt,
                 DeletedAt = i.DeletedAt,
                 IsFavorite = i.IsFavorite,
+                Rating = i.Rating,
+                AutoTaggedAt = i.AutoTaggedAt,
                 MainFile = i.Files
                     .OrderBy(f => f.LastModified)
                     .Select(f => new IllustrationFileSummaryDto
@@ -482,6 +484,21 @@ public class IllustrationQueryService : IIllustrationQueryService
         if (query.HasMultipleFiles == true)
         {
             illustrations = illustrations.Where(i => i.Files.Count > 1);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Rating))
+        {
+            var rating = query.Rating.Trim().ToLowerInvariant();
+            illustrations = rating == "unrated"
+                ? illustrations.Where(i => i.Rating == null)
+                : illustrations.Where(i => i.Rating == rating);
+        }
+
+        if (query.AutoTagged.HasValue)
+        {
+            illustrations = query.AutoTagged.Value
+                ? illustrations.Where(i => i.AutoTaggedAt != null)
+                : illustrations.Where(i => i.AutoTaggedAt == null);
         }
 
         if (!string.IsNullOrWhiteSpace(query.Orientation))

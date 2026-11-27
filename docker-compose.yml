@@ -1,0 +1,99 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-illustrationDatabase}
+      POSTGRES_USER: ${POSTGRES_USER:-yang}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-yang} -d ${POSTGRES_DB:-illustrationDatabase}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: IllustrationManagerBackend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-illustrationDatabase};Username=${POSTGRES_USER:-yang};Password=${POSTGRES_PASSWORD:-change_me};
+      Database__AutoMigrate: "true"
+      UseHttpsRedirection: "false"
+      Storage__ThumbnailRoot: /data/thumbnails
+      Storage__DefaultRootName: local-default
+      Storage__RootDirectory: /data/roots/local-default
+      StorageRoots__Roots__0__Name: local-default
+      StorageRoots__Roots__0__RootDirectory: /data/roots/local-default
+      StorageRoots__Roots__0__ReadOnly: ${STORAGE_READ_ONLY:-false}
+      AutoTagging__Enabled: "true"
+      AutoTagging__DefaultProvider: pixai-http
+      AutoTagging__HttpTagger__BaseUrl: http://tagger:8000
+      AutoTagging__HttpTagger__UnloadAfterJob: ${TAGGER_UNLOAD_AFTER_JOB:-true}
+      AutoTagging__ExternalLlm__Enabled: ${OLLAMA_ENABLED:-false}
+      AutoTagging__ExternalLlm__Protocol: ollama
+      AutoTagging__ExternalLlm__BaseUrl: http://ollama:11434
+      AutoTagging__ExternalLlm__Model: ${OLLAMA_MODEL:-}
+    ports:
+      - "${BACKEND_PORT:-5194}:8080"
+    volumes:
+      - ${ILLUSTRATIONS_ROOT:-./data/illustrations}:/data/roots/local-default
+      - ${THUMBNAILS_ROOT:-./data/thumbnails}:/data/thumbnails
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+
+  tagger:
+    build:
+      context: ./tagger
+      dockerfile: ${TAGGER_DOCKERFILE:-Dockerfile}
+    restart: unless-stopped
+    environment:
+      TAGGER_MODEL_DIR: /models/pixai-tagger-v1.0-ONNX
+      TAGGER_DEVICE: ${TAGGER_DEVICE:-auto}
+      TAGGER_GPU_MEM_LIMIT_MB: ${TAGGER_GPU_MEM_LIMIT_MB:-6144}
+    volumes:
+      - ${PIXAI_MODEL_DIR:-./data/pixai-tagger-v1.0-ONNX}:/models/pixai-tagger-v1.0-ONNX:ro
+    # 部署到带 NVIDIA Tesla P4 显卡的 Docker 主机时取消下方注释：
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 2m
+    volumes:
+      - ollama_data:/root/.ollama
+    # 与 tagger 共用 Tesla P4 (8GB) 时取消下方注释，并通过 UNLOAD_AFTER_JOB + KEEP_ALIVE=2m 分时复用显存：
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  postgres_data:
+  ollama_data:

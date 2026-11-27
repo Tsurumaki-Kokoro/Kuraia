@@ -251,11 +251,18 @@ public class DuplicateService : IDuplicateService
                     var redundantRootName = !string.IsNullOrWhiteSpace(redundant.RootName)
                         ? redundant.RootName
                         : redundant.Illustration.Source;
-                    var redundantPhysicalPath = _storagePathResolver.ResolvePhysicalFilePath(
-                        redundant.FilePath,
-                        redundantRootName,
-                        fallbackToOtherRoots: true);
-                    filesToDeletePhysically.Add((redundantPhysicalPath, keptPhysicalPath));
+                    if (_storagePathResolver.IsRootReadOnly(redundantRootName))
+                    {
+                        result.PhysicalFilesFailed++;
+                    }
+                    else
+                    {
+                        var redundantPhysicalPath = _storagePathResolver.ResolvePhysicalFilePath(
+                            redundant.FilePath,
+                            redundantRootName,
+                            fallbackToOtherRoots: true);
+                        filesToDeletePhysically.Add((redundantPhysicalPath, keptPhysicalPath));
+                    }
                 }
 
                 _dbContext.IllustrationFiles.Remove(redundant);
@@ -296,7 +303,14 @@ public class DuplicateService : IDuplicateService
 
         if (request.DeletePhysicalFiles && filesToDeletePhysically.Count > 0)
         {
-            var deletedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pathComparer = OperatingSystem.IsLinux()
+                ? StringComparer.Ordinal
+                : StringComparer.OrdinalIgnoreCase;
+            var pathComparison = OperatingSystem.IsLinux()
+                ? StringComparison.Ordinal
+                : StringComparison.OrdinalIgnoreCase;
+
+            var deletedPaths = new HashSet<string>(pathComparer);
 
             foreach (var (redundantPath, keptPath) in filesToDeletePhysically)
             {
@@ -308,7 +322,7 @@ public class DuplicateService : IDuplicateService
 
                 var fullRedundant = Path.GetFullPath(redundantPath);
                 if (!string.IsNullOrWhiteSpace(keptPath) &&
-                    string.Equals(fullRedundant, Path.GetFullPath(keptPath), StringComparison.OrdinalIgnoreCase))
+                    string.Equals(fullRedundant, Path.GetFullPath(keptPath), pathComparison))
                 {
                     // Never delete the physical file if it resolves to the exact same path as the kept file.
                     continue;

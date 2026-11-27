@@ -9,6 +9,8 @@ public class StorageRootStatDto
     public int FileCount { get; set; }
     public int MissingFileCount { get; set; }
     public bool IsConfigured { get; set; }
+    public bool IsOnline { get; set; } = true;
+    public bool IsReadOnly { get; set; }
 }
 
 public class ScanMissingResultDto
