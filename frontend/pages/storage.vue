@@ -14,7 +14,7 @@
     </PageHeader>
 
     <div v-if="rootsPending" class="grid gap-4 md:grid-cols-2">
-      <USkeleton v-for="n in 2" :key="n" class="h-36 rounded-xl" />
+      <USkeleton v-for="n in 2" :key="n" class="h-36 rounded-lg" />
     </div>
 
     <EmptyState
@@ -29,17 +29,18 @@
     </EmptyState>
 
     <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <div
+      <button
         v-for="root in roots"
         :key="root.name"
-        class="flat-stat cursor-pointer transition hover:-translate-y-px"
+        type="button"
+        class="flat-stat w-full cursor-pointer text-left transition hover:-translate-y-px"
+        :aria-pressed="selectedRoot === root.name"
         :style="selectedRoot === root.name ? 'border-color: var(--app-accent); box-shadow: 0 0 0 1px var(--app-accent);' : ''"
         @click="selectRoot(root.name)"
       >
-        <div class="mb-4 flex items-start justify-between gap-3">
+        <div class="mb-3 flex items-start justify-between gap-3">
           <div>
-            <p class="flat-kicker">{{ t('storage.rootEyebrow') }}</p>
-            <h3 class="text-lg font-semibold tracking-tight" style="color: var(--app-ink);">{{ root.name }}</h3>
+            <h3 class="text-base font-semibold tracking-tight" style="color: var(--app-ink);">{{ root.name }}</h3>
           </div>
           <div class="flex flex-wrap justify-end gap-1.5">
             <UBadge
@@ -75,16 +76,16 @@
         </div>
         <p class="mb-4 min-h-10 break-all font-mono text-xs" style="color: var(--app-muted);">{{ root.rootDirectory || t('storage.noDir') }}</p>
         <div class="grid grid-cols-2 gap-3 text-sm">
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('storage.files') }}</p>
+          <div class="surface-inset px-3.5 py-2.5">
+            <p class="section-label">{{ t('storage.files') }}</p>
             <p class="mt-1 font-semibold tabular-nums" style="color: var(--app-ink);">{{ root.fileCount }}</p>
           </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('storage.missing') }}</p>
+          <div class="surface-inset px-3.5 py-2.5">
+            <p class="section-label">{{ t('storage.missing') }}</p>
             <p class="mt-1 font-semibold tabular-nums" style="color: var(--app-ink);">{{ root.missingFileCount }}</p>
           </div>
         </div>
-      </div>
+      </button>
     </div>
 
     <UAlert
@@ -102,8 +103,8 @@
     <Panel :title="t('storage.browserTitle')" :eyebrow="t('storage.browserEyebrow')" :description="t('storage.browserDesc')">
       <template #actions>
         <div class="flat-toolbar">
-          <USelect v-model="selectedRoot" :items="rootOptions" :placeholder="t('storage.selectRoot')" class="w-48" />
-          <UInput v-model="browsePath" :placeholder="t('storage.subpathPlaceholder')" class="w-56" @keyup.enter="doBrowse" />
+          <USelect v-model="selectedRoot" :items="rootOptions" :placeholder="t('storage.selectRoot')" class="w-full sm:w-48" />
+          <UInput v-model="browsePath" :placeholder="t('storage.subpathPlaceholder')" class="w-full sm:w-56" @keyup.enter="doBrowse" />
           <UButton :label="t('storage.up')" color="neutral" variant="outline" :disabled="!canGoUp" @click="goUp" />
           <UButton :label="t('storage.browse')" color="primary" :disabled="!selectedRoot" @click="doBrowse" />
         </div>
@@ -163,6 +164,7 @@
               :key="filter.value"
               type="button"
               :class="entryFilter === filter.value ? 'segmented-control-on' : ''"
+              :aria-pressed="entryFilter === filter.value"
               @click="entryFilter = filter.value"
             >
               {{ filter.label }}
@@ -191,8 +193,7 @@
             <UIcon
               :name="entry.isDirectory ? 'i-heroicons-folder' : 'i-heroicons-document'"
               class="h-5 w-5"
-              :class="entry.isDirectory ? 'text-amber-500' : ''"
-              :style="!entry.isDirectory ? 'color: var(--app-muted);' : ''"
+              :style="{ color: entry.isDirectory ? 'var(--app-accent-2)' : 'var(--app-muted)' }"
             />
             <div class="min-w-0">
               <p class="truncate text-sm font-medium" style="color: var(--app-ink);">{{ entry.name }}</p>

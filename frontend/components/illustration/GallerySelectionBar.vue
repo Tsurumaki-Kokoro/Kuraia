@@ -12,7 +12,7 @@
         multiple
         :search-input="{ placeholder: t('gallery.selection.searchTags') }"
         :placeholder="t('gallery.selection.tagsPlaceholder')"
-        class="w-40"
+        class="w-full sm:w-40"
       />
       <UButton icon="i-heroicons-tag" :label="t('gallery.selection.addTags')" color="neutral" variant="outline" size="sm" :disabled="!bulkTagIds.length || bulkBusy" @click="() => { emit('bulk', 'add-tags') }" />
       <USelectMenu
@@ -22,7 +22,7 @@
         multiple
         :search-input="{ placeholder: t('gallery.selection.searchAuthors') }"
         :placeholder="t('gallery.selection.authorsPlaceholder')"
-        class="w-44"
+        class="w-full sm:w-44"
       />
       <UButton icon="i-heroicons-user-plus" :label="t('gallery.selection.addAuthors')" color="neutral" variant="outline" size="sm" :disabled="!bulkAuthorIds.length || bulkBusy" @click="() => { emit('bulk', 'add-authors') }" />
       <UButton icon="i-heroicons-star-solid" :label="t('gallery.selection.favorite')" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="() => { emit('bulk', 'favorite') }" />

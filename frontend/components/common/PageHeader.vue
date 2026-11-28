@@ -1,8 +1,7 @@
 <template>
   <header class="flat-panel">
     <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-      <div class="max-w-2xl space-y-2">
-        <p v-if="eyebrow" class="flat-kicker">{{ eyebrow }}</p>
+      <div class="max-w-2xl space-y-1.5">
         <h1 class="flat-title">{{ title }}</h1>
         <p v-if="description" class="flat-muted text-sm" style="text-wrap: pretty;">{{ description }}</p>
         <div v-if="$slots.meta" class="flex flex-wrap gap-1.5 pt-0.5">

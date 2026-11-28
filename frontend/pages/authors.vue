@@ -15,7 +15,7 @@
 
     <Panel :title="t('authors.panelTitle')" :eyebrow="t('authors.panelEyebrow')" :description="t('authors.panelDesc')">
       <template #actions>
-        <UInput v-model="search" :placeholder="t('authors.searchPlaceholder')" icon="i-heroicons-magnifying-glass" class="w-72" />
+        <UInput v-model="search" :placeholder="t('authors.searchPlaceholder')" icon="i-heroicons-magnifying-glass" class="w-full sm:w-72" />
       </template>
 
       <div v-if="pending" class="space-y-2">
@@ -45,56 +45,74 @@
       </EmptyState>
 
       <template v-else>
-        <UTable :data="tableRows" :columns="cols">
-          <template #name-cell="{ row }">
-            <div class="flex items-center gap-3">
-              <div
-                class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border"
-                style="border-color: var(--app-border); background: var(--app-surface-sub);"
-              >
-                <img
-                  v-if="row.original.avatarPath && !brokenAvatars[row.original.id]"
-                  :src="`/api/authors/${row.original.id}/avatar`"
-                  :alt="row.original.name"
-                  class="h-full w-full object-cover"
-                  @error="brokenAvatars[row.original.id] = true"
+        <div class="overflow-x-auto">
+          <UTable :data="tableRows" :columns="cols">
+            <template #name-cell="{ row }">
+              <div class="flex items-center gap-3">
+                <div
+                  class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border"
+                  style="border-color: var(--app-border); background: var(--app-surface-sub);"
                 >
-                <UIcon v-else name="i-heroicons-user" class="h-4 w-4" style="color: var(--app-muted);" />
-              </div>
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <NuxtLink
-                    :to="{ path: '/illustrations', query: { authorIds: [row.original.id] } }"
-                    class="font-medium hover:underline"
-                    style="color: var(--app-ink);"
+                  <img
+                    v-if="row.original.avatarPath && !brokenAvatars[row.original.id]"
+                    :src="`/api/authors/${row.original.id}/avatar`"
+                    :alt="row.original.name"
+                    class="h-full w-full object-cover"
+                    @error="brokenAvatars[row.original.id] = true"
                   >
-                    {{ row.original.name }}
-                  </NuxtLink>
-                  <a
-                    v-for="ext in (row.original.externalAccounts ?? [])"
-                    :key="`${ext.platform}-${ext.externalUserId}`"
-                    :href="ext.profileUrl || `https://www.pixiv.net/users/${ext.externalUserId}`"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-mono hover:opacity-80"
-                    style="background: color-mix(in srgb, var(--app-accent) 12%, transparent); color: var(--app-accent);"
-                  >
-                    <span>{{ ext.platform }}:{{ ext.externalUserId }}</span>
-                    <UIcon name="i-heroicons-arrow-top-right-on-square" class="h-3 w-3" />
-                  </a>
+                  <UIcon v-else name="i-heroicons-user" class="h-4 w-4" style="color: var(--app-muted);" />
                 </div>
-                <p v-if="!row.original.avatarPath" class="text-xs" style="color: var(--app-muted);">{{ t('authors.noAvatar') }}</p>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <NuxtLink
+                      :to="{ path: '/illustrations', query: { authorIds: [row.original.id] } }"
+                      class="font-medium hover:underline"
+                      style="color: var(--app-ink);"
+                    >
+                      {{ row.original.name }}
+                    </NuxtLink>
+                    <a
+                      v-for="ext in (row.original.externalAccounts ?? [])"
+                      :key="`${ext.platform}-${ext.externalUserId}`"
+                      :href="ext.profileUrl || `https://www.pixiv.net/users/${ext.externalUserId}`"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-mono hover:opacity-80"
+                      style="background: color-mix(in srgb, var(--app-accent) 12%, transparent); color: var(--app-accent);"
+                    >
+                      <span>{{ ext.platform }}:{{ ext.externalUserId }}</span>
+                      <UIcon name="i-heroicons-arrow-top-right-on-square" class="h-3 w-3" />
+                    </a>
+                  </div>
+                  <p v-if="!row.original.avatarPath" class="text-xs" style="color: var(--app-muted);">{{ t('authors.noAvatar') }}</p>
+                </div>
               </div>
-            </div>
-          </template>
+            </template>
 
-          <template #actions-cell="{ row }">
-            <div class="flex gap-1">
-              <UButton icon="i-heroicons-pencil-square" color="neutral" variant="ghost" size="xs" @click="openEdit(row.original)" />
-              <UButton icon="i-heroicons-trash" color="error" variant="ghost" size="xs" @click="confirmDelete(row.original)" />
-            </div>
-          </template>
-        </UTable>
+            <template #actions-cell="{ row }">
+              <div class="flex gap-1">
+                <UButton
+                  icon="i-heroicons-pencil-square"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  :aria-label="t('authors.editAuthor')"
+                  :title="t('authors.editAuthor')"
+                  @click="openEdit(row.original)"
+                />
+                <UButton
+                  icon="i-heroicons-trash"
+                  color="error"
+                  variant="ghost"
+                  size="xs"
+                  :aria-label="t('common.delete')"
+                  :title="t('common.delete')"
+                  @click="confirmDelete(row.original)"
+                />
+              </div>
+            </template>
+          </UTable>
+        </div>
 
         <div v-if="data.totalPages > 1" class="mt-6 flex justify-center">
           <UPagination v-model:page="page" :total="data.totalItems" :items-per-page="pageSize" show-edges />
@@ -114,7 +132,7 @@
           <UFormField :label="t('authors.avatarLabel')">
             <UInput v-model="form.avatarPath" :placeholder="t('authors.avatarPlaceholder')" @keyup.enter="save" />
           </UFormField>
-          <p v-if="formError" class="text-sm text-red-500">{{ formError }}</p>
+          <p v-if="formError" class="text-sm text-danger">{{ formError }}</p>
         </div>
       </template>
       <template #footer>

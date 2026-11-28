@@ -46,6 +46,7 @@
               :key="tab.value || 'all'"
               type="button"
               :class="selectedSourceTab === tab.value ? 'segmented-control-on' : ''"
+              :aria-pressed="selectedSourceTab === tab.value"
               @click="selectedSourceTab = tab.value; page = 1"
             >
               <UIcon v-if="tab.icon" :name="tab.icon" class="h-3.5 w-3.5" />
@@ -56,11 +57,12 @@
             type="button"
             class="quick-pill"
             :class="{ 'quick-pill-on': untranslatedOnly }"
+            :aria-pressed="untranslatedOnly"
             @click="untranslatedOnly = !untranslatedOnly; page = 1"
           >
             <span>{{ t('tags.untranslatedOnly') }}</span>
           </button>
-          <UInput v-model="search" :placeholder="t('tags.searchPlaceholder')" icon="i-heroicons-magnifying-glass" class="w-64" />
+          <UInput v-model="search" :placeholder="t('tags.searchPlaceholder')" icon="i-heroicons-magnifying-glass" class="w-full sm:w-64" />
         </div>
       </template>
 
@@ -91,49 +93,67 @@
       </EmptyState>
 
       <template v-else>
-        <UTable :data="tableRows" :columns="cols">
-          <template #name-cell="{ row }">
-            <div>
-              <NuxtLink
-                :to="{ path: '/illustrations', query: { tagIds: [row.original.id] } }"
-                class="font-medium hover:underline"
-                style="color: var(--app-ink);"
-              >
-                {{ formatTagDisplayName(row.original, locale, prefs.tagDisplayFormat) }}
-              </NuxtLink>
-              <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]" style="color: var(--app-muted);">
-                <span>{{ row.original.category || t('tags.uncategorized') }}</span>
-                <span
-                  v-for="src in row.original.sourceBadges"
-                  :key="src.source"
-                  class="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold"
-                  :class="`tag-chip-${src.source}`"
+        <div class="overflow-x-auto">
+          <UTable :data="tableRows" :columns="cols">
+            <template #name-cell="{ row }">
+              <div>
+                <NuxtLink
+                  :to="{ path: '/illustrations', query: { tagIds: [row.original.id] } }"
+                  class="font-medium hover:underline"
+                  style="color: var(--app-ink);"
                 >
-                  <UIcon :name="TAG_SOURCE_META[src.source].icon" class="h-2.5 w-2.5" />
-                  <span>{{ t(`tagSources.${src.source}`) }} · {{ src.count }}</span>
-                </span>
-                <UBadge
-                  v-for="loc in row.original.localeBadges"
-                  :key="loc"
-                  :label="loc"
-                  size="xs"
-                  color="neutral"
-                  variant="soft"
-                />
-                <span v-if="row.original.aliasCount > 0">
-                  · {{ t('tags.aliasCount', { count: row.original.aliasCount }) }}
-                </span>
+                  {{ formatTagDisplayName(row.original, locale, prefs.tagDisplayFormat) }}
+                </NuxtLink>
+                <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]" style="color: var(--app-muted);">
+                  <span>{{ row.original.category || t('tags.uncategorized') }}</span>
+                  <span
+                    v-for="src in row.original.sourceBadges"
+                    :key="src.source"
+                    class="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold"
+                    :class="`tag-chip-${src.source}`"
+                  >
+                    <UIcon :name="TAG_SOURCE_META[src.source].icon" class="h-2.5 w-2.5" />
+                    <span>{{ t(`tagSources.${src.source}`) }} · {{ src.count }}</span>
+                  </span>
+                  <UBadge
+                    v-for="loc in row.original.localeBadges"
+                    :key="loc"
+                    :label="loc"
+                    size="xs"
+                    color="neutral"
+                    variant="soft"
+                  />
+                  <span v-if="row.original.aliasCount > 0">
+                    · {{ t('tags.aliasCount', { count: row.original.aliasCount }) }}
+                  </span>
+                </div>
               </div>
-            </div>
-          </template>
+            </template>
 
-          <template #actions-cell="{ row }">
-            <div class="flex gap-1">
-              <UButton icon="i-heroicons-pencil-square" color="neutral" variant="ghost" size="xs" @click="openEdit(row.original)" />
-              <UButton icon="i-heroicons-trash" color="error" variant="ghost" size="xs" @click="confirmDelete(row.original)" />
-            </div>
-          </template>
-        </UTable>
+            <template #actions-cell="{ row }">
+              <div class="flex gap-1">
+                <UButton
+                  icon="i-heroicons-pencil-square"
+                  color="neutral"
+                  variant="ghost"
+                  size="xs"
+                  :aria-label="t('tags.editTag')"
+                  :title="t('tags.editTag')"
+                  @click="openEdit(row.original)"
+                />
+                <UButton
+                  icon="i-heroicons-trash"
+                  color="error"
+                  variant="ghost"
+                  size="xs"
+                  :aria-label="t('common.delete')"
+                  :title="t('common.delete')"
+                  @click="confirmDelete(row.original)"
+                />
+              </div>
+            </template>
+          </UTable>
+        </div>
 
         <div v-if="data.totalPages > 1" class="mt-6 flex justify-center">
           <UPagination v-model:page="page" :total="data.totalItems" :items-per-page="pageSize" show-edges />
@@ -167,7 +187,7 @@
           <UFormField :label="t('tags.aliasesLabel')">
             <UInput v-model="form.aliasesText" :placeholder="t('tags.aliasesPlaceholder')" />
           </UFormField>
-          <p v-if="formError" class="text-sm text-red-500">{{ formError }}</p>
+          <p v-if="formError" class="text-sm text-danger">{{ formError }}</p>
         </div>
       </template>
       <template #footer>

@@ -62,8 +62,11 @@
             <span class="font-mono text-sm font-semibold tabular-nums" style="color: var(--app-ink);">{{ item.count.toLocaleString() }}</span>
           </NuxtLink>
         </div>
-        <div v-else class="grid gap-2 md:grid-cols-2">
+        <div v-else-if="pending" class="grid gap-2 md:grid-cols-2">
           <USkeleton v-for="n in 4" :key="n" class="h-16 rounded-lg" />
+        </div>
+        <div v-else class="surface-inset px-4 py-3 text-xs" style="color: var(--app-muted);">
+          {{ t('overview.failedDesc') }}
         </div>
       </Panel>
 
@@ -103,7 +106,7 @@
                 <span class="block truncate text-[13px] font-medium" style="color: var(--app-ink);">
                   {{ formatTagDisplayName(tag, locale, prefs.tagDisplayFormat) }}
                 </span>
-                <span class="mt-0.5 flex flex-wrap items-center gap-1 text-[11px]" style="color: var(--app-faint);">
+                <span class="mt-0.5 flex flex-wrap items-center gap-1 text-[11px]" style="color: var(--app-muted);">
                   <span>{{ tag.category || t('overview.topTags.uncategorized') }}</span>
                   <span
                     v-if="tag.manualUsageCount > 0 && visibleSources.manual"
@@ -155,7 +158,11 @@
           icon="i-heroicons-photo"
           :title="t('overview.recent.emptyTitle')"
           :description="t('overview.recent.emptyDesc')"
-        />
+        >
+          <template #actions>
+            <UButton to="/import" :label="t('overview.runImport')" icon="i-heroicons-arrow-up-tray" color="primary" size="sm" />
+          </template>
+        </EmptyState>
         <div v-else class="grid grid-cols-3 gap-2 md:grid-cols-6 xl:grid-cols-8">
           <NuxtLink
             v-for="item in recentItems"
@@ -193,6 +200,13 @@
             <span class="font-mono font-semibold" style="color: var(--app-ink);">
               {{ Math.round(stats.fileStats.averageWidth) }} × {{ Math.round(stats.fileStats.averageHeight) }} px
             </span>
+          </div>
+          <div
+            v-if="!(stats?.fileStats.byExtension?.length)"
+            class="surface-inset px-3 py-4 text-center text-xs"
+            style="color: var(--app-muted);"
+          >
+            {{ t('overview.recent.emptyTitle') }}
           </div>
           <div
             v-for="ext in stats?.fileStats.byExtension.slice(0, 8) ?? []"

@@ -31,42 +31,42 @@
         <UIcon :name="imageError ? 'i-heroicons-exclamation-triangle' : 'i-heroicons-photo'" class="h-7 w-7 opacity-60" />
         <span v-if="imageError" class="text-[10px] font-medium">{{ t('gallery.tile.unavailable') }}</span>
       </div>
-
-      <div
-        v-if="hasBottomOverlay"
-        class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2"
-      >
-        <div class="flex min-w-0 flex-wrap gap-1">
-          <span v-if="isDuplicate" class="timeline-tile-badge timeline-tile-badge-warning">
-            {{ t('gallery.tile.duplicate') }}
-          </span>
-          <button
-            v-for="tag in visibleTags.slice(0, maxTileTags)"
-            :key="tag.id"
-            type="button"
-            class="timeline-tile-badge inline-flex cursor-pointer items-center gap-1 transition hover:bg-black/80"
-            :class="`timeline-tile-badge-${normalizeTagSource(tag.source)}`"
-            :title="`${formatTagDisplayName(tag, locale, prefs.tagDisplayFormat)} · ${t(`tagSources.${normalizeTagSource(tag.source)}Full`)} · ${t('gallery.tile.filterByTag')}`"
-            @click.stop="$emit('filterTag', tag.id)"
-          >
-            <span class="timeline-tile-source-dot" :class="`timeline-tile-source-dot-${normalizeTagSource(tag.source)}`" />
-            <span class="truncate">{{ formatTagDisplayName(tag, locale, prefs.tagDisplayFormat) }}</span>
-          </button>
-          <span v-if="visibleTags.length > maxTileTags" class="timeline-tile-badge">
-            +{{ visibleTags.length - maxTileTags }}
-          </span>
-        </div>
-        <UIcon
-          v-if="item.isFavorite"
-          name="i-heroicons-star-solid"
-          class="h-4 w-4 shrink-0 text-amber-300 drop-shadow"
-        />
-      </div>
     </button>
 
     <div
+      v-if="hasBottomOverlay"
+      class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-2 p-2"
+    >
+      <div class="flex min-w-0 flex-wrap gap-1">
+        <span v-if="isDuplicate" class="timeline-tile-badge timeline-tile-badge-warning">
+          {{ t('gallery.tile.duplicate') }}
+        </span>
+        <button
+          v-for="tag in visibleTags.slice(0, maxTileTags)"
+          :key="tag.id"
+          type="button"
+          class="pointer-events-auto timeline-tile-badge inline-flex cursor-pointer items-center gap-1 transition hover:bg-black/80"
+          :class="`timeline-tile-badge-${normalizeTagSource(tag.source)}`"
+          :title="`${formatTagDisplayName(tag, locale, prefs.tagDisplayFormat)} · ${t(`tagSources.${normalizeTagSource(tag.source)}Full`)} · ${t('gallery.tile.filterByTag')}`"
+          @click.stop="$emit('filterTag', tag.id)"
+        >
+          <span class="timeline-tile-source-dot" :class="`timeline-tile-source-dot-${normalizeTagSource(tag.source)}`" />
+          <span class="truncate">{{ formatTagDisplayName(tag, locale, prefs.tagDisplayFormat) }}</span>
+        </button>
+        <span v-if="visibleTags.length > maxTileTags" class="timeline-tile-badge">
+          +{{ visibleTags.length - maxTileTags }}
+        </span>
+      </div>
+      <UIcon
+        v-if="item.isFavorite"
+        name="i-heroicons-star-solid"
+        class="h-4 w-4 shrink-0 text-amber-300 drop-shadow"
+      />
+    </div>
+
+    <div
       class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-2 transition"
-      :class="selected ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'"
+      :class="selected ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'"
     >
       <button
         type="button"

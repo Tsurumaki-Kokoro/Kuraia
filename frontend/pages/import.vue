@@ -58,29 +58,44 @@
         </div>
       </template>
 
-      <div v-if="taggingStatus" class="space-y-4">
+      <div v-if="loadingTaggingStatus && !taggingStatus" class="grid gap-3 md:grid-cols-4">
+        <USkeleton v-for="n in 4" :key="n" class="h-20 rounded-lg" />
+      </div>
+
+      <EmptyState
+        v-else-if="taggingStatusError && !taggingStatus"
+        icon="i-heroicons-exclamation-triangle"
+        :title="t('settings.failedTitle')"
+        :description="t('settings.failedDesc')"
+      >
+        <template #actions>
+          <UButton :label="t('common.retry')" icon="i-heroicons-arrow-path" color="primary" size="sm" @click="loadTaggingStatus" />
+        </template>
+      </EmptyState>
+
+      <div v-else-if="taggingStatus" class="space-y-4">
         <div class="grid gap-3 md:grid-cols-4">
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('import.providerLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('import.providerLabel') }}</p>
             <p class="mt-1 font-mono text-sm font-semibold" style="color: var(--app-ink);">
               {{ taggingStatus.providerName }} ({{ taggingStatus.modelVersion }})
             </p>
             <p class="mt-0.5 text-[11px]" style="color: var(--app-muted);">{{ taggingStatus.executionProvider }}</p>
           </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('import.pendingAutoTag') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('import.pendingAutoTag') }}</p>
             <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
               {{ taggingStatus.pendingAutoTagCount.toLocaleString() }}
             </p>
           </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('import.untaggedLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('import.untaggedLabel') }}</p>
             <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
               {{ taggingStatus.untaggedCount.toLocaleString() }}
             </p>
           </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('import.externalLlmLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('import.externalLlmLabel') }}</p>
             <p class="mt-1 text-sm font-medium" style="color: var(--app-ink-2);">
               {{ taggingStatus.externalLlmEnabled ? `${taggingStatus.externalLlmProtocol} (${taggingStatus.externalLlmModel || '-'})` : t('import.externalLlmReserved') }}
             </p>
@@ -150,10 +165,25 @@
         </div>
       </template>
 
-      <div v-if="pixivStatus" class="space-y-4">
+      <div v-if="loadingPixivStatus && !pixivStatus" class="grid gap-3 md:grid-cols-4">
+        <USkeleton v-for="n in 4" :key="n" class="h-20 rounded-lg" />
+      </div>
+
+      <EmptyState
+        v-else-if="pixivStatusError && !pixivStatus"
+        icon="i-heroicons-exclamation-triangle"
+        :title="t('settings.failedTitle')"
+        :description="t('settings.failedDesc')"
+      >
+        <template #actions>
+          <UButton :label="t('common.retry')" icon="i-heroicons-arrow-path" color="primary" size="sm" @click="loadPixivStatus" />
+        </template>
+      </EmptyState>
+
+      <div v-else-if="pixivStatus" class="space-y-4">
         <div class="grid gap-3 md:grid-cols-4">
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('import.pixivAccountLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('import.pixivAccountLabel') }}</p>
             <p class="mt-1 truncate text-sm font-semibold" style="color: var(--app-ink);">
               {{ pixivStatus.accountUserName || (pixivStatus.isConfigured ? pixivStatus.tokenSource : t('import.pixivNoAccount')) }}
             </p>
@@ -161,20 +191,20 @@
               {{ pixivStatus.proxyConfigured ? t('import.pixivProxyOn') : t('import.pixivProxyOff') }} · {{ pixivStatus.acceptLanguage }}
             </p>
           </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('import.pixivPendingLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('import.pixivPendingLabel') }}</p>
             <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
               {{ pixivStatus.pendingOrUnsyncedCount.toLocaleString() }}
             </p>
           </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('import.pixivSyncedLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('import.pixivSyncedLabel') }}</p>
             <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
               {{ pixivStatus.syncedCount.toLocaleString() }}
             </p>
           </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('import.pixivSkippedLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('import.pixivSkippedLabel') }}</p>
             <p class="mt-1 font-mono text-sm font-semibold tabular-nums" style="color: var(--app-ink);">
               {{ pixivStatus.deletedOnSourceCount.toLocaleString() }} / {{ pixivStatus.notMatchedCount.toLocaleString() }}
             </p>
@@ -231,10 +261,10 @@
         </template>
 
         <div class="space-y-4">
-          <div class="rounded-lg border p-4" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+          <div class="surface-inset p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p class="flat-kicker mb-1.5">{{ t('import.currentState') }}</p>
+                <p class="section-label mb-1.5">{{ t('import.currentState') }}</p>
                 <div class="flex items-center gap-2">
                   <UBadge :label="jobStatusLabel" :color="statusColor" variant="soft" />
                   <UBadge v-if="selectedJob" :label="jobTypeLabel(selectedJob.jobType)" color="neutral" variant="outline" />
@@ -260,20 +290,20 @@
             </div>
           </div>
 
-          <div v-if="selectedJob" class="space-y-2 text-sm" style="color: var(--app-ink-2);">
-            <div class="flex items-center justify-between rounded-lg border px-4 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+          <div v-if="selectedJob" class="surface-inset divide-y divide-[var(--app-border)] text-sm" style="color: var(--app-ink-2);">
+            <div class="flex items-center justify-between gap-3 px-4 py-2.5">
               <span>{{ t('import.jobId') }}</span>
-              <code class="font-mono text-xs" style="color: var(--app-ink);">{{ selectedJob.id }}</code>
+              <code class="truncate font-mono text-xs" style="color: var(--app-ink);">{{ selectedJob.id }}</code>
             </div>
-            <div class="flex items-center justify-between rounded-lg border px-4 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <div class="flex items-center justify-between gap-3 px-4 py-2.5">
               <span>{{ t('import.queued') }}</span>
               <span>{{ formatDate(selectedJob.queuedAt) }}</span>
             </div>
-            <div v-if="selectedJob.startedAt" class="flex items-center justify-between rounded-lg border px-4 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <div v-if="selectedJob.startedAt" class="flex items-center justify-between gap-3 px-4 py-2.5">
               <span>{{ t('import.started') }}</span>
               <span>{{ formatDate(selectedJob.startedAt) }}</span>
             </div>
-            <div v-if="selectedJob.completedAt" class="flex items-center justify-between rounded-lg border px-4 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <div v-if="selectedJob.completedAt" class="flex items-center justify-between gap-3 px-4 py-2.5">
               <span>{{ t('import.completed') }}</span>
               <span>{{ formatDate(selectedJob.completedAt) }}</span>
             </div>
@@ -363,18 +393,16 @@
 
           <div
             v-if="selectedJob.errorSamples.length"
-            class="rounded-lg border p-3"
-            style="border-color: var(--app-border); background: var(--app-surface-sub);"
+            class="surface-inset p-3"
           >
             <p class="mb-2 text-xs font-semibold" style="color: var(--app-ink);">
               {{ t('import.errorSamplesTitle', { count: selectedJob.errorSamples.length }) }}
             </p>
-            <div class="max-h-52 space-y-1.5 overflow-y-auto text-xs">
+            <div class="max-h-52 divide-y divide-[var(--app-border)] overflow-y-auto text-xs">
               <div
                 v-for="(item, index) in selectedJob.errorSamples"
                 :key="`${item.itemKey}-${index}`"
-                class="rounded border px-2.5 py-2"
-                style="border-color: var(--app-border); background: var(--app-surface);"
+                class="py-2 first:pt-0 last:pb-0"
               >
                 <p class="truncate font-mono font-medium" style="color: var(--app-ink);">{{ item.itemKey }}</p>
                 <p class="mt-0.5 break-all" style="color: var(--app-muted);">{{ item.reason }}</p>
@@ -465,7 +493,11 @@ const loadingHistory = ref(false)
 const jobs = ref<BackgroundJobDto[]>([])
 const selectedJob = ref<BackgroundJobDto | null>(null)
 const taggingStatus = ref<AutoTaggingStatusDto | null>(null)
+const loadingTaggingStatus = ref(true)
+const taggingStatusError = ref(false)
 const pixivStatus = ref<PixivStatusDto | null>(null)
+const loadingPixivStatus = ref(true)
+const pixivStatusError = ref(false)
 const pixivForm = reactive({
   maxItemsInput: '',
   forceResync: false,
@@ -577,6 +609,8 @@ function badgeColorFor(status: BackgroundJobStatus) {
 }
 
 async function loadTaggingStatus() {
+  loadingTaggingStatus.value = true
+  taggingStatusError.value = false
   try {
     const status = await get<AutoTaggingStatusDto>('/api/tagging/status')
     taggingStatus.value = status
@@ -587,17 +621,23 @@ async function loadTaggingStatus() {
       autoTagForm.characterThreshold = String(status.categoryThresholds.character)
     }
   } catch {
-    // Keep silent if backend is offline
+    taggingStatusError.value = true
+  } finally {
+    loadingTaggingStatus.value = false
   }
 }
 
 async function loadPixivStatus() {
+  loadingPixivStatus.value = true
+  pixivStatusError.value = false
   try {
     const status = await get<PixivStatusDto>('/api/pixiv/status')
     pixivStatus.value = status
     pixivForm.downloadAuthorAvatars = status.downloadAuthorAvatars
   } catch {
-    // Keep silent if backend is offline
+    pixivStatusError.value = true
+  } finally {
+    loadingPixivStatus.value = false
   }
 }
 

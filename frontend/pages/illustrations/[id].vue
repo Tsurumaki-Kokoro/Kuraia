@@ -1,8 +1,8 @@
 <template>
   <div v-if="pending" class="flat-page">
-    <USkeleton class="h-40 rounded-xl" />
-    <USkeleton class="h-[28rem] rounded-xl" />
-    <USkeleton class="h-56 rounded-xl" />
+    <USkeleton class="h-40 rounded-lg" />
+    <USkeleton class="h-[28rem] rounded-lg" />
+    <USkeleton class="h-56 rounded-lg" />
   </div>
 
   <div v-else-if="!illustration" class="flat-page">
@@ -62,17 +62,28 @@
         <div class="space-y-3">
           <button
             type="button"
-            class="image-tile flex max-h-[80vh] min-h-[28rem] w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border"
+            class="image-tile relative flex max-h-[80vh] min-h-[16rem] w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border md:min-h-[28rem]"
             style="border-color: var(--app-border);"
             @click="zoomOpen = true"
           >
+            <USkeleton
+              v-if="activeFile && !fullImageLoaded && !fullImageError"
+              class="absolute inset-4 rounded-lg"
+            />
             <img
-              v-if="activeFile"
+              v-if="activeFile && !fullImageError"
+              :key="activeFile.id"
               :src="`/api/images/${activeFile.id}/full`"
               :alt="illustration.title || 'illustration'"
-              class="max-h-[72vh] max-w-full object-contain"
+              class="max-h-[72vh] max-w-full object-contain transition-opacity duration-200"
+              :class="fullImageLoaded ? 'opacity-100' : 'opacity-0'"
+              @load="fullImageLoaded = true"
+              @error="fullImageError = true"
             >
-            <UIcon v-else name="i-heroicons-photo" class="h-20 w-20 text-neutral-400" />
+            <div v-else class="flex flex-col items-center gap-2" style="color: var(--app-muted);">
+              <UIcon :name="fullImageError ? 'i-heroicons-exclamation-triangle' : 'i-heroicons-photo'" class="h-14 w-14 opacity-60" />
+              <span v-if="fullImageError" class="text-xs font-medium">{{ t('gallery.tile.unavailable') }}</span>
+            </div>
           </button>
 
           <div v-if="illustration.files.length > 1" class="grid grid-cols-4 gap-3 lg:grid-cols-6">
@@ -185,7 +196,15 @@
                   >
                     {{ formatTagChipLabel(tag) }}
                   </NuxtLink>
-                  <UIcon name="i-heroicons-x-mark" class="h-3 w-3 cursor-pointer opacity-70 hover:opacity-100" @click="removeTag(tag.id)" />
+                  <button
+                    type="button"
+                    class="inline-flex cursor-pointer items-center rounded-full p-0.5 opacity-70 hover:opacity-100"
+                    :aria-label="t('quickView.removeTag')"
+                    :title="t('quickView.removeTag')"
+                    @click="removeTag(tag.id)"
+                  >
+                    <UIcon name="i-heroicons-x-mark" class="h-3 w-3" aria-hidden="true" />
+                  </button>
                 </span>
               </div>
             </div>
@@ -232,7 +251,15 @@
               @error="brokenAvatars[author.id] = true"
             >
             <span>{{ author.name }}</span>
-            <UIcon name="i-heroicons-x-mark" class="h-3 w-3 cursor-pointer opacity-60 hover:opacity-100" @click="removeAuthor(author.id)" />
+            <button
+              type="button"
+              class="inline-flex cursor-pointer items-center rounded-full p-0.5 opacity-60 hover:opacity-100"
+              :aria-label="t('common.delete')"
+              :title="t('common.delete')"
+              @click="removeAuthor(author.id)"
+            >
+              <UIcon name="i-heroicons-x-mark" class="h-3 w-3" aria-hidden="true" />
+            </button>
           </span>
           <span v-if="!illustration.authors.length" class="text-sm" style="color: var(--app-muted);">{{ t('detail.noAuthors') }}</span>
         </div>
@@ -295,7 +322,7 @@
         </div>
 
         <div class="flex flex-wrap items-end gap-2">
-          <UFormField :label="t('detail.pixivBindLabel')" class="min-w-[16rem] flex-1">
+          <UFormField :label="t('detail.pixivBindLabel')" class="w-full min-w-0 flex-1 sm:min-w-[16rem]">
             <UInput
               v-model="pixivBindInput"
               :placeholder="t('detail.pixivBindPlaceholder')"
@@ -339,7 +366,9 @@
     </Panel>
 
     <Panel :title="t('detail.filesTitle')" :eyebrow="t('detail.filesEyebrow')" :description="t('detail.filesDesc')">
-      <UTable :data="fileRows" :columns="fileCols" />
+      <div class="overflow-x-auto">
+        <UTable :data="fileRows" :columns="fileCols" />
+      </div>
     </Panel>
 
     <Panel
@@ -403,6 +432,8 @@ const toast = useToast()
 const id = route.params.id as string
 const zoomOpen = ref(false)
 const showHardDeleteConfirm = ref(false)
+const fullImageLoaded = ref(false)
+const fullImageError = ref(false)
 const editForm = reactive({ title: '', description: '' })
 const allTags = ref<TagListItemDto[]>([])
 const allAuthors = ref<AuthorListItemDto[]>([])
@@ -476,6 +507,11 @@ watch(illustration, value => {
 }, { immediate: true })
 
 const activeFile = computed(() => illustration.value?.files?.[activeFileIndex.value] || illustration.value?.files?.[0] || illustration.value?.mainFile)
+
+watch(() => activeFile.value?.id, () => {
+  fullImageLoaded.value = false
+  fullImageError.value = false
+})
 
 const metadataDirty = computed(() =>
   Boolean(illustration.value) && (

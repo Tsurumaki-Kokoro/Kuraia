@@ -32,7 +32,7 @@
       <!-- Navigation -->
       <nav class="flat-scroll flex-1 overflow-y-auto px-2 py-3">
         <div v-for="group in navGroups" :key="group.label" class="mb-5">
-          <p class="flat-kicker mb-1.5 px-2">{{ group.label }}</p>
+          <p class="mb-1.5 px-2 text-[11px] font-semibold tracking-wide" style="color: var(--app-muted);">{{ group.label }}</p>
           <div class="space-y-px">
             <ULink
               v-for="item in group.items"
@@ -106,10 +106,11 @@
           variant="ghost"
           size="sm"
           class="lg:hidden"
+          :aria-label="sidebarOpen ? t('common.close') : t('nav.brand')"
           @click="() => { sidebarOpen = !sidebarOpen }"
         />
-        <span class="text-sm font-semibold" style="color: var(--app-ink);">{{ pageTitle }}</span>
-        <div class="ml-auto flex items-center gap-1.5">
+        <span class="min-w-0 truncate text-sm font-semibold" style="color: var(--app-ink);">{{ pageTitle }}</span>
+        <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
           <CommonTagSourceSwitcher compact hide-label-on-mobile />
           <span class="mx-1 h-4 w-px shrink-0" style="background: var(--app-border);" />
           <UDropdownMenu :items="localeMenuItems">
@@ -119,6 +120,7 @@
               color="neutral"
               variant="ghost"
               size="sm"
+              :ui="{ label: 'hidden sm:inline' }"
               :aria-label="t('nav.switchLanguage')"
               :title="t('nav.switchLanguage')"
             />

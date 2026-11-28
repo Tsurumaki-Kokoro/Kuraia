@@ -8,7 +8,6 @@
         <UIcon name="i-heroicons-exclamation-triangle" class="h-8 w-8" />
       </div>
       <div class="space-y-2">
-        <p class="flat-kicker">{{ t('error.eyebrow') }}</p>
         <h1 class="text-3xl font-semibold tracking-tight" style="color: var(--app-ink);">{{ t('error.title') }}</h1>
         <p class="text-sm" style="color: var(--app-muted);">
           {{ t('error.noRoutePrefix') }} <code class="font-mono text-xs" style="color: var(--app-ink);">{{ route.fullPath }}</code>

@@ -11,7 +11,8 @@
       </template>
 
       <div class="space-y-4">
-        <div v-if="pixivStatus" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <USkeleton v-if="loadingPixivStatus && !pixivStatus" class="h-14 rounded-lg" />
+        <div v-else-if="pixivStatus" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
           <div>
             <p class="font-semibold" style="color: var(--app-ink);">
               {{ pixivStatus.accountUserName || (pixivStatus.isConfigured ? pixivStatus.tokenSource : t('import.pixivNoAccount')) }}
@@ -65,7 +66,7 @@
           <p class="mt-1 break-all font-mono text-[11px]" style="color: var(--app-muted);">{{ lastSavedToken }}</p>
         </div>
 
-        <p v-if="authError" class="text-xs text-red-500">{{ authError }}</p>
+        <p v-if="authError" class="text-xs text-danger">{{ authError }}</p>
       </div>
     </Panel>
 
@@ -128,7 +129,7 @@
         <div class="flex flex-wrap gap-2">
           <UInput
             v-model="newPatternInput"
-            class="min-w-[16rem] flex-1 font-mono"
+            class="w-full min-w-0 flex-1 font-mono sm:min-w-[16rem]"
             :placeholder="t('settings.pixiv.patternPlaceholder', { example: '^px_(?<pid>\\d{6,10})_(?<page>\\d+)$' })"
             @keyup.enter="addPattern"
           />
@@ -144,7 +145,15 @@
             style="border-color: var(--app-border); background: var(--app-surface-sub);"
           >
             <code class="truncate font-mono" style="color: var(--app-ink);">{{ pat }}</code>
-            <UButton icon="i-heroicons-trash" color="error" variant="ghost" size="xs" @click="removePattern(idx)" />
+            <UButton
+              icon="i-heroicons-trash"
+              color="error"
+              variant="ghost"
+              size="xs"
+              :aria-label="t('common.delete')"
+              :title="t('common.delete')"
+              @click="removePattern(idx)"
+            />
           </div>
         </div>
         <p v-else class="text-xs" style="color: var(--app-muted);">{{ t('settings.pixiv.noCustomPatterns') }}</p>
@@ -152,11 +161,11 @@
         <div class="space-y-2 rounded-lg border p-3.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
           <p class="text-xs font-semibold" style="color: var(--app-ink);">{{ t('settings.pixiv.testerTitle') }}</p>
           <div class="flex flex-wrap gap-2">
-            <UInput v-model="testSamplePath" class="min-w-[16rem] flex-1 font-mono" :placeholder="t('settings.pixiv.testerPlaceholder')" @keyup.enter="runPatternTest" />
+            <UInput v-model="testSamplePath" class="w-full min-w-0 flex-1 font-mono sm:min-w-[16rem]" :placeholder="t('settings.pixiv.testerPlaceholder')" @keyup.enter="runPatternTest" />
             <UButton :label="t('settings.pixiv.testerBtn')" color="primary" variant="soft" size="sm" :loading="testingPattern" :disabled="!testSamplePath.trim()" @click="runPatternTest" />
           </div>
           <div v-if="testResult" class="text-xs">
-            <p v-if="testResult.error" class="text-red-500">{{ testResult.error }}</p>
+            <p v-if="testResult.error" class="text-danger">{{ testResult.error }}</p>
             <p v-else-if="testResult.matched" style="color: var(--app-ok);">
               {{ t('settings.pixiv.testerMatched', { pid: testResult.pid, page: testResult.pageIndex ?? '—', rule: testResult.matchedRule }) }}
             </p>
@@ -196,6 +205,7 @@ const authError = ref('')
 const manualTokenInput = ref('')
 const lastSavedToken = ref('')
 const pixivStatus = ref<PixivStatusDto | null>(null)
+const loadingPixivStatus = ref(true)
 const oauth = reactive({ loginUrl: '', state: '', codeInput: '' })
 
 const pixivForm = ref<PixivSettingsDto>({
@@ -223,10 +233,13 @@ watch(() => props.settings.pixiv, (next) => {
 }, { deep: true })
 
 async function loadPixivStatus() {
+  loadingPixivStatus.value = true
   try {
     pixivStatus.value = await get<PixivStatusDto>('/api/pixiv/status')
   } catch {
     // Ignore if backend unavailable
+  } finally {
+    loadingPixivStatus.value = false
   }
 }
 

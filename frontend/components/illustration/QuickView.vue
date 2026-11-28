@@ -119,18 +119,26 @@
             @dblclick="toggleDoubleClickZoom"
           >
             <USkeleton v-if="pending" class="h-[70vh] w-[min(70vw,48rem)] rounded-lg bg-white/10" />
-            <img
-              v-else-if="activeFile"
-              :key="activeFile.id"
-              :src="`/api/images/${activeFile.id}/full`"
-              :alt="currentTitle"
-              draggable="false"
-              class="quick-view-image transition-transform duration-75"
-              :style="imageTransformStyle"
-            >
-            <div v-else class="flex flex-col items-center gap-3 text-white/50">
-              <UIcon name="i-heroicons-photo" class="h-16 w-16" />
-              <p class="text-sm">{{ t('quickView.noImage') }}</p>
+            <template v-else-if="activeFile && !fullImageError">
+              <USkeleton
+                v-if="!fullImageLoaded"
+                class="pointer-events-none absolute h-[65vh] w-[min(68vw,44rem)] rounded-lg bg-white/10"
+              />
+              <img
+                :key="activeFile.id"
+                :src="`/api/images/${activeFile.id}/full`"
+                :alt="currentTitle"
+                draggable="false"
+                class="quick-view-image transition-opacity duration-150"
+                :class="fullImageLoaded ? 'opacity-100' : 'opacity-0'"
+                :style="imageTransformStyle"
+                @load="fullImageLoaded = true"
+                @error="fullImageError = true"
+              >
+            </template>
+            <div v-else class="flex flex-col items-center gap-3 text-white/60">
+              <UIcon :name="fullImageError ? 'i-heroicons-exclamation-triangle' : 'i-heroicons-photo'" class="h-16 w-16" />
+              <p class="text-sm">{{ fullImageError ? t('gallery.tile.unavailable') : t('quickView.noImage') }}</p>
             </div>
           </div>
 
@@ -176,7 +184,7 @@
         <aside v-if="panelOpen" class="quick-view-info">
           <div class="flex items-start justify-between gap-3 px-5 py-4" style="border-bottom: 1px solid var(--app-border);">
             <div class="min-w-0">
-              <p class="flat-kicker mb-1">{{ t('quickView.infoTitle') }}</p>
+              <p class="section-label mb-1">{{ t('quickView.infoTitle') }}</p>
               <h2 class="line-clamp-2 text-[15px] font-semibold leading-snug" style="color: var(--app-ink);">
                 {{ currentTitle }}
               </h2>
@@ -188,7 +196,7 @@
 
           <div class="flat-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
             <section>
-              <p class="flat-kicker mb-2">{{ t('quickView.details') }}</p>
+              <p class="section-label mb-2">{{ t('quickView.details') }}</p>
               <div v-if="pending" class="space-y-2">
                 <USkeleton class="h-5 w-36" />
                 <USkeleton class="h-5 w-52" />
@@ -202,7 +210,7 @@
                 </p>
                 <p v-if="activeFile">{{ activeFile.width }} x {{ activeFile.height }} px</p>
                 <p v-if="activeFile">{{ formatFileSize(activeFile.fileSizeBytes) }} · {{ activeFile.fileExtension }}</p>
-                <p v-if="activeFile?.isMissing" class="font-medium text-red-500">{{ t('quickView.missingFile') }}</p>
+                <p v-if="activeFile?.isMissing" class="font-medium text-danger">{{ t('quickView.missingFile') }}</p>
                 <p v-if="activeFile" class="break-all font-mono text-[11px]" style="color: var(--app-muted);">{{ activeFile.filePath }}</p>
               </div>
             </section>
@@ -210,7 +218,7 @@
             <section>
               <div class="mb-2 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5">
-                  <p class="flat-kicker">{{ t('quickView.tags') }}</p>
+                  <p class="section-label">{{ t('quickView.tags') }}</p>
                   <button
                     type="button"
                     class="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition hover:opacity-80"
@@ -295,7 +303,7 @@
                   {{ t('tagSources.showAll') }}
                 </button>
               </div>
-              <p v-else-if="!pending" class="text-sm text-neutral-500">{{ t('quickView.noTags') }}</p>
+              <p v-else-if="!pending" class="text-sm text-muted-token">{{ t('quickView.noTags') }}</p>
               <UButton
                 v-if="tagIdsToAdd.length"
                 :label="t('quickView.addSelectedTags')"
@@ -310,7 +318,7 @@
 
             <section>
               <div class="mb-2 flex items-center justify-between gap-2">
-                <p class="flat-kicker">{{ t('quickView.authors') }}</p>
+                <p class="section-label">{{ t('quickView.authors') }}</p>
                 <USelectMenu
                   v-model="authorIdsToAdd"
                   :items="availableAuthorOptions"
@@ -340,7 +348,7 @@
                   <span>{{ author.name }}</span>
                   <UIcon name="i-heroicons-x-mark" class="h-3 w-3 opacity-60" />
                 </button>
-                <p v-if="!pending && !(current?.authors.length)" class="text-sm text-neutral-500">{{ t('quickView.noAuthors') }}</p>
+                <p v-if="!pending && !(current?.authors.length)" class="text-sm text-muted-token">{{ t('quickView.noAuthors') }}</p>
               </div>
               <UButton
                 v-if="authorIdsToAdd.length"
@@ -356,7 +364,7 @@
 
             <section>
               <div class="mb-2 flex items-center justify-between gap-2">
-                <p class="flat-kicker">{{ t('detail.pixivTitle') }}</p>
+                <p class="section-label">{{ t('detail.pixivTitle') }}</p>
                 <button
                   type="button"
                   class="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition hover:opacity-80"
@@ -424,7 +432,7 @@
     :description="t('quickView.trashModalDesc')"
   >
     <template #body>
-      <p class="text-sm text-neutral-600">
+      <p class="text-sm text-muted-token">
         {{ t('quickView.trashModalBody') }}
       </p>
     </template>
@@ -486,9 +494,16 @@ const panelOpen = ref(false)
 const confirmTrashOpen = ref(false)
 const tagIdsToAdd = ref<string[]>([])
 const authorIdsToAdd = ref<string[]>([])
+const fullImageLoaded = ref(false)
+const fullImageError = ref(false)
 
 const currentId = computed(() => props.itemIds[internalIndex.value])
 const activeFile = computed(() => current.value?.files[activeFileIndex.value] ?? current.value?.files[0])
+
+watch(() => activeFile.value?.id, () => {
+  fullImageLoaded.value = false
+  fullImageError.value = false
+})
 const currentTitle = computed(() => current.value?.title || activeFile.value?.fileName || t('quickView.untitled'))
 const imageTransformStyle = computed(() => ({
   transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoomScale.value})`,

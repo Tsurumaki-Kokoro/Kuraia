@@ -79,7 +79,7 @@
         >
           <!-- Thumbnail -->
           <div
-            class="image-tile relative aspect-[3/4] overflow-hidden rounded-t-[7px]"
+            class="image-tile relative aspect-[3/4] overflow-hidden rounded-t-lg"
           >
             <button
               type="button"

@@ -2,7 +2,7 @@
   <div class="gallery-page" :class="selectedIds.length ? 'pb-24' : ''">
     <section class="gallery-toolbar">
       <div class="gallery-scope">
-        <USelect v-model="selectedSource" :items="sourceOptions" class="w-36" />
+        <USelect v-model="selectedSource" :items="sourceOptions" class="w-full sm:w-36" />
         <button
           type="button"
           class="tool-button"
@@ -28,6 +28,7 @@
             :key="mode.value"
             type="button"
             :class="viewMode === mode.value ? 'segmented-control-on' : ''"
+            :aria-pressed="viewMode === mode.value"
             @click="viewMode = mode.value"
           >
             <UIcon :name="mode.icon" class="h-4 w-4" />
@@ -39,6 +40,7 @@
           <button
             type="button"
             :class="density === 'comfortable' ? 'segmented-control-on' : ''"
+            :aria-pressed="density === 'comfortable'"
             :aria-label="t('gallery.densityComfortable')"
             @click="density = 'comfortable'"
           >
@@ -47,6 +49,7 @@
           <button
             type="button"
             :class="density === 'dense' ? 'segmented-control-on' : ''"
+            :aria-pressed="density === 'dense'"
             :aria-label="t('gallery.densityDense')"
             @click="density = 'dense'"
           >
@@ -108,6 +111,7 @@
         type="button"
         class="quick-pill"
         :class="{ 'quick-pill-on': showFavorites }"
+        :aria-pressed="showFavorites"
         @click="showFavorites = !showFavorites"
       >
         <UIcon :name="showFavorites ? 'i-heroicons-star-solid' : 'i-heroicons-star'" class="h-3.5 w-3.5" />
@@ -122,6 +126,7 @@
         type="button"
         class="quick-pill"
         :class="{ 'quick-pill-on': selectedOrientation === opt.value }"
+        :aria-pressed="selectedOrientation === opt.value"
         @click="toggleOrientation(opt.value)"
       >
         <UIcon :name="opt.icon" class="h-3.5 w-3.5" />
@@ -136,6 +141,7 @@
         type="button"
         class="quick-pill"
         :class="{ 'quick-pill-on': selectedResolution === preset.value }"
+        :aria-pressed="selectedResolution === preset.value"
         @click="toggleResolution(preset.value)"
       >
         <span>{{ preset.label }}</span>
@@ -147,6 +153,7 @@
         type="button"
         class="quick-pill"
         :class="{ 'quick-pill-on': showUntagged }"
+        :aria-pressed="showUntagged"
         @click="showUntagged = !showUntagged"
       >
         <UIcon name="i-heroicons-tag" class="h-3.5 w-3.5" />
@@ -157,6 +164,7 @@
         type="button"
         class="quick-pill"
         :class="{ 'quick-pill-on': showMultiFile }"
+        :aria-pressed="showMultiFile"
         @click="showMultiFile = !showMultiFile"
       >
         <UIcon name="i-heroicons-square-2-stack" class="h-3.5 w-3.5" />
@@ -166,48 +174,48 @@
 
     <div v-if="activeFilterCount" class="gallery-filter-strip">
       <button v-if="search" type="button" class="filter-chip" @click="search = ''; searchInput = ''">
-        "{{ search }}" <span class="filter-chip-x">x</span>
+        "{{ search }}" <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
       <button v-if="selectedSource !== allSourcesValue" type="button" class="filter-chip" @click="selectedSource = allSourcesValue">
-        {{ selectedSource }} <span class="filter-chip-x">x</span>
+        {{ selectedSource }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
       <button v-if="selectedOrientation" type="button" class="filter-chip" @click="selectedOrientation = ''">
-        {{ orientationLabel(selectedOrientation) }} <span class="filter-chip-x">x</span>
+        {{ orientationLabel(selectedOrientation) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
       <button v-if="selectedResolution" type="button" class="filter-chip" @click="selectedResolution = ''">
-        {{ resolutionLabel(selectedResolution) }} <span class="filter-chip-x">x</span>
+        {{ resolutionLabel(selectedResolution) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
       <button v-if="minWidth" type="button" class="filter-chip" @click="minWidth = undefined; minWidthInput = ''">
-        {{ t('gallery.chips.widthMin', { px: minWidth }) }} <span class="filter-chip-x">x</span>
+        {{ t('gallery.chips.widthMin', { px: minWidth }) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
       <button v-if="minHeight" type="button" class="filter-chip" @click="minHeight = undefined; minHeightInput = ''">
-        {{ t('gallery.chips.heightMin', { px: minHeight }) }} <span class="filter-chip-x">x</span>
+        {{ t('gallery.chips.heightMin', { px: minHeight }) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
       <button v-for="ext in selectedExtensions" :key="ext" type="button" class="filter-chip" @click="toggleExtension(ext)">
-        .{{ ext }} <span class="filter-chip-x">x</span>
+        .{{ ext }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
       <button v-if="selectedCategory !== allCategoriesValue" type="button" class="filter-chip" @click="selectedCategory = allCategoriesValue">
-        {{ t('gallery.chips.category', { name: selectedCategory }) }} <span class="filter-chip-x">x</span>
+        {{ t('gallery.chips.category', { name: selectedCategory }) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
       <button v-for="tagId in selectedTags" :key="`inc-${tagId}`" type="button" class="filter-chip" @click="removeTag(tagId)">
-        {{ tagLabel(tagId) }} <span class="filter-chip-x">x</span>
+        {{ tagLabel(tagId) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
       <button v-for="tagId in excludedTags" :key="`exc-${tagId}`" type="button" class="filter-chip" @click="removeExcludedTag(tagId)">
-        -{{ tagLabel(tagId) }} <span class="filter-chip-x">x</span>
+        -{{ tagLabel(tagId) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
       <button v-for="authorId in selectedAuthors" :key="authorId" type="button" class="filter-chip" @click="removeAuthor(authorId)">
-        {{ authorLabel(authorId) }} <span class="filter-chip-x">x</span>
+        {{ authorLabel(authorId) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
       </button>
-      <button v-if="showFavorites" type="button" class="filter-chip" @click="showFavorites = false">{{ t('gallery.quick.favorites') }} <span class="filter-chip-x">x</span></button>
-      <button v-if="showUntagged" type="button" class="filter-chip" @click="showUntagged = false">{{ t('gallery.quick.untagged') }} <span class="filter-chip-x">x</span></button>
-      <button v-if="showNotAutoTagged" type="button" class="filter-chip" @click="showNotAutoTagged = false">{{ t('gallery.chips.notAutoTagged') }} <span class="filter-chip-x">x</span></button>
-      <button v-if="selectedRating" type="button" class="filter-chip" @click="selectedRating = ''">{{ ratingLabel(selectedRating) }} <span class="filter-chip-x">x</span></button>
-      <button v-if="selectedPixivSyncStatus" type="button" class="filter-chip" @click="selectedPixivSyncStatus = ''">{{ pixivSyncLabel(selectedPixivSyncStatus) }} <span class="filter-chip-x">x</span></button>
-      <button v-if="selectedTagSource" type="button" class="filter-chip" @click="selectedTagSource = ''">{{ t('gallery.chips.tagSource', { source: tagSourceLabel(selectedTagSource) }) }} <span class="filter-chip-x">x</span></button>
-      <button v-if="showUnattributed" type="button" class="filter-chip" @click="showUnattributed = false">{{ t('gallery.chips.unattributed') }} <span class="filter-chip-x">x</span></button>
-      <button v-if="showMultiFile" type="button" class="filter-chip" @click="showMultiFile = false">{{ t('gallery.quick.multiFile') }} <span class="filter-chip-x">x</span></button>
-      <button v-if="showMissing" type="button" class="filter-chip" @click="showMissing = false">{{ t('gallery.chips.missing') }} <span class="filter-chip-x">x</span></button>
-      <button v-if="showDuplicates" type="button" class="filter-chip" @click="showDuplicates = false">{{ t('gallery.chips.duplicates') }} <span class="filter-chip-x">x</span></button>
+      <button v-if="showFavorites" type="button" class="filter-chip" @click="showFavorites = false">{{ t('gallery.quick.favorites') }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" /></button>
+      <button v-if="showUntagged" type="button" class="filter-chip" @click="showUntagged = false">{{ t('gallery.quick.untagged') }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" /></button>
+      <button v-if="showNotAutoTagged" type="button" class="filter-chip" @click="showNotAutoTagged = false">{{ t('gallery.chips.notAutoTagged') }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" /></button>
+      <button v-if="selectedRating" type="button" class="filter-chip" @click="selectedRating = ''">{{ ratingLabel(selectedRating) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" /></button>
+      <button v-if="selectedPixivSyncStatus" type="button" class="filter-chip" @click="selectedPixivSyncStatus = ''">{{ pixivSyncLabel(selectedPixivSyncStatus) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" /></button>
+      <button v-if="selectedTagSource" type="button" class="filter-chip" @click="selectedTagSource = ''">{{ t('gallery.chips.tagSource', { source: tagSourceLabel(selectedTagSource) }) }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" /></button>
+      <button v-if="showUnattributed" type="button" class="filter-chip" @click="showUnattributed = false">{{ t('gallery.chips.unattributed') }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" /></button>
+      <button v-if="showMultiFile" type="button" class="filter-chip" @click="showMultiFile = false">{{ t('gallery.quick.multiFile') }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" /></button>
+      <button v-if="showMissing" type="button" class="filter-chip" @click="showMissing = false">{{ t('gallery.chips.missing') }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" /></button>
+      <button v-if="showDuplicates" type="button" class="filter-chip" @click="showDuplicates = false">{{ t('gallery.chips.duplicates') }} <UIcon name="i-heroicons-x-mark" class="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" /></button>
       <button type="button" class="text-[12px] underline" style="color: var(--app-muted);" @click="clearFilters">{{ t('common.clearAll') }}</button>
     </div>
 
@@ -238,6 +246,17 @@
         <div v-if="initialPending" class="space-y-5">
           <USkeleton v-for="n in 4" :key="n" class="h-52 rounded-lg" />
         </div>
+
+        <EmptyState
+          v-else-if="timelineError && !timelineDays.length"
+          icon="i-heroicons-exclamation-triangle"
+          :title="t('overview.failedTitle')"
+          :description="timelineError"
+        >
+          <template #actions>
+            <UButton :label="t('common.retry')" icon="i-heroicons-arrow-path" color="primary" @click="refreshAll" />
+          </template>
+        </EmptyState>
 
         <EmptyState
           v-else-if="!timelineDays.length"
@@ -315,7 +334,7 @@
           <p v-else-if="timelineDays.length" class="text-center text-xs font-semibold uppercase tracking-[0.18em]" style="color: var(--app-muted);">
             {{ t('gallery.endOfLibrary') }}
           </p>
-          <p v-if="timelineError" class="mt-2 text-center text-sm text-red-600">
+          <p v-if="timelineError" class="mt-2 text-center text-sm text-danger">
             {{ timelineError }}
           </p>
         </div>

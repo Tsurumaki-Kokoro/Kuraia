@@ -17,6 +17,7 @@
                 type="button"
                 class="quick-pill"
                 :class="{ 'quick-pill-on': !selectedOrientation }"
+                :aria-pressed="!selectedOrientation"
                 @click="selectedOrientation = ''"
               >
                 {{ t('common.all') }}
@@ -27,6 +28,7 @@
                 type="button"
                 class="quick-pill"
                 :class="{ 'quick-pill-on': selectedOrientation === opt.value }"
+                :aria-pressed="selectedOrientation === opt.value"
                 @click="emit('toggleOrientation', opt.value)"
               >
                 <UIcon :name="opt.icon" class="h-3.5 w-3.5" />
@@ -41,6 +43,7 @@
                 type="button"
                 class="quick-pill"
                 :class="{ 'quick-pill-on': !selectedResolution }"
+                :aria-pressed="!selectedResolution"
                 @click="selectedResolution = ''"
               >
                 {{ t('common.any') }}
@@ -51,6 +54,7 @@
                 type="button"
                 class="quick-pill"
                 :class="{ 'quick-pill-on': selectedResolution === preset.value }"
+                :aria-pressed="selectedResolution === preset.value"
                 @click="emit('toggleResolution', preset.value)"
               >
                 <span>{{ preset.label }}</span>
@@ -75,6 +79,7 @@
                 type="button"
                 class="quick-pill uppercase"
                 :class="{ 'quick-pill-on': selectedExtensions.includes(ext) }"
+                :aria-pressed="selectedExtensions.includes(ext)"
                 @click="emit('toggleExtension', ext)"
               >
                 {{ ext }}
@@ -88,6 +93,7 @@
                 type="button"
                 class="quick-pill"
                 :class="{ 'quick-pill-on': !selectedRating }"
+                :aria-pressed="!selectedRating"
                 @click="selectedRating = ''"
               >
                 {{ t('common.all') }}
@@ -98,6 +104,7 @@
                 type="button"
                 class="quick-pill"
                 :class="{ 'quick-pill-on': selectedRating === opt.value }"
+                :aria-pressed="selectedRating === opt.value"
                 @click="emit('toggleRating', opt.value)"
               >
                 <span>{{ opt.label }}</span>
@@ -126,6 +133,7 @@
                   type="button"
                   class="flex-1"
                   :class="tagMatchMode === 'all' ? 'segmented-control-on' : ''"
+                  :aria-pressed="tagMatchMode === 'all'"
                   @click="tagMatchMode = 'all'"
                 >
                   {{ t('gallery.filterDrawer.matchAll') }}
@@ -134,6 +142,7 @@
                   type="button"
                   class="flex-1"
                   :class="tagMatchMode === 'any' ? 'segmented-control-on' : ''"
+                  :aria-pressed="tagMatchMode === 'any'"
                   @click="tagMatchMode = 'any'"
                 >
                   {{ t('gallery.filterDrawer.matchAny') }}
@@ -164,6 +173,7 @@
                 type="button"
                 class="quick-pill"
                 :class="{ 'quick-pill-on': !selectedTagSource }"
+                :aria-pressed="!selectedTagSource"
                 @click="selectedTagSource = ''"
               >
                 {{ t('common.all') }}
@@ -174,6 +184,7 @@
                 type="button"
                 class="quick-pill"
                 :class="{ 'quick-pill-on': selectedTagSource === opt.value }"
+                :aria-pressed="selectedTagSource === opt.value"
                 @click="emit('toggleTagSource', opt.value)"
               >
                 <span>{{ opt.label }}</span>
@@ -198,31 +209,31 @@
         <section class="filter-section">
           <h3 class="filter-section-title">{{ t('gallery.filterDrawer.libraryHealth') }}</h3>
           <div class="space-y-2">
-            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showFavorites }" @click="showFavorites = !showFavorites">
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showFavorites }" :aria-pressed="showFavorites" @click="showFavorites = !showFavorites">
               <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-star" class="h-4 w-4" /> {{ t('gallery.quick.favorites') }}</span>
               <UIcon v-if="showFavorites" name="i-heroicons-check" class="h-4 w-4" />
             </button>
-            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUntagged }" @click="showUntagged = !showUntagged">
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUntagged }" :aria-pressed="showUntagged" @click="showUntagged = !showUntagged">
               <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-tag" class="h-4 w-4" /> {{ t('gallery.quick.untagged') }}</span>
               <UIcon v-if="showUntagged" name="i-heroicons-check" class="h-4 w-4" />
             </button>
-            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showNotAutoTagged }" @click="showNotAutoTagged = !showNotAutoTagged">
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showNotAutoTagged }" :aria-pressed="showNotAutoTagged" @click="showNotAutoTagged = !showNotAutoTagged">
               <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-sparkles" class="h-4 w-4" /> {{ t('gallery.chips.notAutoTagged') }}</span>
               <UIcon v-if="showNotAutoTagged" name="i-heroicons-check" class="h-4 w-4" />
             </button>
-            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUnattributed }" @click="showUnattributed = !showUnattributed">
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showUnattributed }" :aria-pressed="showUnattributed" @click="showUnattributed = !showUnattributed">
               <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-user" class="h-4 w-4" /> {{ t('gallery.chips.unattributed') }}</span>
               <UIcon v-if="showUnattributed" name="i-heroicons-check" class="h-4 w-4" />
             </button>
-            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMultiFile }" @click="showMultiFile = !showMultiFile">
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMultiFile }" :aria-pressed="showMultiFile" @click="showMultiFile = !showMultiFile">
               <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-square-2-stack" class="h-4 w-4" /> {{ t('gallery.filterDrawer.multiFileSets') }}</span>
               <UIcon v-if="showMultiFile" name="i-heroicons-check" class="h-4 w-4" />
             </button>
-            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMissing }" @click="showMissing = !showMissing">
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showMissing }" :aria-pressed="showMissing" @click="showMissing = !showMissing">
               <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-exclamation-triangle" class="h-4 w-4" /> {{ t('gallery.filterDrawer.missingFiles') }}</span>
               <UIcon v-if="showMissing" name="i-heroicons-check" class="h-4 w-4" />
             </button>
-            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showDuplicates }" @click="showDuplicates = !showDuplicates">
+            <button type="button" class="filter-toggle w-full justify-between" :class="{ 'filter-toggle-on': showDuplicates }" :aria-pressed="showDuplicates" @click="showDuplicates = !showDuplicates">
               <span class="inline-flex items-center gap-2"><UIcon name="i-heroicons-document-duplicate" class="h-4 w-4" /> {{ t('gallery.chips.duplicates') }}</span>
               <UIcon v-if="showDuplicates" name="i-heroicons-check" class="h-4 w-4" />
             </button>
@@ -234,6 +245,7 @@
                 type="button"
                 class="quick-pill"
                 :class="{ 'quick-pill-on': !selectedPixivSyncStatus }"
+                :aria-pressed="!selectedPixivSyncStatus"
                 @click="selectedPixivSyncStatus = ''"
               >
                 {{ t('common.all') }}
@@ -244,6 +256,7 @@
                 type="button"
                 class="quick-pill"
                 :class="{ 'quick-pill-on': selectedPixivSyncStatus === opt.value }"
+                :aria-pressed="selectedPixivSyncStatus === opt.value"
                 @click="emit('togglePixivSyncStatus', opt.value)"
               >
                 <span>{{ opt.label }}</span>

@@ -1,8 +1,8 @@
 <template>
   <article
-    class="group relative overflow-hidden rounded-lg border bg-white transition"
-    :class="selected ? 'ring-2 ring-stone-950' : 'hover:-translate-y-px hover:shadow-sm'"
-    :style="selected ? 'border-color: var(--app-ink);' : 'border-color: var(--app-border);'"
+    class="group relative overflow-hidden rounded-lg border transition"
+    :class="selected ? 'ring-2 ring-[var(--app-accent)]' : 'hover:-translate-y-px hover:shadow-sm'"
+    :style="selected ? 'background: var(--app-surface-raised); border-color: var(--app-accent);' : 'background: var(--app-surface-raised); border-color: var(--app-border);'"
   >
     <button
       type="button"
@@ -18,7 +18,7 @@
           loading="lazy"
         />
         <div v-else class="flex h-full items-center justify-center">
-          <UIcon name="i-heroicons-photo" class="h-10 w-10 text-neutral-300" />
+          <UIcon name="i-heroicons-photo" class="h-10 w-10" style="color: var(--app-muted);" />
         </div>
 
         <div
@@ -65,8 +65,8 @@
       <button
         v-if="selectable"
         type="button"
-        class="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md border bg-white/90 shadow-sm backdrop-blur"
-        :style="selected ? 'border-color: var(--app-ink); color: var(--app-ink);' : 'border-color: rgba(255,255,255,0.55); color: var(--app-muted);'"
+        class="pointer-events-auto timeline-tile-icon"
+        :class="selected ? 'timeline-tile-icon-on' : ''"
         :aria-pressed="selected"
         aria-label="Toggle selection"
         @click="$emit('toggleSelect', illustration)"
@@ -77,8 +77,8 @@
 
       <button
         type="button"
-        class="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md border bg-white/90 shadow-sm backdrop-blur transition hover:bg-white"
-        :style="illustration.isFavorite ? 'border-color: rgba(217,119,6,0.35); color: #b45309;' : 'border-color: rgba(255,255,255,0.55); color: var(--app-muted);'"
+        class="pointer-events-auto timeline-tile-icon"
+        :class="illustration.isFavorite ? 'timeline-tile-icon-favorite' : ''"
         :aria-pressed="illustration.isFavorite"
         aria-label="Toggle favorite"
         @click="$emit('toggleFavorite')"

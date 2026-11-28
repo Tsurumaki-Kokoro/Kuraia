@@ -36,6 +36,7 @@
                 :key="option.value"
                 type="button"
                 :class="strategy === option.value ? 'segmented-control-on' : ''"
+                :aria-pressed="strategy === option.value"
                 @click="strategy = option.value"
               >
                 <span>{{ option.label }}</span>
@@ -95,14 +96,13 @@
         <article
           v-for="group in data"
           :key="group.checksum"
-          class="rounded-lg border p-4"
+          class="overflow-hidden rounded-lg border"
           style="border-color: var(--app-border); background: var(--app-surface-raised);"
         >
-          <div class="mb-4 flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+          <div class="flex flex-col gap-2 border-b px-4 py-3 md:flex-row md:items-start md:justify-between" style="border-color: var(--app-border); background: var(--app-surface-sub);">
             <div>
-              <p class="flat-kicker mb-1">{{ t('duplicates.groupEyebrow') }}</p>
-              <p class="font-mono text-sm" style="color: var(--app-ink);">{{ truncateChecksum(group.checksum, 28) }}</p>
-              <p class="mt-1 text-[12px]" style="color: var(--app-muted);">
+              <p class="font-mono text-sm font-medium" style="color: var(--app-ink);">{{ truncateChecksum(group.checksum, 28) }}</p>
+              <p class="mt-0.5 text-[12px]" style="color: var(--app-muted);">
                 {{ t('duplicates.groupStats', { count: group.count, total: formatFileSize(group.totalSizeBytes), saves: formatFileSize(groupReclaimableBytes(group)) }) }}
               </p>
             </div>
@@ -120,14 +120,14 @@
             </div>
           </div>
 
-          <div class="grid gap-2">
+          <div class="divide-y divide-[var(--app-border)]">
             <div
               v-for="file in group.files"
               :key="file.fileId"
-              class="grid gap-3 rounded-lg border p-2 md:grid-cols-[72px_1fr_auto]"
+              class="grid gap-3 px-4 py-3 md:grid-cols-[72px_1fr_auto]"
               :style="pickKeptFileId(group) === file.fileId
-                ? 'border-color: var(--app-ok); background: color-mix(in srgb, var(--app-ok-sub) 45%, var(--app-surface));'
-                : 'border-color: var(--app-border); background: var(--app-surface);'"
+                ? 'background: color-mix(in srgb, var(--app-ok-sub) 45%, var(--app-surface));'
+                : 'background: var(--app-surface);'"
             >
               <button
                 type="button"
@@ -162,7 +162,7 @@
                   <UBadge v-if="file.source" color="neutral" variant="outline" :label="file.source" size="xs" />
                 </div>
                 <p class="truncate font-mono text-[11px]" style="color: var(--app-muted);">{{ file.fileName }}</p>
-                <p class="truncate font-mono text-[11px]" style="color: var(--app-faint);">{{ file.filePath }}</p>
+                <p class="truncate font-mono text-[11px]" style="color: var(--app-muted);">{{ file.filePath }}</p>
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-3 md:flex-col md:items-end md:justify-center">

@@ -17,6 +17,7 @@
           type="button"
           class="flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] font-medium transition"
           :class="activeTab === tab.key ? 'nav-link-active' : 'nav-link-inactive'"
+          :aria-current="activeTab === tab.key ? 'page' : undefined"
           @click="selectTab(tab.key)"
         >
           <UIcon :name="tab.icon" class="h-4 w-4 shrink-0" />
@@ -31,8 +32,8 @@
 
         <template v-else>
           <div v-if="pending && !settings" class="space-y-4">
-            <USkeleton class="h-44 rounded-xl" />
-            <USkeleton class="h-44 rounded-xl" />
+            <USkeleton class="h-44 rounded-lg" />
+            <USkeleton class="h-44 rounded-lg" />
           </div>
 
           <EmptyState

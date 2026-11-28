@@ -47,6 +47,17 @@
         <USkeleton v-for="n in 4" :key="n" class="h-20 rounded-lg" />
       </div>
 
+      <EmptyState
+        v-else-if="glossaryError"
+        icon="i-heroicons-exclamation-triangle"
+        :title="t('settings.failedTitle')"
+        :description="t('settings.failedDesc')"
+      >
+        <template #actions>
+          <UButton :label="t('common.retry')" icon="i-heroicons-arrow-path" color="primary" @click="loadGlossaryStatus" />
+        </template>
+      </EmptyState>
+
       <div v-else-if="glossaryStatus" class="space-y-4">
         <div class="grid gap-3 md:grid-cols-4">
           <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
@@ -95,6 +106,8 @@
                 color="error"
                 variant="ghost"
                 size="xs"
+                :aria-label="t('common.delete')"
+                :title="t('common.delete')"
                 @click="deleteGlossaryFile(file.fileName)"
               />
             </div>
@@ -155,6 +168,7 @@ const { get, post, del } = useApi()
 const toast = useToast()
 
 const loadingStatus = ref(true)
+const glossaryError = ref(false)
 const applyingGlossary = ref(false)
 const uploadingGlossary = ref(false)
 const glossaryUploadOpen = ref(false)
@@ -186,10 +200,11 @@ const coveragePercent = computed(() => {
 
 async function loadGlossaryStatus() {
   loadingStatus.value = true
+  glossaryError.value = false
   try {
     glossaryStatus.value = await get<TagGlossaryStatusDto>('/api/tags/glossary/status')
   } catch {
-    // Silent if offline
+    glossaryError.value = true
   } finally {
     loadingStatus.value = false
   }
