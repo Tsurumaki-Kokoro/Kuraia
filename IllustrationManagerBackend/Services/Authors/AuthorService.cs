@@ -65,7 +65,18 @@ public class AuthorService : IAuthorService
                 AvatarPath = a.AvatarPath,
                 CreatedAt = a.CreatedAt,
                 UpdatedAt = a.UpdatedAt,
-                IllustrationCount = a.IllustrationAuthors.Count(ia => !ia.Illustration.IsDeleted)
+                IllustrationCount = a.IllustrationAuthors.Count(ia => !ia.Illustration.IsDeleted),
+                ExternalAccounts = a.ExternalAccounts
+                    .Select(ea => new AuthorExternalAccountDto
+                    {
+                        Platform = ea.Platform,
+                        ExternalUserId = ea.ExternalUserId,
+                        ExternalAccount = ea.ExternalAccount,
+                        DisplayName = ea.DisplayName,
+                        ProfileUrl = ea.ProfileUrl,
+                        SyncedAt = ea.SyncedAt
+                    })
+                    .ToList()
             })
             .ToListAsync(cancellationToken);
 
@@ -91,7 +102,18 @@ public class AuthorService : IAuthorService
                 AvatarPath = a.AvatarPath,
                 CreatedAt = a.CreatedAt,
                 UpdatedAt = a.UpdatedAt,
-                IllustrationCount = a.IllustrationAuthors.Count(ia => !ia.Illustration.IsDeleted)
+                IllustrationCount = a.IllustrationAuthors.Count(ia => !ia.Illustration.IsDeleted),
+                ExternalAccounts = a.ExternalAccounts
+                    .Select(ea => new AuthorExternalAccountDto
+                    {
+                        Platform = ea.Platform,
+                        ExternalUserId = ea.ExternalUserId,
+                        ExternalAccount = ea.ExternalAccount,
+                        DisplayName = ea.DisplayName,
+                        ProfileUrl = ea.ProfileUrl,
+                        SyncedAt = ea.SyncedAt
+                    })
+                    .ToList()
             })
             .FirstOrDefaultAsync(cancellationToken);
     }

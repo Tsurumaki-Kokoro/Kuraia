@@ -4,6 +4,16 @@ using IllustrationManagerBackend.Application.Json;
 
 namespace IllustrationManagerBackend.Application.Authors;
 
+public class AuthorExternalAccountDto
+{
+    public string Platform { get; set; } = null!;
+    public string ExternalUserId { get; set; } = null!;
+    public string? ExternalAccount { get; set; }
+    public string? DisplayName { get; set; }
+    public string? ProfileUrl { get; set; }
+    public DateTimeOffset? SyncedAt { get; set; }
+}
+
 public class AuthorListItemDto
 {
     public Guid Id { get; set; }
@@ -13,6 +23,7 @@ public class AuthorListItemDto
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public int IllustrationCount { get; set; }
+    public List<AuthorExternalAccountDto> ExternalAccounts { get; set; } = new();
 }
 
 public class AuthorDetailDto
@@ -24,6 +35,7 @@ public class AuthorDetailDto
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public int IllustrationCount { get; set; }
+    public List<AuthorExternalAccountDto> ExternalAccounts { get; set; } = new();
 }
 
 public class CreateAuthorRequest

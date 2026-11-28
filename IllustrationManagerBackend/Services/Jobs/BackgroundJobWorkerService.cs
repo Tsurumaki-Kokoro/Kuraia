@@ -3,6 +3,7 @@ using IllustrationManagerBackend.Application.Import;
 using IllustrationManagerBackend.Application.Jobs;
 using IllustrationManagerBackend.Application.Tagging;
 using IllustrationManagerBackend.Infrastructure.Persistence;
+using IllustrationManagerBackend.Services.Pixiv;
 using IllustrationManagerBackend.Services.Storage;
 using IllustrationManagerBackend.Services.Tagging;
 using Microsoft.EntityFrameworkCore;
@@ -198,6 +199,36 @@ public sealed class BackgroundJobWorkerService : BackgroundService
                         JsonSerializer.Serialize(result, JsonOptions),
                         samples.Count > 0 ? JsonSerializer.Serialize(samples, JsonOptions) : null,
                         null,
+                        stoppingToken);
+                    break;
+                }
+
+                case BackgroundJobTypes.PixivSync:
+                {
+                    var pixivService = scope.ServiceProvider.GetRequiredService<IPixivSyncService>();
+                    var request = string.IsNullOrWhiteSpace(job.PayloadJson)
+                        ? new Application.Pixiv.RunPixivSyncJobRequest()
+                        : JsonSerializer.Deserialize<Application.Pixiv.RunPixivSyncJobRequest>(job.PayloadJson, JsonOptions)
+                          ?? new Application.Pixiv.RunPixivSyncJobRequest();
+
+                    var result = await pixivService.RunSyncAsync(request, reporter, jobCts.Token);
+                    var samples = result.Errors
+                        .Select(e => new BackgroundJobErrorSample { ItemKey = e.ItemKey, Reason = e.Reason })
+                        .ToList();
+
+                    var hasErrors = result.FailedIllustrations > 0 || !string.IsNullOrWhiteSpace(result.StoppedEarlyReason);
+                    await CompleteJobAsync(
+                        db,
+                        jobId,
+                        hasErrors ? BackgroundJobStatuses.CompletedWithErrors : BackgroundJobStatuses.Completed,
+                        result.TotalCandidateIllustrations,
+                        result.ProcessedIllustrations,
+                        result.SyncedIllustrations,
+                        result.FailedIllustrations,
+                        result.SkippedIllustrations,
+                        JsonSerializer.Serialize(result, JsonOptions),
+                        samples.Count > 0 ? JsonSerializer.Serialize(samples, JsonOptions) : null,
+                        result.StoppedEarlyReason,
                         stoppingToken);
                     break;
                 }

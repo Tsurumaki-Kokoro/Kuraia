@@ -1,6 +1,11 @@
 using IllustrationManagerBackend.Application.Authors;
+using IllustrationManagerBackend.Configuration;
+using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Authors;
+using IllustrationManagerBackend.Services.Paths;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace IllustrationManagerBackend.Controllers;
 
@@ -9,10 +14,20 @@ namespace IllustrationManagerBackend.Controllers;
 public class AuthorsController : ControllerBase
 {
     private readonly IAuthorService _authorService;
+    private readonly AppDbContext _dbContext;
+    private readonly IThumbnailPathService _thumbnailPathService;
+    private readonly StorageOptions _storageOptions;
 
-    public AuthorsController(IAuthorService authorService)
+    public AuthorsController(
+        IAuthorService authorService,
+        AppDbContext dbContext,
+        IThumbnailPathService thumbnailPathService,
+        IOptions<StorageOptions> storageOptions)
     {
         _authorService = authorService;
+        _dbContext = dbContext;
+        _thumbnailPathService = thumbnailPathService;
+        _storageOptions = storageOptions.Value;
     }
 
     [HttpGet]
@@ -89,5 +104,54 @@ public class AuthorsController : ControllerBase
         var success = await _authorService.DeleteAuthorAsync(id, cancellationToken);
         if (!success) return NotFound();
         return NoContent();
+    }
+
+    [HttpGet("{id:guid}/avatar")]
+    public async Task<IActionResult> GetAuthorAvatar(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var avatarPath = await _dbContext.Authors
+            .AsNoTracking()
+            .Where(a => a.Id == id)
+            .Select(a => a.AvatarPath)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(avatarPath) || string.IsNullOrWhiteSpace(_storageOptions.ThumbnailRoot))
+        {
+            return NotFound();
+        }
+
+        string physicalPath;
+        try
+        {
+            physicalPath = Path.GetFullPath(_thumbnailPathService.GetPhysicalPath(avatarPath));
+        }
+        catch
+        {
+            return NotFound();
+        }
+
+        var rootFull = Path.GetFullPath(_storageOptions.ThumbnailRoot)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+
+        var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        if (!physicalPath.StartsWith(rootFull, comparison) || !System.IO.File.Exists(physicalPath))
+        {
+            return NotFound();
+        }
+
+        var ext = Path.GetExtension(physicalPath).ToLowerInvariant();
+        var contentType = ext switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            ".gif" => "image/gif",
+            _ => "image/jpeg"
+        };
+
+        Response.Headers.CacheControl = "public, max-age=86400";
+        return PhysicalFile(physicalPath, contentType);
     }
 }

@@ -204,6 +204,29 @@
               <UIcon v-if="showDuplicates" name="i-heroicons-check" class="h-4 w-4" />
             </button>
           </div>
+
+          <UFormField :label="t('gallery.filterDrawer.pixivSyncStatus')" class="mt-3">
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                class="quick-pill"
+                :class="{ 'quick-pill-on': !selectedPixivSyncStatus }"
+                @click="selectedPixivSyncStatus = ''"
+              >
+                {{ t('common.all') }}
+              </button>
+              <button
+                v-for="opt in pixivSyncStatusOptions"
+                :key="opt.value"
+                type="button"
+                class="quick-pill"
+                :class="{ 'quick-pill-on': selectedPixivSyncStatus === opt.value }"
+                @click="emit('togglePixivSyncStatus', opt.value)"
+              >
+                <span>{{ opt.label }}</span>
+              </button>
+            </div>
+          </UFormField>
         </section>
       </div>
     </template>
@@ -217,7 +240,7 @@
 </template>
 
 <script setup lang="ts">
-import type { GalleryOrientation, GalleryRating, GalleryResolutionPreset } from '~/composables/useGalleryFilters'
+import type { GalleryOrientation, GalleryPixivSyncStatus, GalleryRating, GalleryResolutionPreset } from '~/composables/useGalleryFilters'
 
 interface SelectOption {
   label: string
@@ -240,10 +263,16 @@ interface RatingOption {
   label: string
 }
 
+interface PixivSyncOption {
+  value: Exclude<GalleryPixivSyncStatus, ''>
+  label: string
+}
+
 defineProps<{
   orientationOptions: OrientationOption[]
   resolutionPresets: ResolutionPresetOption[]
   ratingOptions: RatingOption[]
+  pixivSyncStatusOptions: PixivSyncOption[]
   extensionOptions: string[]
   categoryOptions: SelectOption[]
   tagOptions: SelectOption[]
@@ -255,6 +284,7 @@ const emit = defineEmits<{
   toggleOrientation: [value: Exclude<GalleryOrientation, ''>]
   toggleResolution: [value: Exclude<GalleryResolutionPreset, ''>]
   toggleRating: [value: Exclude<GalleryRating, ''>]
+  togglePixivSyncStatus: [value: Exclude<GalleryPixivSyncStatus, ''>]
   toggleExtension: [ext: string]
   clear: []
 }>()
@@ -265,6 +295,7 @@ const open = defineModel<boolean>('open', { required: true })
 const selectedOrientation = defineModel<GalleryOrientation>('selectedOrientation', { required: true })
 const selectedResolution = defineModel<GalleryResolutionPreset>('selectedResolution', { required: true })
 const selectedRating = defineModel<GalleryRating>('selectedRating', { required: true })
+const selectedPixivSyncStatus = defineModel<GalleryPixivSyncStatus>('selectedPixivSyncStatus', { required: true })
 const minWidthInput = defineModel<string>('minWidthInput', { required: true })
 const minHeightInput = defineModel<string>('minHeightInput', { required: true })
 const selectedTags = defineModel<string[]>('selectedTags', { required: true })

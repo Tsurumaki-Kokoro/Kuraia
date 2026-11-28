@@ -10,6 +10,32 @@ public class IllustrationTagDto
     public string? Category { get; set; }
     public string? Source { get; set; }
     public float? Confidence { get; set; }
+    public string? DisplayNamesJson { get; set; }
+}
+
+public class IllustrationExternalSourceDto
+{
+    public Guid Id { get; set; }
+    public string Platform { get; set; } = null!;
+    public string ExternalId { get; set; } = null!;
+    public int? PageIndex { get; set; }
+    public string? SourceUrl { get; set; }
+    public string? OriginalTitle { get; set; }
+    public string? OriginalCaption { get; set; }
+    public DateTimeOffset? PublishedAt { get; set; }
+    public int? XRestrict { get; set; }
+    public string SyncStatus { get; set; } = "pending";
+    public DateTimeOffset? SyncedAt { get; set; }
+}
+
+public class IllustrationRelatedPageDto
+{
+    public Guid IllustrationId { get; set; }
+    public Guid? MainFileId { get; set; }
+    public string? Title { get; set; }
+    public int? PageIndex { get; set; }
+    public string? FileName { get; set; }
+    public bool IsCurrent { get; set; }
 }
 
 public class IllustrationAuthorDto
@@ -69,6 +95,8 @@ public class IllustrationDetailDto
     public List<IllustrationFileSummaryDto> Files { get; set; } = new();
     public List<IllustrationTagDto> Tags { get; set; } = new();
     public List<IllustrationAuthorDto> Authors { get; set; } = new();
+    public List<IllustrationExternalSourceDto> ExternalSources { get; set; } = new();
+    public List<IllustrationRelatedPageDto> RelatedPages { get; set; } = new();
 }
 
 public class PagedResult<T>

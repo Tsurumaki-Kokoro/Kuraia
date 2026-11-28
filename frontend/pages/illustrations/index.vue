@@ -202,6 +202,7 @@
       <button v-if="showUntagged" type="button" class="filter-chip" @click="showUntagged = false">{{ t('gallery.quick.untagged') }} <span class="filter-chip-x">x</span></button>
       <button v-if="showNotAutoTagged" type="button" class="filter-chip" @click="showNotAutoTagged = false">{{ t('gallery.chips.notAutoTagged') }} <span class="filter-chip-x">x</span></button>
       <button v-if="selectedRating" type="button" class="filter-chip" @click="selectedRating = ''">{{ ratingLabel(selectedRating) }} <span class="filter-chip-x">x</span></button>
+      <button v-if="selectedPixivSyncStatus" type="button" class="filter-chip" @click="selectedPixivSyncStatus = ''">{{ pixivSyncLabel(selectedPixivSyncStatus) }} <span class="filter-chip-x">x</span></button>
       <button v-if="showUnattributed" type="button" class="filter-chip" @click="showUnattributed = false">{{ t('gallery.chips.unattributed') }} <span class="filter-chip-x">x</span></button>
       <button v-if="showMultiFile" type="button" class="filter-chip" @click="showMultiFile = false">{{ t('gallery.quick.multiFile') }} <span class="filter-chip-x">x</span></button>
       <button v-if="showMissing" type="button" class="filter-chip" @click="showMissing = false">{{ t('gallery.chips.missing') }} <span class="filter-chip-x">x</span></button>
@@ -338,6 +339,7 @@
       @clear="clearSelection"
       @bulk="runBulk"
       @auto-tag="runAutoTagBulk"
+      @pixiv-sync="runPixivSyncBulk"
     />
 
     <GalleryFilterDrawer
@@ -345,6 +347,7 @@
       v-model:selected-orientation="selectedOrientation"
       v-model:selected-resolution="selectedResolution"
       v-model:selected-rating="selectedRating"
+      v-model:selected-pixiv-sync-status="selectedPixivSyncStatus"
       v-model:min-width-input="minWidthInput"
       v-model:min-height-input="minHeightInput"
       v-model:selected-tags="selectedTags"
@@ -364,6 +367,7 @@
       :orientation-options="orientationOptions"
       :resolution-presets="resolutionPresets"
       :rating-options="ratingOptions"
+      :pixiv-sync-status-options="pixivSyncStatusOptions"
       :extension-options="extensionOptions"
       :category-options="categoryOptions"
       :tag-options="tagOptions"
@@ -372,6 +376,7 @@
       @toggle-orientation="toggleOrientation"
       @toggle-resolution="toggleResolution"
       @toggle-rating="toggleRating"
+      @toggle-pixiv-sync-status="togglePixivSyncStatus"
       @toggle-extension="toggleExtension"
       @clear="clearFilters"
     />
@@ -481,11 +486,13 @@ const {
   showMissing,
   showDuplicates,
   selectedRating,
+  selectedPixivSyncStatus,
   tagSearch,
   authorSearch,
   orientationOptions,
   resolutionPresets,
   ratingOptions,
+  pixivSyncStatusOptions,
   sourceOptions,
   categoryOptions,
   tagOptions,
@@ -497,9 +504,11 @@ const {
   orientationLabel,
   resolutionLabel,
   ratingLabel,
+  pixivSyncLabel,
   toggleOrientation,
   toggleResolution,
   toggleRating,
+  togglePixivSyncStatus,
   toggleExtension,
   addTagFilter,
   removeTag,
@@ -711,6 +720,26 @@ async function runAutoTagBulk() {
     toast.add({
       title: t('gallery.selection.autoTagQueuedTitle'),
       description: t('gallery.selection.autoTagQueuedDesc', { count: selectedIds.value.length }),
+      color: 'success',
+    })
+    selectedIds.value = []
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+async function runPixivSyncBulk() {
+  if (!selectedIds.value.length) return
+  bulkBusy.value = true
+  try {
+    await post('/api/pixiv/jobs', {
+      illustrationIds: selectedIds.value,
+      forceResync: true,
+    })
+    await refreshActiveJobs()
+    toast.add({
+      title: t('gallery.selection.pixivSyncQueuedTitle'),
+      description: t('gallery.selection.pixivSyncQueuedDesc', { count: selectedIds.value.length }),
       color: 'success',
     })
     selectedIds.value = []

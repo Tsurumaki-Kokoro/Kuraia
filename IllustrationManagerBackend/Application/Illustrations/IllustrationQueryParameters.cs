@@ -25,6 +25,7 @@ public class IllustrationQueryParameters
     public bool? Unattributed { get; set; }
     public string? Rating { get; set; } // "general" | "sensitive" | "questionable" | "explicit" | "unrated"
     public bool? AutoTagged { get; set; }
+    public string? PixivSyncStatus { get; set; } // "synced" | "unsynced" | "deleted_on_source" | "failed" | "not_matched"
     public string? Orientation { get; set; } // "landscape" | "portrait" | "square"
     public int? MinLongEdge { get; set; }
     public int? MaxLongEdge { get; set; }

@@ -28,6 +28,7 @@
       <UButton icon="i-heroicons-star-solid" :label="t('gallery.selection.favorite')" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="() => { emit('bulk', 'favorite') }" />
       <UButton icon="i-heroicons-star" :label="t('gallery.selection.unfavorite')" color="neutral" variant="outline" size="sm" :loading="bulkBusy" @click="() => { emit('bulk', 'unfavorite') }" />
       <UButton icon="i-heroicons-sparkles" :label="t('gallery.selection.autoTag')" color="primary" variant="soft" size="sm" :loading="bulkBusy" @click="() => { emit('autoTag') }" />
+      <UButton icon="i-heroicons-cloud-arrow-down" :label="t('gallery.selection.pixivSync')" color="info" variant="soft" size="sm" :loading="bulkBusy" @click="() => { emit('pixivSync') }" />
       <UButton icon="i-heroicons-trash" :label="t('gallery.selection.trash')" color="error" variant="outline" size="sm" :loading="bulkBusy" @click="() => { emit('bulk', 'trash') }" />
     </div>
   </section>
@@ -52,6 +53,7 @@ const emit = defineEmits<{
   clear: []
   bulk: [action: BulkIllustrationAction]
   autoTag: []
+  pixivSync: []
 }>()
 
 const { t } = useI18n()

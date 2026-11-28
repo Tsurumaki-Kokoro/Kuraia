@@ -108,7 +108,8 @@ public class IllustrationCommandService : IIllustrationCommandService
                         Name = it.Tag.Name,
                         Category = it.Tag.Category,
                         Source = it.Source,
-                        Confidence = it.Confidence
+                        Confidence = it.Confidence,
+                        DisplayNamesJson = it.Tag.DisplayNamesJson
                     })
                     .ToList(),
                 Authors = i.IllustrationAuthors
@@ -117,6 +118,23 @@ public class IllustrationCommandService : IIllustrationCommandService
                         Id = ia.AuthorId,
                         Name = ia.Author.Name,
                         AvatarPath = ia.Author.AvatarPath
+                    })
+                    .ToList(),
+                ExternalSources = i.ExternalSources
+                    .OrderBy(s => s.Platform)
+                    .Select(s => new IllustrationExternalSourceDto
+                    {
+                        Id = s.Id,
+                        Platform = s.Platform,
+                        ExternalId = s.ExternalId,
+                        PageIndex = s.PageIndex,
+                        SourceUrl = s.SourceUrl,
+                        OriginalTitle = s.OriginalTitle,
+                        OriginalCaption = s.OriginalCaption,
+                        PublishedAt = s.PublishedAt,
+                        XRestrict = s.XRestrict,
+                        SyncStatus = s.SyncStatus,
+                        SyncedAt = s.SyncedAt
                     })
                     .ToList()
             })
@@ -169,7 +187,7 @@ public class IllustrationCommandService : IIllustrationCommandService
 
         if (join == null) return true;
 
-        if (string.Equals(join.Source, "ai", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(join.Source, "manual", StringComparison.OrdinalIgnoreCase))
         {
             if (join.IsRejected) return true;
             join.IsRejected = true;
@@ -381,7 +399,7 @@ public class IllustrationCommandService : IIllustrationCommandService
                     foreach (var join in joins)
                     {
                         affectedIds.Add(join.IllustrationId);
-                        if (string.Equals(join.Source, "ai", StringComparison.OrdinalIgnoreCase))
+                        if (!string.Equals(join.Source, "manual", StringComparison.OrdinalIgnoreCase))
                         {
                             join.IsRejected = true;
                         }

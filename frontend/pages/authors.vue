@@ -47,15 +47,44 @@
       <template v-else>
         <UTable :data="tableRows" :columns="cols">
           <template #name-cell="{ row }">
-            <div>
-              <NuxtLink
-                :to="{ path: '/illustrations', query: { authorIds: [row.original.id] } }"
-                class="font-medium hover:underline"
-                style="color: var(--app-ink);"
+            <div class="flex items-center gap-3">
+              <div
+                class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border"
+                style="border-color: var(--app-border); background: var(--app-surface-sub);"
               >
-                {{ row.original.name }}
-              </NuxtLink>
-              <p class="text-xs" style="color: var(--app-muted);">{{ row.original.avatarPath || t('authors.noAvatar') }}</p>
+                <img
+                  v-if="row.original.avatarPath && !brokenAvatars[row.original.id]"
+                  :src="`/api/authors/${row.original.id}/avatar`"
+                  :alt="row.original.name"
+                  class="h-full w-full object-cover"
+                  @error="brokenAvatars[row.original.id] = true"
+                >
+                <UIcon v-else name="i-heroicons-user" class="h-4 w-4" style="color: var(--app-muted);" />
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <NuxtLink
+                    :to="{ path: '/illustrations', query: { authorIds: [row.original.id] } }"
+                    class="font-medium hover:underline"
+                    style="color: var(--app-ink);"
+                  >
+                    {{ row.original.name }}
+                  </NuxtLink>
+                  <a
+                    v-for="ext in (row.original.externalAccounts ?? [])"
+                    :key="`${ext.platform}-${ext.externalUserId}`"
+                    :href="ext.profileUrl || `https://www.pixiv.net/users/${ext.externalUserId}`"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-mono hover:opacity-80"
+                    style="background: color-mix(in srgb, var(--app-accent) 12%, transparent); color: var(--app-accent);"
+                  >
+                    <span>{{ ext.platform }}:{{ ext.externalUserId }}</span>
+                    <UIcon name="i-heroicons-arrow-top-right-on-square" class="h-3 w-3" />
+                  </a>
+                </div>
+                <p v-if="!row.original.avatarPath" class="text-xs" style="color: var(--app-muted);">{{ t('authors.noAvatar') }}</p>
+              </div>
             </div>
           </template>
 
@@ -134,6 +163,7 @@ const editingId = ref<string | null>(null)
 const deleteTarget = ref<AuthorListItemDto | null>(null)
 const form = reactive({ name: '', description: '', avatarPath: '' })
 const formError = ref('')
+const brokenAvatars = reactive<Record<string, boolean>>({})
 
 const query = computed(() => {
   const q: Record<string, unknown> = { page: page.value, pageSize }

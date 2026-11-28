@@ -80,6 +80,6 @@ Tags (`Tag.Name`) and Authors (`Author.Name`) have unique DB indexes. Services c
   - **Inference separation (Option B)**: `backend` stays a pure CPU container and calls the standalone `tagger` container over HTTP (`AutoTagging__DefaultProvider=pixai-http`, `AutoTagging__HttpTagger__BaseUrl=http://tagger:8000`) via `HttpAutoTaggerProvider`, uploading image bytes so `tagger` does not require matching host storage mounts.
   - **Tesla P4 (`sm_61`) compatibility**: `tagger/Dockerfile` targets `nvidia/cuda:11.8.0-cudnn8-runtime-ubuntu22.04` + `onnxruntime-gpu==1.18.1` with FP32 weights, `gpu_mem_limit` capped below 8GB, and `/unload` after jobs to share VRAM with `ollama`.
   - **Linux container paths & mounts**: Path comparisons use OS-appropriate case sensitivity (`Ordinal` on Linux). Multi-root configs support optional `ReadOnly` and `SentinelFile` to protect against empty Docker bind mounts and `:ro` physical deletions.
-- `PixivApi/` is a stub — not wired into the main application.
+- `PixivApi/` provides the pure .NET 10 Pixiv App API v1 + OAuth PKCE client and flexible filename PID parser (`PixivFilenameParser`), wired into `PixivSyncService` (`ExternalSync` job slot, optional `Pixiv__RefreshToken` / `Pixiv__ProxyUrl` env vars or runtime token store under `{ThumbnailRoot}/secrets/pixiv-token.json`).
 - All PKs are `uuid` (Guid); local dev connection string is in `appsettings.Development.json`, while Docker Compose injects `ConnectionStrings__Default` and `Database__AutoMigrate=true`.
 

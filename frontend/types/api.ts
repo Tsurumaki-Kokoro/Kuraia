@@ -14,6 +14,30 @@ export interface IllustrationTagDto {
   category?: string
   source?: string
   confidence?: number
+  displayNamesJson?: string
+}
+
+export interface IllustrationExternalSourceDto {
+  id: string
+  platform: string
+  externalId: string
+  pageIndex?: number
+  sourceUrl?: string
+  originalTitle?: string
+  originalCaption?: string
+  publishedAt?: string
+  xRestrict?: number
+  syncStatus: string
+  syncedAt?: string
+}
+
+export interface IllustrationRelatedPageDto {
+  illustrationId: string
+  mainFileId?: string
+  title?: string
+  pageIndex?: number
+  fileName?: string
+  isCurrent: boolean
 }
 
 export interface IllustrationAuthorDto {
@@ -67,6 +91,8 @@ export interface IllustrationDetailDto {
   files: IllustrationFileSummaryDto[]
   tags: IllustrationTagDto[]
   authors: IllustrationAuthorDto[]
+  externalSources?: IllustrationExternalSourceDto[]
+  relatedPages?: IllustrationRelatedPageDto[]
 }
 
 export interface IllustrationQueryParams {
@@ -90,6 +116,7 @@ export interface IllustrationQueryParams {
   unattributed?: boolean
   rating?: string
   autoTagged?: boolean
+  pixivSyncStatus?: string
   orientation?: 'landscape' | 'portrait' | 'square'
   minLongEdge?: number
   maxLongEdge?: number
@@ -260,6 +287,15 @@ export interface UpdateTagRequest {
 }
 
 // ---- Authors ----
+export interface AuthorExternalAccountDto {
+  platform: string
+  externalUserId: string
+  externalAccount?: string
+  displayName?: string
+  profileUrl?: string
+  syncedAt?: string
+}
+
 export interface AuthorListItemDto {
   id: string
   name: string
@@ -268,6 +304,7 @@ export interface AuthorListItemDto {
   createdAt: string
   updatedAt: string
   illustrationCount: number
+  externalAccounts?: AuthorExternalAccountDto[]
 }
 
 export interface AuthorDetailDto {
@@ -278,6 +315,7 @@ export interface AuthorDetailDto {
   createdAt: string
   updatedAt: string
   illustrationCount: number
+  externalAccounts?: AuthorExternalAccountDto[]
 }
 
 export interface AuthorQueryParams {
@@ -541,4 +579,84 @@ export interface AutoTaggingJobResultDto {
   tagLinksAdded: number
   tagLinksUpdated: number
   errors: AutoTaggingFileError[]
+}
+
+// ---- Pixiv Sync ----
+export interface PixivStatusDto {
+  enabled: boolean
+  isConfigured: boolean
+  tokenSource: string
+  accountUserId?: string
+  accountUserName?: string
+  proxyConfigured: boolean
+  acceptLanguage: string
+  downloadAuthorAvatars: boolean
+  syncTags: boolean
+  activeIllustrations: number
+  syncedCount: number
+  pendingOrUnsyncedCount: number
+  deletedOnSourceCount: number
+  notMatchedCount: number
+  failedCount: number
+}
+
+export interface RunPixivSyncJobRequest {
+  illustrationIds?: string[]
+  maxItems?: number
+  forceResync?: boolean
+  retryFailed?: boolean
+  includeDeletedOnSource?: boolean
+  includeNotMatched?: boolean
+  downloadAuthorAvatars?: boolean
+}
+
+export interface PixivSyncItemError {
+  illustrationId: string
+  itemKey: string
+  reason: string
+}
+
+export interface PixivSyncJobResultDto {
+  totalCandidateIllustrations: number
+  uniquePidsRequested: number
+  processedIllustrations: number
+  syncedIllustrations: number
+  deletedOnSourceIllustrations: number
+  notMatchedIllustrations: number
+  skippedIllustrations: number
+  failedIllustrations: number
+  authorsCreated: number
+  authorsLinked: number
+  avatarsDownloaded: number
+  newTagsCreated: number
+  tagLinksAdded: number
+  stoppedEarlyReason?: string
+  errors: PixivSyncItemError[]
+}
+
+export interface PixivOAuthStartResponseDto {
+  loginUrl: string
+  state: string
+}
+
+export interface PixivAuthResultDto {
+  success: boolean
+  refreshToken?: string
+  userId?: string
+  userName?: string
+  persistedToStore: boolean
+  message?: string
+}
+
+export interface BindPixivRequest {
+  pidOrUrl: string
+  pageIndex?: number
+  syncNow?: boolean
+}
+
+export interface BindPixivResultDto {
+  illustration: IllustrationDetailDto
+  synced: boolean
+  syncStatus: string
+  message?: string
 }

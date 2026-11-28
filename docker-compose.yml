@@ -41,6 +41,11 @@ services:
       AutoTagging__ExternalLlm__Protocol: ollama
       AutoTagging__ExternalLlm__BaseUrl: http://ollama:11434
       AutoTagging__ExternalLlm__Model: ${OLLAMA_MODEL:-}
+      Pixiv__Enabled: ${PIXIV_ENABLED:-true}
+      Pixiv__RefreshToken: ${PIXIV_REFRESH_TOKEN:-}
+      Pixiv__ProxyUrl: ${PIXIV_PROXY_URL:-}
+      Pixiv__AcceptLanguage: ${PIXIV_ACCEPT_LANGUAGE:-zh-cn}
+      Pixiv__DownloadAuthorAvatars: ${PIXIV_DOWNLOAD_AUTHOR_AVATARS:-true}
     ports:
       - "${BACKEND_PORT:-5194}:8080"
     volumes:

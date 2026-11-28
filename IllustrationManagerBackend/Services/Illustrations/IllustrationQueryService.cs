@@ -97,7 +97,8 @@ public class IllustrationQueryService : IIllustrationQueryService
                         Name = it.Tag.Name,
                         Category = it.Tag.Category,
                         Source = it.Source,
-                        Confidence = it.Confidence
+                        Confidence = it.Confidence,
+                        DisplayNamesJson = it.Tag.DisplayNamesJson
                     })
                     .ToList(),
                 Authors = i.IllustrationAuthors
@@ -501,6 +502,19 @@ public class IllustrationQueryService : IIllustrationQueryService
                 : illustrations.Where(i => i.AutoTaggedAt == null);
         }
 
+        if (!string.IsNullOrWhiteSpace(query.PixivSyncStatus))
+        {
+            var syncStatus = query.PixivSyncStatus.Trim().ToLowerInvariant();
+            illustrations = syncStatus switch
+            {
+                "synced" => illustrations.Where(i => i.ExternalSources.Any(s => s.Platform == "pixiv" && s.SyncStatus == "synced")),
+                "unsynced" => illustrations.Where(i => !i.ExternalSources.Any(s => s.Platform == "pixiv" && s.SyncStatus == "synced")),
+                "deleted_on_source" or "failed" or "not_matched" => illustrations.Where(i =>
+                    i.ExternalSources.Any(s => s.Platform == "pixiv" && s.SyncStatus == syncStatus)),
+                _ => illustrations
+            };
+        }
+
         if (!string.IsNullOrWhiteSpace(query.Orientation))
         {
             var orientation = query.Orientation.Trim().ToLowerInvariant();
@@ -738,7 +752,7 @@ public class IllustrationQueryService : IIllustrationQueryService
             ? _dbContext.Illustrations
             : _dbContext.Illustrations.Where(i => !i.IsDeleted);
 
-        return await EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+        var detail = await EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
             query
                 .Where(i => i.Id == id)
                 .Select(i => new IllustrationDetailDto
@@ -779,7 +793,8 @@ public class IllustrationQueryService : IIllustrationQueryService
                             Name = it.Tag.Name,
                             Category = it.Tag.Category,
                             Source = it.Source,
-                            Confidence = it.Confidence
+                            Confidence = it.Confidence,
+                            DisplayNamesJson = it.Tag.DisplayNamesJson
                         })
                         .ToList(),
                     Authors = i.IllustrationAuthors
@@ -789,8 +804,71 @@ public class IllustrationQueryService : IIllustrationQueryService
                             Name = ia.Author.Name,
                             AvatarPath = ia.Author.AvatarPath
                         })
+                        .ToList(),
+                    ExternalSources = i.ExternalSources
+                        .OrderBy(s => s.Platform)
+                        .Select(s => new IllustrationExternalSourceDto
+                        {
+                            Id = s.Id,
+                            Platform = s.Platform,
+                            ExternalId = s.ExternalId,
+                            PageIndex = s.PageIndex,
+                            SourceUrl = s.SourceUrl,
+                            OriginalTitle = s.OriginalTitle,
+                            OriginalCaption = s.OriginalCaption,
+                            PublishedAt = s.PublishedAt,
+                            XRestrict = s.XRestrict,
+                            SyncStatus = s.SyncStatus,
+                            SyncedAt = s.SyncedAt
+                        })
                         .ToList()
                 }),
             cancellationToken);
+
+        if (detail == null)
+        {
+            return null;
+        }
+
+        var pixivSource = detail.ExternalSources.FirstOrDefault(s =>
+            s.Platform == "pixiv" && !string.IsNullOrWhiteSpace(s.ExternalId));
+
+        if (pixivSource != null)
+        {
+            var relatedRows = await _dbContext.IllustrationExternalSources
+                .AsNoTracking()
+                .Where(s =>
+                    s.Platform == "pixiv" &&
+                    s.ExternalId == pixivSource.ExternalId &&
+                    !s.Illustration.IsDeleted)
+                .Select(s => new
+                {
+                    s.IllustrationId,
+                    s.Illustration.Title,
+                    s.Illustration.CreatedAt,
+                    s.PageIndex,
+                    MainFile = s.Illustration.Files
+                        .OrderBy(f => f.LastModified)
+                        .Select(f => new { f.Id, f.FileName })
+                        .FirstOrDefault()
+                })
+                .ToListAsync(cancellationToken);
+
+            detail.RelatedPages = relatedRows
+                .OrderBy(r => r.PageIndex ?? int.MaxValue)
+                .ThenBy(r => r.CreatedAt)
+                .Select(r => new IllustrationRelatedPageDto
+                {
+                    IllustrationId = r.IllustrationId,
+                    MainFileId = r.MainFile?.Id,
+                    Title = r.Title,
+                    PageIndex = r.PageIndex,
+                    FileName = r.MainFile?.FileName,
+                    IsCurrent = r.IllustrationId == detail.Id
+                })
+                .ToList();
+        }
+
+        return detail;
     }
 }

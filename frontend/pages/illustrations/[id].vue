@@ -34,6 +34,14 @@
           @click="runAutoTag"
         />
         <UButton
+          :label="t('detail.pixivSyncBtn')"
+          icon="i-heroicons-cloud-arrow-down"
+          color="info"
+          variant="soft"
+          :loading="pixivSyncing"
+          @click="runPixivSync"
+        />
+        <UButton
           :label="illustration.isFavorite ? t('detail.favorited') : t('detail.favorite')"
           :icon="illustration.isFavorite ? 'i-heroicons-star-solid' : 'i-heroicons-star'"
           :color="illustration.isFavorite ? 'warning' : 'neutral'"
@@ -144,7 +152,7 @@
             :key="tag.id"
             :label="formatTagChipLabel(tag)"
             size="md"
-            :color="tag.source === 'ai' ? 'info' : 'neutral'"
+            :color="tag.source === 'ai' ? 'info' : (tag.source === 'pixiv' ? 'primary' : 'neutral')"
             variant="soft"
           >
             <template #trailing>
@@ -168,22 +176,125 @@
         </template>
 
         <div class="flex flex-wrap gap-2">
-          <UBadge
+          <span
             v-for="author in illustration.authors"
             :key="author.id"
-            :label="author.name"
-            size="md"
-            color="neutral"
-            variant="soft"
+            class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium"
+            style="border-color: var(--app-border); background: var(--app-surface-sub); color: var(--app-ink);"
           >
-            <template #trailing>
-              <UIcon name="i-heroicons-x-mark" class="h-3 w-3 cursor-pointer" @click="removeAuthor(author.id)" />
-            </template>
-          </UBadge>
+            <img
+              v-if="author.avatarPath && !brokenAvatars[author.id]"
+              :src="`/api/authors/${author.id}/avatar`"
+              :alt="author.name"
+              class="h-4 w-4 rounded-full object-cover"
+              @error="brokenAvatars[author.id] = true"
+            >
+            <span>{{ author.name }}</span>
+            <UIcon name="i-heroicons-x-mark" class="h-3 w-3 cursor-pointer opacity-60 hover:opacity-100" @click="removeAuthor(author.id)" />
+          </span>
           <span v-if="!illustration.authors.length" class="text-sm" style="color: var(--app-muted);">{{ t('detail.noAuthors') }}</span>
         </div>
       </Panel>
     </div>
+
+    <Panel :title="t('detail.pixivTitle')" :eyebrow="t('detail.pixivEyebrow')" :description="t('detail.pixivDesc')">
+      <template #actions>
+        <div class="flex items-center gap-2">
+          <UBadge
+            v-if="pixivSource"
+            :label="t(`gallery.pixivStatuses.${pixivSource.syncStatus}`)"
+            :color="pixivSource.syncStatus === 'synced' ? 'success' : (pixivSource.syncStatus === 'failed' ? 'error' : 'neutral')"
+            variant="soft"
+          />
+          <a
+            v-if="pixivSource?.sourceUrl"
+            :href="pixivSource.sourceUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+            style="color: var(--app-accent);"
+          >
+            <span>pixiv:{{ pixivSource.externalId }}</span>
+            <UIcon name="i-heroicons-arrow-top-right-on-square" class="h-3.5 w-3.5" />
+          </a>
+        </div>
+      </template>
+
+      <div class="space-y-4">
+        <div v-if="pixivSource && pixivSource.syncStatus === 'synced'" class="space-y-3">
+          <div class="grid gap-3 md:grid-cols-4">
+            <div class="rounded-lg border px-3.5 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+              <p class="flat-kicker text-[10px]">{{ t('detail.pixivOriginalTitle') }}</p>
+              <p class="mt-1 truncate text-sm font-medium" style="color: var(--app-ink);">{{ pixivSource.originalTitle || '—' }}</p>
+            </div>
+            <div class="rounded-lg border px-3.5 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+              <p class="flat-kicker text-[10px]">{{ t('detail.pixivPublishedAt') }}</p>
+              <p class="mt-1 text-sm" style="color: var(--app-ink-2);">{{ pixivSource.publishedAt ? formatDate(pixivSource.publishedAt) : '—' }}</p>
+            </div>
+            <div class="rounded-lg border px-3.5 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+              <p class="flat-kicker text-[10px]">{{ t('detail.pixivPageIndex') }}</p>
+              <p class="mt-1 font-mono text-sm" style="color: var(--app-ink-2);">{{ pixivSource.pageIndex !== undefined && pixivSource.pageIndex !== null ? `p${pixivSource.pageIndex}` : '—' }}</p>
+            </div>
+            <div class="rounded-lg border px-3.5 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+              <p class="flat-kicker text-[10px]">{{ t('detail.pixivRestrict') }}</p>
+              <p class="mt-1 text-sm" style="color: var(--app-ink-2);">
+                {{ pixivSource.xRestrict === 2 ? 'R-18G' : (pixivSource.xRestrict === 1 ? 'R-18' : t('detail.pixivAllAges')) }}
+              </p>
+            </div>
+          </div>
+
+          <div
+            v-if="pixivPlainCaption"
+            class="rounded-lg border px-4 py-3 text-xs whitespace-pre-wrap leading-relaxed"
+            style="border-color: var(--app-border); background: var(--app-surface-sub); color: var(--app-ink-2);"
+          >
+            {{ pixivPlainCaption }}
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-end gap-2">
+          <UFormField :label="t('detail.pixivBindLabel')" class="min-w-[16rem] flex-1">
+            <UInput
+              v-model="pixivBindInput"
+              :placeholder="t('detail.pixivBindPlaceholder')"
+              @keyup.enter="bindPixivPid"
+            />
+          </UFormField>
+          <UButton
+            :label="t('detail.pixivBindBtn')"
+            icon="i-heroicons-link"
+            color="neutral"
+            variant="outline"
+            :loading="pixivBinding"
+            :disabled="!pixivBindInput.trim()"
+            @click="bindPixivPid"
+          />
+        </div>
+
+        <div v-if="(illustration.relatedPages?.length ?? 0) > 1" class="space-y-2">
+          <p class="flat-kicker text-[10px]">{{ t('detail.pixivRelatedPages', { count: illustration.relatedPages?.length ?? 0 }) }}</p>
+          <div class="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-8">
+            <NuxtLink
+              v-for="rel in illustration.relatedPages"
+              :key="rel.illustrationId"
+              :to="`/illustrations/${rel.illustrationId}`"
+              class="group overflow-hidden rounded-lg border-2 transition"
+              :style="rel.isCurrent ? 'border-color: var(--app-accent);' : 'border-color: var(--app-border);'"
+            >
+              <img
+                v-if="rel.mainFileId"
+                :src="`/api/images/${rel.mainFileId}/thumbnail`"
+                :alt="rel.fileName || rel.title || 'page'"
+                class="aspect-square w-full object-cover"
+              >
+              <div class="px-1.5 py-1 text-center font-mono text-[10px]" style="color: var(--app-muted);">
+                {{ rel.pageIndex !== undefined && rel.pageIndex !== null ? `p${rel.pageIndex}` : (rel.isCurrent ? 'current' : 'page') }}
+              </div>
+            </NuxtLink>
+          </div>
+        </div>
+      </div>
+    </Panel>
 
     <Panel :title="t('detail.filesTitle')" :eyebrow="t('detail.filesEyebrow')" :description="t('detail.filesDesc')">
       <UTable :data="fileRows" :columns="fileCols" />
@@ -236,12 +347,13 @@
 </template>
 
 <script setup lang="ts">
-import type { IllustrationDetailDto, TagListItemDto, AuthorListItemDto, PagedResult } from '~/types/api'
+import type { BindPixivResultDto, IllustrationDetailDto, TagListItemDto, AuthorListItemDto, PagedResult } from '~/types/api'
 import { formatDate, formatDateShort, formatFileSize } from '~/utils/format'
+import { formatTagDisplayName, stripHtmlCaption } from '~/utils/tagDisplay'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { get, put, post, del } = useApi()
 const toast = useToast()
 
@@ -380,10 +492,26 @@ async function toggleFavorite() {
 }
 
 const autoTagging = ref(false)
+const pixivSyncing = ref(false)
+const pixivBinding = ref(false)
+const pixivBindInput = ref('')
+const brokenAvatars = reactive<Record<string, boolean>>({})
 const { refreshActiveJobs } = useActiveJobs()
 
-function formatTagChipLabel(tag: { name: string; category?: string; source?: string; confidence?: number }) {
-  const base = tag.category ? `${tag.name} · ${tag.category}` : tag.name
+const pixivSource = computed(() =>
+  illustration.value?.externalSources?.find(s => s.platform === 'pixiv') ?? null,
+)
+const pixivPlainCaption = computed(() => stripHtmlCaption(pixivSource.value?.originalCaption))
+
+watch(pixivSource, (src) => {
+  if (src?.externalId && !pixivBindInput.value) {
+    pixivBindInput.value = src.externalId
+  }
+}, { immediate: true })
+
+function formatTagChipLabel(tag: { name: string; category?: string; source?: string; confidence?: number; displayNamesJson?: string }) {
+  const displayName = formatTagDisplayName(tag, locale.value)
+  const base = tag.category ? `${displayName} · ${tag.category}` : displayName
   if (tag.source === 'ai' && typeof tag.confidence === 'number') {
     return `${base} (${Math.round(tag.confidence * 100)}%)`
   }
@@ -401,6 +529,39 @@ async function runAutoTag() {
     toast.add({ title: t('detail.autoTagQueued'), color: 'success' })
   } finally {
     autoTagging.value = false
+  }
+}
+
+async function runPixivSync() {
+  pixivSyncing.value = true
+  try {
+    await post('/api/pixiv/jobs', {
+      illustrationIds: [id],
+      forceResync: true,
+    })
+    await refreshActiveJobs()
+    toast.add({ title: t('detail.pixivSyncQueued'), color: 'success' })
+  } finally {
+    pixivSyncing.value = false
+  }
+}
+
+async function bindPixivPid() {
+  if (!pixivBindInput.value.trim()) return
+  pixivBinding.value = true
+  try {
+    const res = await post<BindPixivResultDto>(`/api/pixiv/illustrations/${id}/bind`, {
+      pidOrUrl: pixivBindInput.value.trim(),
+      syncNow: true,
+    })
+    illustration.value = res.illustration
+    toast.add({
+      title: res.synced ? t('detail.pixivBindSyncedToast') : t('detail.pixivBindSavedToast'),
+      description: res.message || undefined,
+      color: res.synced ? 'success' : 'warning',
+    })
+  } finally {
+    pixivBinding.value = false
   }
 }
 

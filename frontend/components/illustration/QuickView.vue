@@ -294,7 +294,14 @@
                   class="quick-meta-chip"
                   @click="removeAuthor(author.id)"
                 >
-                  {{ author.name }}
+                  <img
+                    v-if="author.avatarPath && !brokenAvatars[author.id]"
+                    :src="`/api/authors/${author.id}/avatar`"
+                    :alt="author.name"
+                    class="h-4 w-4 rounded-full object-cover"
+                    @error="brokenAvatars[author.id] = true"
+                  >
+                  <span>{{ author.name }}</span>
                   <UIcon name="i-heroicons-x-mark" class="h-3 w-3 opacity-60" />
                 </button>
                 <p v-if="!pending && !(current?.authors.length)" class="text-sm text-neutral-500">{{ t('quickView.noAuthors') }}</p>
@@ -309,6 +316,65 @@
                 :loading="actionBusy"
                 @click="addSelectedAuthors"
               />
+            </section>
+
+            <section>
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <p class="flat-kicker">{{ t('detail.pixivTitle') }}</p>
+                <button
+                  type="button"
+                  class="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition hover:opacity-80"
+                  style="background: color-mix(in srgb, var(--app-accent) 12%, transparent); color: var(--app-accent);"
+                  :disabled="!current || actionBusy"
+                  @click="runSinglePixivSync"
+                >
+                  <UIcon name="i-heroicons-cloud-arrow-down" class="h-3 w-3" />
+                  <span>{{ t('detail.pixivSyncBtn') }}</span>
+                </button>
+              </div>
+
+              <div v-if="pixivSource" class="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                <UBadge
+                  :label="t(`gallery.pixivStatuses.${pixivSource.syncStatus}`)"
+                  :color="pixivSource.syncStatus === 'synced' ? 'success' : (pixivSource.syncStatus === 'failed' ? 'error' : 'neutral')"
+                  variant="soft"
+                  size="xs"
+                />
+                <a
+                  v-if="pixivSource.sourceUrl"
+                  :href="pixivSource.sourceUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1 font-mono hover:underline"
+                  style="color: var(--app-accent);"
+                >
+                  <span>pixiv:{{ pixivSource.externalId }}</span>
+                  <UIcon name="i-heroicons-arrow-top-right-on-square" class="h-3 w-3" />
+                </a>
+              </div>
+
+              <div v-if="(current?.relatedPages?.length ?? 0) > 1" class="mt-2 space-y-1.5">
+                <p class="text-[11px]" style="color: var(--app-muted);">
+                  {{ t('detail.pixivRelatedPages', { count: current?.relatedPages?.length ?? 0 }) }}
+                </p>
+                <div class="flex flex-wrap gap-1.5">
+                  <NuxtLink
+                    v-for="rel in current?.relatedPages ?? []"
+                    :key="rel.illustrationId"
+                    :to="`/illustrations/${rel.illustrationId}`"
+                    class="overflow-hidden rounded border-2 transition"
+                    :style="rel.isCurrent ? 'border-color: var(--app-accent);' : 'border-color: var(--app-border);'"
+                    @click="open = false"
+                  >
+                    <img
+                      v-if="rel.mainFileId"
+                      :src="`/api/images/${rel.mainFileId}/thumbnail`"
+                      :alt="rel.fileName || 'page'"
+                      class="h-11 w-11 object-cover"
+                    >
+                  </NuxtLink>
+                </div>
+              </div>
             </section>
           </div>
         </aside>
@@ -338,6 +404,7 @@
 <script setup lang="ts">
 import type { IllustrationDetailDto } from '~/types/api'
 import { formatDate, formatFileSize } from '~/utils/format'
+import { formatTagDisplayName } from '~/utils/tagDisplay'
 
 type SelectOption = {
   label: string
@@ -359,9 +426,10 @@ const emit = defineEmits<{
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { get, put, post, del } = useApi()
 const toast = useToast()
+const brokenAvatars = reactive<Record<string, boolean>>({})
 
 const internalIndex = ref(props.currentIndex)
 const activeFileIndex = ref(0)
@@ -528,9 +596,13 @@ async function copyPath() {
 }
 
 const { refreshActiveJobs } = useActiveJobs()
+const pixivSource = computed(() =>
+  current.value?.externalSources?.find(s => s.platform === 'pixiv') ?? null,
+)
 
-function formatQuickTagLabel(tag: { name: string; category?: string; source?: string; confidence?: number }) {
-  const base = tag.category ? `${tag.name} · ${tag.category}` : tag.name
+function formatQuickTagLabel(tag: { name: string; category?: string; source?: string; confidence?: number; displayNamesJson?: string }) {
+  const displayName = formatTagDisplayName(tag, locale.value)
+  const base = tag.category ? `${displayName} · ${tag.category}` : displayName
   if (tag.source === 'ai' && typeof tag.confidence === 'number') {
     return `${base} (${Math.round(tag.confidence * 100)}%)`
   }
@@ -547,6 +619,21 @@ async function runSingleAutoTag() {
     })
     await refreshActiveJobs()
     toast.add({ title: t('detail.autoTagQueued'), color: 'success' })
+  } finally {
+    actionBusy.value = false
+  }
+}
+
+async function runSinglePixivSync() {
+  if (!current.value) return
+  actionBusy.value = true
+  try {
+    await post('/api/pixiv/jobs', {
+      illustrationIds: [current.value.id],
+      forceResync: true,
+    })
+    await refreshActiveJobs()
+    toast.add({ title: t('detail.pixivSyncQueued'), color: 'success' })
   } finally {
     actionBusy.value = false
   }

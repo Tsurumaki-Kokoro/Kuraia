@@ -8,11 +8,13 @@ using IllustrationManagerBackend.Services.Images;
 using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Illustrations;
 using IllustrationManagerBackend.Services.Paths;
+using IllustrationManagerBackend.Services.Pixiv;
 using IllustrationManagerBackend.Services.Stats;
 using IllustrationManagerBackend.Services.Storage;
 using IllustrationManagerBackend.Services.Tagging;
 using IllustrationManagerBackend.Services.Tags;
 using Microsoft.EntityFrameworkCore;
+using PixivApi;
 
 namespace IllustrationManagerBackend;
 
@@ -54,6 +56,10 @@ public class Program
         builder.Services.Configure<AutoTaggingOptions>(
             builder.Configuration.GetSection(AutoTaggingOptions.SectionName));
 
+        // Pixiv 元数据同步配置
+        builder.Services.Configure<PixivOptions>(
+            builder.Configuration.GetSection(PixivOptions.SectionName));
+
         // 统一路径服务：缩略图写入 ThumbnailRoot，原图根目录统一解析
         builder.Services.AddSingleton<IThumbnailPathService, ThumbnailPathService>();
         builder.Services.AddSingleton<IStoragePathResolver, StoragePathResolver>();
@@ -90,6 +96,12 @@ public class Program
         builder.Services.AddSingleton<IAutoTaggerProvider, HttpAutoTaggerProvider>();
         builder.Services.AddSingleton<IAutoTaggerProviderResolver, AutoTaggerProviderResolver>();
         builder.Services.AddScoped<IAutoTaggingService, AutoTaggingService>();
+
+        // Pixiv 元数据同步服务
+        builder.Services.AddSingleton<PixivAuthClient>();
+        builder.Services.AddSingleton<PixivAppApiClient>();
+        builder.Services.AddSingleton<IPixivTokenStore, PixivTokenStore>();
+        builder.Services.AddScoped<IPixivSyncService, PixivSyncService>();
 
         var app = builder.Build();
 

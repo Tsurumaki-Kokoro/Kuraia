@@ -111,6 +111,99 @@
       </div>
     </Panel>
 
+    <Panel
+      :title="t('import.pixivTitle')"
+      :eyebrow="t('import.pixivEyebrow')"
+      :description="t('import.pixivDesc')"
+    >
+      <template #actions>
+        <div class="flex flex-wrap items-center gap-2">
+          <UBadge
+            v-if="pixivStatus"
+            :label="pixivStatus.isConfigured ? t('import.pixivConfigured') : t('import.pixivNotConfigured')"
+            :color="pixivStatus.isConfigured ? 'success' : 'warning'"
+            variant="soft"
+          />
+          <UButton
+            :label="t('import.pixivConfigureBtn')"
+            icon="i-heroicons-key"
+            color="neutral"
+            variant="outline"
+            @click="openPixivAuthModal"
+          />
+          <UButton
+            :label="t('import.runPixivSync')"
+            icon="i-heroicons-cloud-arrow-down"
+            color="primary"
+            :loading="startingPixivSync"
+            :disabled="!pixivStatus?.isConfigured || hasActivePixivSync"
+            @click="startPixivSyncJob"
+          />
+        </div>
+      </template>
+
+      <div v-if="pixivStatus" class="space-y-4">
+        <div class="grid gap-3 md:grid-cols-4">
+          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p class="flat-kicker text-[10px]">{{ t('import.pixivAccountLabel') }}</p>
+            <p class="mt-1 truncate text-sm font-semibold" style="color: var(--app-ink);">
+              {{ pixivStatus.accountUserName || (pixivStatus.isConfigured ? pixivStatus.tokenSource : t('import.pixivNoAccount')) }}
+            </p>
+            <p class="mt-0.5 text-[11px]" style="color: var(--app-muted);">
+              {{ pixivStatus.proxyConfigured ? t('import.pixivProxyOn') : t('import.pixivProxyOff') }} · {{ pixivStatus.acceptLanguage }}
+            </p>
+          </div>
+          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p class="flat-kicker text-[10px]">{{ t('import.pixivPendingLabel') }}</p>
+            <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
+              {{ pixivStatus.pendingOrUnsyncedCount.toLocaleString() }}
+            </p>
+          </div>
+          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p class="flat-kicker text-[10px]">{{ t('import.pixivSyncedLabel') }}</p>
+            <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
+              {{ pixivStatus.syncedCount.toLocaleString() }}
+            </p>
+          </div>
+          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p class="flat-kicker text-[10px]">{{ t('import.pixivSkippedLabel') }}</p>
+            <p class="mt-1 font-mono text-sm font-semibold tabular-nums" style="color: var(--app-ink);">
+              {{ pixivStatus.deletedOnSourceCount.toLocaleString() }} / {{ pixivStatus.notMatchedCount.toLocaleString() }}
+            </p>
+            <p class="mt-0.5 text-[11px]" style="color: var(--app-muted);">{{ t('import.pixivDeletedVsUnmatched') }}</p>
+          </div>
+        </div>
+
+        <UAlert
+          v-if="!pixivStatus.isConfigured"
+          :title="t('import.pixivNotConfigured')"
+          :description="t('import.pixivNeedAuthHint')"
+          color="warning"
+          variant="soft"
+        />
+
+        <div class="grid gap-3 md:grid-cols-3">
+          <UFormField :label="t('import.batchLimitLabel')">
+            <UInput v-model="pixivForm.maxItemsInput" type="number" min="1" :placeholder="t('import.batchLimitPlaceholder')" />
+          </UFormField>
+          <div class="flex flex-col justify-end gap-1.5 md:col-span-2">
+            <label class="flex cursor-pointer items-center gap-2 text-xs" style="color: var(--app-ink-2);">
+              <input v-model="pixivForm.forceResync" type="checkbox" class="rounded">
+              <span>{{ t('import.pixivForceResyncOption') }}</span>
+            </label>
+            <label class="flex cursor-pointer items-center gap-2 text-xs" style="color: var(--app-ink-2);">
+              <input v-model="pixivForm.retryFailed" type="checkbox" class="rounded">
+              <span>{{ t('import.pixivRetryFailedOption') }}</span>
+            </label>
+            <label class="flex cursor-pointer items-center gap-2 text-xs" style="color: var(--app-ink-2);">
+              <input v-model="pixivForm.downloadAuthorAvatars" type="checkbox" class="rounded">
+              <span>{{ t('import.pixivDownloadAvatarsOption') }}</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </Panel>
+
     <div class="grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
       <Panel
         :title="t('import.statusTitle')"
@@ -193,7 +286,7 @@
         :eyebrow="t('import.resultEyebrow')"
         :description="t('import.resultDesc')"
       >
-        <div v-if="selectedJob && (parsedImportResult || parsedMissingResult || parsedAutoTagResult || selectedJob.errorSamples.length)" class="space-y-4">
+        <div v-if="selectedJob && (parsedImportResult || parsedMissingResult || parsedAutoTagResult || parsedPixivResult || selectedJob.errorSamples.length)" class="space-y-4">
           <div v-if="parsedImportResult" class="grid gap-3 md:grid-cols-2">
             <StatCard icon="i-heroicons-sparkles" :label="t('import.newIllustrations')" :value="parsedImportResult.newIllustrations" color="green" />
             <StatCard icon="i-heroicons-document-plus" :label="t('import.newFiles')" :value="parsedImportResult.newFiles" color="blue" />
@@ -225,6 +318,24 @@
               :label="t('import.failedIllustrations')"
               :value="parsedAutoTagResult.failedIllustrations"
               color="red"
+            />
+          </div>
+
+          <div v-else-if="parsedPixivResult" class="space-y-3">
+            <div class="grid gap-3 md:grid-cols-3">
+              <StatCard icon="i-heroicons-check-circle" :label="t('import.pixivSyncedResult')" :value="parsedPixivResult.syncedIllustrations" color="green" />
+              <StatCard icon="i-heroicons-user-plus" :label="t('import.pixivAuthorsCreated')" :value="parsedPixivResult.authorsCreated" color="blue" />
+              <StatCard icon="i-heroicons-photo" :label="t('import.pixivAvatarsDownloaded')" :value="parsedPixivResult.avatarsDownloaded" color="amber" />
+              <StatCard icon="i-heroicons-tag" :label="t('import.tagLinksAdded')" :value="parsedPixivResult.tagLinksAdded" color="blue" />
+              <StatCard icon="i-heroicons-trash" :label="t('import.pixivDeletedOnSourceResult')" :value="parsedPixivResult.deletedOnSourceIllustrations" color="orange" />
+              <StatCard icon="i-heroicons-question-mark-circle" :label="t('import.pixivNotMatchedResult')" :value="parsedPixivResult.notMatchedIllustrations" color="orange" />
+            </div>
+            <UAlert
+              v-if="parsedPixivResult.stoppedEarlyReason"
+              :title="t('import.pixivStoppedEarly')"
+              :description="parsedPixivResult.stoppedEarlyReason"
+              color="warning"
+              variant="soft"
             />
           </div>
 
@@ -299,6 +410,110 @@
         </button>
       </div>
     </Panel>
+
+    <UModal v-model:open="pixivAuthModalOpen" :title="t('import.pixivAuthModalTitle')" :description="t('import.pixivAuthModalDesc')">
+      <template #body>
+        <div class="space-y-5">
+          <div class="space-y-3 rounded-lg border p-3.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p class="text-xs font-semibold" style="color: var(--app-ink);">{{ t('import.pixivOAuthStepTitle') }}</p>
+            <p class="text-xs" style="color: var(--app-muted);">{{ t('import.pixivOAuthStepDesc') }}</p>
+            <div class="flex flex-wrap gap-2">
+              <UButton
+                :label="t('import.pixivGenerateLoginUrl')"
+                icon="i-heroicons-link"
+                color="primary"
+                variant="soft"
+                size="sm"
+                :loading="pixivAuthBusy"
+                @click="startPixivOAuth"
+              />
+              <UButton
+                v-if="pixivOAuth.loginUrl"
+                :to="pixivOAuth.loginUrl"
+                target="_blank"
+                :label="t('import.pixivOpenLoginPage')"
+                icon="i-heroicons-arrow-top-right-on-square"
+                color="neutral"
+                variant="outline"
+                size="sm"
+              />
+              <UButton
+                v-if="pixivOAuth.loginUrl"
+                :label="t('import.pixivCopyLoginUrl')"
+                icon="i-heroicons-clipboard-document"
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                @click="copyText(pixivOAuth.loginUrl)"
+              />
+            </div>
+
+            <div v-if="pixivOAuth.loginUrl" class="space-y-2 pt-1">
+              <UFormField :label="t('import.pixivCallbackInputLabel')">
+                <UInput
+                  v-model="pixivOAuth.codeInput"
+                  :placeholder="t('import.pixivCallbackInputPlaceholder')"
+                />
+              </UFormField>
+              <UButton
+                :label="t('import.pixivExchangeCodeBtn')"
+                color="primary"
+                size="sm"
+                :loading="pixivAuthBusy"
+                :disabled="!pixivOAuth.codeInput.trim()"
+                @click="exchangePixivOAuthCode"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-3 rounded-lg border p-3.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <p class="text-xs font-semibold" style="color: var(--app-ink);">{{ t('import.pixivManualTokenTitle') }}</p>
+            <UFormField :label="t('import.pixivRefreshTokenLabel')">
+              <UInput
+                v-model="pixivManualTokenInput"
+                type="password"
+                :placeholder="t('import.pixivRefreshTokenPlaceholder')"
+              />
+            </UFormField>
+            <div class="flex flex-wrap gap-2">
+              <UButton
+                :label="t('import.pixivSaveTokenBtn')"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                :loading="pixivAuthBusy"
+                :disabled="!pixivManualTokenInput.trim()"
+                @click="saveManualPixivToken"
+              />
+              <UButton
+                v-if="pixivStatus?.tokenSource === 'store'"
+                :label="t('import.pixivClearTokenBtn')"
+                color="error"
+                variant="ghost"
+                size="sm"
+                :loading="pixivAuthBusy"
+                @click="clearPixivToken"
+              />
+            </div>
+          </div>
+
+          <div v-if="pixivLastSavedToken" class="rounded-lg border p-3 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold" style="color: var(--app-ink);">{{ t('import.pixivTokenBackupHint') }}</span>
+              <UButton :label="t('import.pixivCopyToken')" size="xs" color="neutral" variant="outline" @click="copyText(pixivLastSavedToken)" />
+            </div>
+            <p class="mt-1 break-all font-mono text-[11px]" style="color: var(--app-muted);">{{ pixivLastSavedToken }}</p>
+          </div>
+
+          <p v-if="pixivAuthError" class="text-xs text-red-500">{{ pixivAuthError }}</p>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex justify-end">
+          <UButton :label="t('common.close')" color="neutral" variant="outline" @click="() => { pixivAuthModalOpen = false }" />
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>
 
@@ -310,24 +525,47 @@ import type {
   BackgroundJobStatus,
   ImportResult,
   PagedResult,
+  PixivAuthResultDto,
+  PixivOAuthStartResponseDto,
+  PixivStatusDto,
+  PixivSyncJobResultDto,
   RunAutoTaggingJobRequest,
+  RunPixivSyncJobRequest,
   ScanMissingResultDto,
 } from '~/types/api'
 import { formatDate } from '~/utils/format'
 
 const { t } = useI18n()
-const { post, get } = useApi()
+const { post, get, del } = useApi()
 const { activeJobs, refreshActiveJobs } = useActiveJobs()
 const toast = useToast()
 
 const startingImport = ref(false)
 const startingMissingScan = ref(false)
 const startingAutoTag = ref(false)
+const startingPixivSync = ref(false)
 const cancelling = ref(false)
 const loadingHistory = ref(false)
 const jobs = ref<BackgroundJobDto[]>([])
 const selectedJob = ref<BackgroundJobDto | null>(null)
 const taggingStatus = ref<AutoTaggingStatusDto | null>(null)
+const pixivStatus = ref<PixivStatusDto | null>(null)
+const pixivAuthModalOpen = ref(false)
+const pixivAuthBusy = ref(false)
+const pixivAuthError = ref('')
+const pixivManualTokenInput = ref('')
+const pixivLastSavedToken = ref('')
+const pixivOAuth = reactive({
+  loginUrl: '',
+  state: '',
+  codeInput: '',
+})
+const pixivForm = reactive({
+  maxItemsInput: '',
+  forceResync: false,
+  retryFailed: true,
+  downloadAuthorAvatars: true,
+})
 const autoTagForm = reactive({
   maxItemsInput: '',
   generalThreshold: '0.30',
@@ -345,6 +583,9 @@ const hasActiveMissingScan = computed(() =>
 )
 const hasActivePixaiTag = computed(() =>
   jobs.value.some(j => j.jobType === 'pixai-tag' && isJobActive(j.status)),
+)
+const hasActivePixivSync = computed(() =>
+  jobs.value.some(j => j.jobType === 'pixiv-sync' && isJobActive(j.status)),
 )
 
 const jobStatusLabel = computed(() =>
@@ -393,6 +634,17 @@ const parsedAutoTagResult = computed<AutoTaggingJobResultDto | null>(() => {
   }
 })
 
+const parsedPixivResult = computed<PixivSyncJobResultDto | null>(() => {
+  if (!selectedJob.value || selectedJob.value.jobType !== 'pixiv-sync' || !selectedJob.value.resultSummaryJson) {
+    return null
+  }
+  try {
+    return JSON.parse(selectedJob.value.resultSummaryJson) as PixivSyncJobResultDto
+  } catch {
+    return null
+  }
+})
+
 function isJobActive(status: BackgroundJobStatus) {
   return status === 'queued' || status === 'running'
 }
@@ -430,6 +682,119 @@ async function loadTaggingStatus() {
     }
   } catch {
     // Keep silent if backend is offline
+  }
+}
+
+async function loadPixivStatus() {
+  try {
+    const status = await get<PixivStatusDto>('/api/pixiv/status')
+    pixivStatus.value = status
+    pixivForm.downloadAuthorAvatars = status.downloadAuthorAvatars
+  } catch {
+    // Keep silent if backend is offline
+  }
+}
+
+function openPixivAuthModal() {
+  pixivAuthError.value = ''
+  pixivAuthModalOpen.value = true
+}
+
+async function startPixivOAuth() {
+  pixivAuthBusy.value = true
+  pixivAuthError.value = ''
+  try {
+    const res = await post<PixivOAuthStartResponseDto>('/api/pixiv/auth/start')
+    pixivOAuth.loginUrl = res.loginUrl
+    pixivOAuth.state = res.state
+    pixivOAuth.codeInput = ''
+  } catch (err: any) {
+    pixivAuthError.value = err?.data?.error || t('import.pixivAuthFailed')
+  } finally {
+    pixivAuthBusy.value = false
+  }
+}
+
+async function exchangePixivOAuthCode() {
+  if (!pixivOAuth.state || !pixivOAuth.codeInput.trim()) return
+  pixivAuthBusy.value = true
+  pixivAuthError.value = ''
+  try {
+    const res = await post<PixivAuthResultDto>('/api/pixiv/auth/exchange', {
+      state: pixivOAuth.state,
+      codeOrCallbackUrl: pixivOAuth.codeInput.trim(),
+    })
+    pixivLastSavedToken.value = res.refreshToken || ''
+    pixivOAuth.codeInput = ''
+    await loadPixivStatus()
+    toast.add({ title: t('import.pixivAuthSavedToast'), color: 'success' })
+  } catch (err: any) {
+    pixivAuthError.value = err?.data?.error || t('import.pixivAuthFailed')
+  } finally {
+    pixivAuthBusy.value = false
+  }
+}
+
+async function saveManualPixivToken() {
+  if (!pixivManualTokenInput.value.trim()) return
+  pixivAuthBusy.value = true
+  pixivAuthError.value = ''
+  try {
+    const res = await post<PixivAuthResultDto>('/api/pixiv/auth/token', {
+      refreshToken: pixivManualTokenInput.value.trim(),
+    })
+    pixivLastSavedToken.value = res.refreshToken || ''
+    pixivManualTokenInput.value = ''
+    await loadPixivStatus()
+    toast.add({ title: t('import.pixivAuthSavedToast'), color: 'success' })
+  } catch (err: any) {
+    pixivAuthError.value = err?.data?.error || t('import.pixivAuthFailed')
+  } finally {
+    pixivAuthBusy.value = false
+  }
+}
+
+async function clearPixivToken() {
+  pixivAuthBusy.value = true
+  pixivAuthError.value = ''
+  try {
+    await del('/api/pixiv/auth/token')
+    pixivLastSavedToken.value = ''
+    await loadPixivStatus()
+    toast.add({ title: t('import.pixivTokenClearedToast'), color: 'success' })
+  } finally {
+    pixivAuthBusy.value = false
+  }
+}
+
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast.add({ title: t('quickView.pathCopied'), color: 'success' })
+  } catch {
+    toast.add({ title: t('quickView.copyFailed'), color: 'warning' })
+  }
+}
+
+async function startPixivSyncJob() {
+  startingPixivSync.value = true
+  try {
+    const parsedMax = Number(pixivForm.maxItemsInput)
+    const body: RunPixivSyncJobRequest = {
+      maxItems: Number.isFinite(parsedMax) && parsedMax > 0 ? Math.floor(parsedMax) : undefined,
+      forceResync: pixivForm.forceResync,
+      retryFailed: pixivForm.retryFailed,
+      downloadAuthorAvatars: pixivForm.downloadAuthorAvatars,
+    }
+    const job = await post<BackgroundJobDto>('/api/pixiv/jobs', body)
+    selectedJob.value = job
+    jobs.value = [job, ...jobs.value.filter(j => j.id !== job.id)]
+    await refreshActiveJobs()
+    ensurePolling()
+  } catch {
+    toast.add({ title: t('import.failedStartToast'), color: 'error' })
+  } finally {
+    startingPixivSync.value = false
   }
 }
 
@@ -538,7 +903,7 @@ function ensurePolling() {
           if (refreshed.status === 'completed' || refreshed.status === 'completed_with_errors') {
             toast.add({ title: t('import.completedToast'), color: 'success' })
           }
-          void loadTaggingStatus()
+          void Promise.all([loadTaggingStatus(), loadPixivStatus()])
         }
       }
 
@@ -560,7 +925,7 @@ function stopPolling() {
 }
 
 onMounted(() => {
-  void Promise.all([loadJobs(), loadTaggingStatus()])
+  void Promise.all([loadJobs(), loadTaggingStatus(), loadPixivStatus()])
 })
 
 onUnmounted(stopPolling)
