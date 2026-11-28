@@ -115,7 +115,7 @@
             <div class="pointer-events-none absolute right-2 top-2">
               <span
                 class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
-                style="background: var(--app-danger); color: #fff;"
+                style="background: var(--app-danger-badge-bg); color: var(--app-danger-fg);"
               >
                 {{ t('trash.deletedBadge') }}
               </span>
@@ -144,6 +144,7 @@
                 variant="outline"
                 size="xs"
                 class="flex-1"
+                :loading="restoringId === item.id"
                 @click="restoreItem(item.id)"
               />
               <UButton
@@ -185,7 +186,7 @@
       <template #footer>
         <div class="flex justify-end gap-2">
           <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { deleteModalOpen = false }" />
-          <UButton :label="t('trash.deletePermanently')" color="error" @click="doHardDelete" />
+          <UButton :label="t('trash.deletePermanently')" color="error" :loading="deletingSingle" @click="doHardDelete" />
         </div>
       </template>
     </UModal>
@@ -218,7 +219,7 @@
           <img
             :src="`/api/images/${previewItem.mainFile.id}/full`"
             :alt="previewItem.title || ''"
-            class="max-h-[86vh] max-w-[90vw] rounded-xl object-contain"
+            class="max-h-[86vh] max-w-[90vw] rounded-lg object-contain"
           >
         </div>
       </template>
@@ -241,6 +242,8 @@ const deleteTarget = ref<IllustrationListItemDto | null>(null)
 const previewItem = ref<IllustrationListItemDto | null>(null)
 const selectedIds = ref<string[]>([])
 const bulkBusy = ref(false)
+const restoringId = ref<string | null>(null)
+const deletingSingle = ref(false)
 
 const previewOpen = computed({
   get: () => Boolean(previewItem.value),
@@ -281,9 +284,14 @@ function toggleSelectAllPage() {
 }
 
 async function restoreItem(id: string) {
-  await post(`/api/illustrations/${id}/restore`)
-  toast.add({ title: t('trash.restoredToast'), color: 'success' })
-  refresh()
+  restoringId.value = id
+  try {
+    await post(`/api/illustrations/${id}/restore`)
+    toast.add({ title: t('trash.restoredToast'), color: 'success' })
+    refresh()
+  } finally {
+    restoringId.value = null
+  }
 }
 
 async function bulkRestore() {
@@ -323,9 +331,14 @@ function confirmDelete(item: IllustrationListItemDto) {
 
 async function doHardDelete() {
   if (!deleteTarget.value) return
-  await del(`/api/illustrations/${deleteTarget.value.id}/permanent`)
-  toast.add({ title: t('trash.hardDeletedToast'), color: 'success' })
-  deleteModalOpen.value = false
-  refresh()
+  deletingSingle.value = true
+  try {
+    await del(`/api/illustrations/${deleteTarget.value.id}/permanent`)
+    toast.add({ title: t('trash.hardDeletedToast'), color: 'success' })
+    deleteModalOpen.value = false
+    refresh()
+  } finally {
+    deletingSingle.value = false
+  }
 }
 </script>

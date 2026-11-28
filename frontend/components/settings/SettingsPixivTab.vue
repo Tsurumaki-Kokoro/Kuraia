@@ -12,7 +12,7 @@
 
       <div class="space-y-4">
         <USkeleton v-if="loadingPixivStatus && !pixivStatus" class="h-14 rounded-lg" />
-        <div v-else-if="pixivStatus" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div v-else-if="pixivStatus" class="surface-inset flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
           <div>
             <p class="font-semibold" style="color: var(--app-ink);">
               {{ pixivStatus.accountUserName || (pixivStatus.isConfigured ? pixivStatus.tokenSource : t('import.pixivNoAccount')) }}
@@ -33,7 +33,7 @@
         </div>
 
         <div class="grid gap-4 md:grid-cols-2">
-          <div class="space-y-3 rounded-lg border p-3.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+          <div class="surface-inset space-y-3 p-3.5">
             <p class="text-xs font-semibold" style="color: var(--app-ink);">{{ t('import.pixivOAuthStepTitle') }}</p>
             <p class="text-xs" style="color: var(--app-muted);">{{ t('import.pixivOAuthStepDesc') }}</p>
             <div class="flex flex-wrap gap-2">
@@ -49,7 +49,7 @@
             </div>
           </div>
 
-          <div class="space-y-3 rounded-lg border p-3.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+          <div class="surface-inset space-y-3 p-3.5">
             <p class="text-xs font-semibold" style="color: var(--app-ink);">{{ t('import.pixivManualTokenTitle') }}</p>
             <UFormField :label="t('import.pixivRefreshTokenLabel')">
               <UInput v-model="manualTokenInput" type="password" :placeholder="t('import.pixivRefreshTokenPlaceholder')" />
@@ -58,7 +58,7 @@
           </div>
         </div>
 
-        <div v-if="lastSavedToken" class="rounded-lg border p-3 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div v-if="lastSavedToken" class="surface-inset p-3 text-xs">
           <div class="flex items-center justify-between gap-2">
             <span class="font-semibold" style="color: var(--app-ink);">{{ t('import.pixivTokenBackupHint') }}</span>
             <UButton :label="t('import.pixivCopyToken')" size="xs" color="neutral" variant="outline" @click="copyText(lastSavedToken)" />
@@ -80,18 +80,18 @@
 
       <div class="space-y-4">
         <div class="grid gap-3 md:grid-cols-3">
-          <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+          <div class="surface-inset flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
             <span style="color: var(--app-ink);">{{ t('settings.pixiv.enabledLabel') }}</span>
-            <input v-model="pixivForm.enabled" type="checkbox" class="rounded">
-          </label>
-          <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <USwitch v-model="pixivForm.enabled" />
+          </div>
+          <div class="surface-inset flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
             <span style="color: var(--app-ink);">{{ t('settings.pixiv.syncTagsLabel') }}</span>
-            <input v-model="pixivForm.syncTags" type="checkbox" class="rounded">
-          </label>
-          <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <USwitch v-model="pixivForm.syncTags" />
+          </div>
+          <div class="surface-inset flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
             <span style="color: var(--app-ink);">{{ t('settings.pixiv.downloadAvatarsLabel') }}</span>
-            <input v-model="pixivForm.downloadAuthorAvatars" type="checkbox" class="rounded">
-          </label>
+            <USwitch v-model="pixivForm.downloadAuthorAvatars" />
+          </div>
         </div>
 
         <div class="grid gap-4 md:grid-cols-2">
@@ -137,12 +137,11 @@
           <UButton :label="t('common.save')" icon="i-heroicons-check" color="primary" :loading="saving" @click="saveSection" />
         </div>
 
-        <div v-if="pixivForm.customFilenamePatterns.length" class="space-y-1.5">
+        <div v-if="pixivForm.customFilenamePatterns.length" class="surface-inset divide-y divide-[var(--app-border)]">
           <div
             v-for="(pat, idx) in pixivForm.customFilenamePatterns"
             :key="`${pat}-${idx}`"
-            class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
-            style="border-color: var(--app-border); background: var(--app-surface-sub);"
+            class="flex items-center justify-between gap-2 px-3 py-2 text-xs"
           >
             <code class="truncate font-mono" style="color: var(--app-ink);">{{ pat }}</code>
             <UButton
@@ -158,7 +157,7 @@
         </div>
         <p v-else class="text-xs" style="color: var(--app-muted);">{{ t('settings.pixiv.noCustomPatterns') }}</p>
 
-        <div class="space-y-2 rounded-lg border p-3.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div class="surface-inset space-y-2 p-3.5">
           <p class="text-xs font-semibold" style="color: var(--app-ink);">{{ t('settings.pixiv.testerTitle') }}</p>
           <div class="flex flex-wrap gap-2">
             <UInput v-model="testSamplePath" class="w-full min-w-0 flex-1 font-mono sm:min-w-[16rem]" :placeholder="t('settings.pixiv.testerPlaceholder')" @keyup.enter="runPatternTest" />

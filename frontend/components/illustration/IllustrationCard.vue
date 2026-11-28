@@ -24,7 +24,7 @@
         <div
           v-if="illustration.mainFile?.isMissing"
           class="absolute bottom-2 left-2 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase"
-          style="background: var(--app-danger); color: #fff;"
+          style="background: var(--app-danger-badge-bg); color: var(--app-danger-fg);"
         >
           Missing
         </div>

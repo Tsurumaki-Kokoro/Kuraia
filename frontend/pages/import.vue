@@ -120,15 +120,9 @@
           <UFormField :label="t('import.characterThreshold')">
             <UInput v-model="autoTagForm.characterThreshold" type="number" min="0.05" max="0.95" step="0.05" />
           </UFormField>
-          <div class="flex flex-col justify-end gap-1.5">
-            <label class="flex cursor-pointer items-center gap-2 text-xs" style="color: var(--app-ink-2);">
-              <input v-model="autoTagForm.onlyUntagged" type="checkbox" class="rounded">
-              <span>{{ t('import.onlyUntaggedOption') }}</span>
-            </label>
-            <label class="flex cursor-pointer items-center gap-2 text-xs" style="color: var(--app-ink-2);">
-              <input v-model="autoTagForm.forceRetag" type="checkbox" class="rounded">
-              <span>{{ t('import.forceRetagOption') }}</span>
-            </label>
+          <div class="flex flex-col justify-end gap-2">
+            <UCheckbox v-model="autoTagForm.onlyUntagged" :label="t('import.onlyUntaggedOption')" />
+            <UCheckbox v-model="autoTagForm.forceRetag" :label="t('import.forceRetagOption')" />
           </div>
         </div>
       </div>
@@ -224,19 +218,10 @@
           <UFormField :label="t('import.batchLimitLabel')">
             <UInput v-model="pixivForm.maxItemsInput" type="number" min="1" :placeholder="t('import.batchLimitPlaceholder')" />
           </UFormField>
-          <div class="flex flex-col justify-end gap-1.5 md:col-span-2">
-            <label class="flex cursor-pointer items-center gap-2 text-xs" style="color: var(--app-ink-2);">
-              <input v-model="pixivForm.forceResync" type="checkbox" class="rounded">
-              <span>{{ t('import.pixivForceResyncOption') }}</span>
-            </label>
-            <label class="flex cursor-pointer items-center gap-2 text-xs" style="color: var(--app-ink-2);">
-              <input v-model="pixivForm.retryFailed" type="checkbox" class="rounded">
-              <span>{{ t('import.pixivRetryFailedOption') }}</span>
-            </label>
-            <label class="flex cursor-pointer items-center gap-2 text-xs" style="color: var(--app-ink-2);">
-              <input v-model="pixivForm.downloadAuthorAvatars" type="checkbox" class="rounded">
-              <span>{{ t('import.pixivDownloadAvatarsOption') }}</span>
-            </label>
+          <div class="flex flex-col justify-end gap-2 md:col-span-2">
+            <UCheckbox v-model="pixivForm.forceResync" :label="t('import.pixivForceResyncOption')" />
+            <UCheckbox v-model="pixivForm.retryFailed" :label="t('import.pixivRetryFailedOption')" />
+            <UCheckbox v-model="pixivForm.downloadAuthorAvatars" :label="t('import.pixivDownloadAvatarsOption')" />
           </div>
         </div>
       </div>

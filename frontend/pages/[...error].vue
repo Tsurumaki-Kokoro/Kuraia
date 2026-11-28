@@ -2,8 +2,8 @@
   <div class="flex min-h-[72vh] items-center justify-center">
     <div class="flat-panel flex max-w-lg flex-col items-center gap-4 px-8 py-12 text-center">
       <div
-        class="flex h-14 w-14 items-center justify-center rounded-xl text-white"
-        style="background: var(--app-accent);"
+        class="flex h-14 w-14 items-center justify-center rounded-lg"
+        style="background: var(--app-accent); color: var(--app-accent-fg);"
       >
         <UIcon name="i-heroicons-exclamation-triangle" class="h-8 w-8" />
       </div>

@@ -53,15 +53,8 @@
           </UFormField>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-          <label class="flex cursor-pointer items-center gap-2.5 text-sm" style="color: var(--app-ink);">
-            <input
-              v-model="deletePhysicalFiles"
-              type="checkbox"
-              class="h-4 w-4 rounded accent-[var(--app-accent)]"
-            >
-            <span>{{ t('duplicates.deletePhysical') }}</span>
-          </label>
+        <div class="surface-inset flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <UCheckbox v-model="deletePhysicalFiles" :label="t('duplicates.deletePhysical')" />
           <span class="text-xs" :style="deletePhysicalFiles ? 'color: var(--app-danger); font-weight: 600;' : 'color: var(--app-muted);'">
             {{ deletePhysicalFiles ? t('duplicates.physicalWarning') : t('duplicates.safeHint') }}
           </span>
@@ -227,14 +220,9 @@
             <p>{{ t('duplicates.estimatedReclaim') }} <strong style="color: var(--app-ink);">{{ formatFileSize(pendingResolve.reclaimableBytes) }}</strong></p>
             <p>{{ t('duplicates.mergeNote') }}</p>
           </div>
-          <label class="flex cursor-pointer items-center gap-2.5 pt-1 text-sm" style="color: var(--app-ink);">
-            <input
-              v-model="deletePhysicalFiles"
-              type="checkbox"
-              class="h-4 w-4 rounded accent-[var(--app-accent)]"
-            >
-            <span>{{ t('duplicates.deletePhysical') }}</span>
-          </label>
+          <div class="pt-1">
+            <UCheckbox v-model="deletePhysicalFiles" :label="t('duplicates.deletePhysical')" />
+          </div>
           <p v-if="deletePhysicalFiles" class="text-xs font-semibold" style="color: var(--app-danger);">
             {{ t('duplicates.physicalConfirmWarning') }}
           </p>
@@ -262,7 +250,7 @@
           <img
             :src="`/api/images/${previewFile.fileId}/full`"
             :alt="previewFile.fileName"
-            class="max-h-[85vh] max-w-[90vw] rounded-xl object-contain"
+            class="max-h-[85vh] max-w-[90vw] rounded-lg object-contain"
           >
           <p class="rounded-full bg-black/70 px-3 py-1 font-mono text-xs text-white/85">
             {{ previewFile.fileName }} · {{ previewFile.width }} × {{ previewFile.height }} · {{ formatFileSize(previewFile.fileSizeBytes) }}

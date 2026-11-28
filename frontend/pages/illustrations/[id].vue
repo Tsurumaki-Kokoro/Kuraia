@@ -112,24 +112,25 @@
           </UFormField>
 
           <div class="grid gap-3 md:grid-cols-2">
-            <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <p class="flat-kicker text-[10px]">{{ t('detail.createdLabel') }}</p>
+            <div class="surface-inset px-4 py-3">
+              <p class="section-label">{{ t('detail.createdLabel') }}</p>
               <p class="mt-1 text-sm" style="color: var(--app-ink-2);">{{ formatDate(illustration.createdAt) }}</p>
             </div>
-            <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <p class="flat-kicker text-[10px]">{{ t('detail.updatedLabel') }}</p>
+            <div class="surface-inset px-4 py-3">
+              <p class="section-label">{{ t('detail.updatedLabel') }}</p>
               <p class="mt-1 text-sm" style="color: var(--app-ink-2);">{{ formatDate(illustration.updatedAt) }}</p>
             </div>
           </div>
 
           <div class="flex flex-wrap gap-2">
-            <UButton :label="t('detail.saveMetadata')" color="primary" :disabled="!metadataDirty" @click="saveMetadata" />
+            <UButton :label="t('detail.saveMetadata')" color="primary" :loading="savingMetadata" :disabled="!metadataDirty" @click="saveMetadata" />
             <UButton :label="t('detail.reset')" color="neutral" variant="outline" :disabled="!metadataDirty" @click="resetMetadata" />
             <UButton
               v-if="!illustration.isDeleted"
               :label="t('detail.moveToTrash')"
               color="error"
               variant="outline"
+              :loading="deleting"
               @click="softDelete"
             />
             <UButton
@@ -137,6 +138,7 @@
               :label="t('common.restore')"
               color="primary"
               variant="outline"
+              :loading="deleting"
               @click="restore"
             />
           </div>
@@ -292,20 +294,20 @@
       <div class="space-y-4">
         <div v-if="pixivSource && pixivSource.syncStatus === 'synced'" class="space-y-3">
           <div class="grid gap-3 md:grid-cols-4">
-            <div class="rounded-lg border px-3.5 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <p class="flat-kicker text-[10px]">{{ t('detail.pixivOriginalTitle') }}</p>
+            <div class="surface-inset px-3.5 py-2.5">
+              <p class="section-label">{{ t('detail.pixivOriginalTitle') }}</p>
               <p class="mt-1 truncate text-sm font-medium" style="color: var(--app-ink);">{{ pixivSource.originalTitle || '—' }}</p>
             </div>
-            <div class="rounded-lg border px-3.5 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <p class="flat-kicker text-[10px]">{{ t('detail.pixivPublishedAt') }}</p>
+            <div class="surface-inset px-3.5 py-2.5">
+              <p class="section-label">{{ t('detail.pixivPublishedAt') }}</p>
               <p class="mt-1 text-sm" style="color: var(--app-ink-2);">{{ pixivSource.publishedAt ? formatDate(pixivSource.publishedAt) : '—' }}</p>
             </div>
-            <div class="rounded-lg border px-3.5 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <p class="flat-kicker text-[10px]">{{ t('detail.pixivPageIndex') }}</p>
+            <div class="surface-inset px-3.5 py-2.5">
+              <p class="section-label">{{ t('detail.pixivPageIndex') }}</p>
               <p class="mt-1 font-mono text-sm" style="color: var(--app-ink-2);">{{ pixivSource.pageIndex !== undefined && pixivSource.pageIndex !== null ? `p${pixivSource.pageIndex}` : '—' }}</p>
             </div>
-            <div class="rounded-lg border px-3.5 py-2.5" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-              <p class="flat-kicker text-[10px]">{{ t('detail.pixivRestrict') }}</p>
+            <div class="surface-inset px-3.5 py-2.5">
+              <p class="section-label">{{ t('detail.pixivRestrict') }}</p>
               <p class="mt-1 text-sm" style="color: var(--app-ink-2);">
                 {{ pixivSource.xRestrict === 2 ? 'R-18G' : (pixivSource.xRestrict === 1 ? 'R-18' : t('detail.pixivAllAges')) }}
               </p>
@@ -314,8 +316,8 @@
 
           <div
             v-if="pixivPlainCaption"
-            class="rounded-lg border px-4 py-3 text-xs whitespace-pre-wrap leading-relaxed"
-            style="border-color: var(--app-border); background: var(--app-surface-sub); color: var(--app-ink-2);"
+            class="surface-inset px-4 py-3 text-xs whitespace-pre-wrap leading-relaxed"
+            style="color: var(--app-ink-2);"
           >
             {{ pixivPlainCaption }}
           </div>
@@ -341,7 +343,7 @@
         </div>
 
         <div v-if="(illustration.relatedPages?.length ?? 0) > 1" class="space-y-2">
-          <p class="flat-kicker text-[10px]">{{ t('detail.pixivRelatedPages', { count: illustration.relatedPages?.length ?? 0 }) }}</p>
+          <p class="section-label">{{ t('detail.pixivRelatedPages', { count: illustration.relatedPages?.length ?? 0 }) }}</p>
           <div class="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-8">
             <NuxtLink
               v-for="rel in illustration.relatedPages"
@@ -395,7 +397,7 @@
             v-if="activeFile"
             :src="`/api/images/${activeFile.id}/full`"
             :alt="illustration.title || 'illustration'"
-            class="max-h-[92vh] max-w-[92vw] rounded-xl object-contain"
+            class="max-h-[92vh] max-w-[92vw] rounded-lg object-contain"
           >
         </div>
       </template>
@@ -410,7 +412,7 @@
       <template #footer>
         <div class="flex justify-end gap-2">
           <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { showHardDeleteConfirm = false }" />
-          <UButton :label="t('detail.deletePermanently')" color="error" @click="hardDelete" />
+          <UButton :label="t('detail.deletePermanently')" color="error" :loading="deleting" @click="hardDelete" />
         </div>
       </template>
     </UModal>
@@ -554,14 +556,22 @@ const fileRows = computed(() => (illustration.value?.files ?? []).map(file => ({
   status: file.isMissing ? t('detail.missingStatus') : file.fileExtension,
 })))
 
+const savingMetadata = ref(false)
+const deleting = ref(false)
+
 async function saveMetadata() {
   if (!metadataDirty.value) return
-  await put(`/api/illustrations/${id}`, {
-    title: editForm.title || '',
-    description: editForm.description || '',
-  })
-  toast.add({ title: t('detail.metadataUpdated'), color: 'success' })
-  refresh()
+  savingMetadata.value = true
+  try {
+    await put(`/api/illustrations/${id}`, {
+      title: editForm.title || '',
+      description: editForm.description || '',
+    })
+    toast.add({ title: t('detail.metadataUpdated'), color: 'success' })
+    refresh()
+  } finally {
+    savingMetadata.value = false
+  }
 }
 
 function resetMetadata() {
@@ -693,20 +703,35 @@ async function removeAuthor(authorId: string) {
 }
 
 async function softDelete() {
-  await del(`/api/illustrations/${id}`)
-  toast.add({ title: t('detail.trashedToast'), color: 'success' })
-  router.push('/illustrations')
+  deleting.value = true
+  try {
+    await del(`/api/illustrations/${id}`)
+    toast.add({ title: t('detail.trashedToast'), color: 'success' })
+    router.push('/illustrations')
+  } finally {
+    deleting.value = false
+  }
 }
 
 async function restore() {
-  await post(`/api/illustrations/${id}/restore`)
-  toast.add({ title: t('detail.restoredToast'), color: 'success' })
-  refresh()
+  deleting.value = true
+  try {
+    await post(`/api/illustrations/${id}/restore`)
+    toast.add({ title: t('detail.restoredToast'), color: 'success' })
+    refresh()
+  } finally {
+    deleting.value = false
+  }
 }
 
 async function hardDelete() {
-  await del(`/api/illustrations/${id}/permanent`)
-  toast.add({ title: t('detail.hardDeletedToast'), color: 'success' })
-  router.push('/trash')
+  deleting.value = true
+  try {
+    await del(`/api/illustrations/${id}/permanent`)
+    toast.add({ title: t('detail.hardDeletedToast'), color: 'success' })
+    router.push('/trash')
+  } finally {
+    deleting.value = false
+  }
 }
 </script>

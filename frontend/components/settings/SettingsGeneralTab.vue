@@ -48,7 +48,7 @@
 
     <Panel :title="t('settings.general.tagsTitle')" :eyebrow="t('settings.general.tagsEyebrow')" :description="t('settings.general.tagsDesc')">
       <div class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div class="surface-inset flex flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div>
             <p class="text-xs font-semibold" style="color: var(--app-ink);">{{ t('settings.general.visibleSourcesLabel') }}</p>
             <p class="text-xs" style="color: var(--app-muted);">{{ t('settings.general.visibleSourcesHint') }}</p>
@@ -79,15 +79,13 @@
           </UFormField>
 
           <div class="space-y-3">
-            <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <div class="surface-inset flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
               <span style="color: var(--app-ink-2);">{{ t('settings.general.showAiConfidenceLabel') }}</span>
-              <input
-                type="checkbox"
-                class="rounded"
-                :checked="prefs.showAiConfidence"
-                @change="updatePref('showAiConfidence', ($event.target as HTMLInputElement).checked)"
-              >
-            </label>
+              <USwitch
+                :model-value="prefs.showAiConfidence"
+                @update:model-value="(val: boolean) => updatePref('showAiConfidence', val)"
+              />
+            </div>
 
             <UFormField :label="t('settings.general.minAiConfidenceLabel', { percent: Math.round(prefs.minAiConfidence * 100) })">
               <input
@@ -166,25 +164,21 @@
       </div>
 
       <div class="mt-4 grid gap-3 md:grid-cols-2">
-        <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div class="surface-inset flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
           <span style="color: var(--app-ink-2);">{{ t('settings.general.defaultCleanModeLabel') }}</span>
-          <input
-            type="checkbox"
-            class="rounded"
-            :checked="prefs.defaultCleanMode"
-            @change="updatePref('defaultCleanMode', ($event.target as HTMLInputElement).checked)"
-          >
-        </label>
+          <USwitch
+            :model-value="prefs.defaultCleanMode"
+            @update:model-value="(val: boolean) => updatePref('defaultCleanMode', val)"
+          />
+        </div>
 
-        <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div class="surface-inset flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
           <span style="color: var(--app-ink-2);">{{ t('settings.general.hideExplicitLabel') }}</span>
-          <input
-            type="checkbox"
-            class="rounded"
-            :checked="prefs.hideExplicitByDefault"
-            @change="updatePref('hideExplicitByDefault', ($event.target as HTMLInputElement).checked)"
-          >
-        </label>
+          <USwitch
+            :model-value="prefs.hideExplicitByDefault"
+            @update:model-value="(val: boolean) => updatePref('hideExplicitByDefault', val)"
+          />
+        </div>
       </div>
     </Panel>
   </div>

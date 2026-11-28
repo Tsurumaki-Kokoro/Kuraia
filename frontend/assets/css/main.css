@@ -37,6 +37,8 @@
   --app-tile-btn-fg: #2c2620;
   --app-danger: #b42318;
   --app-danger-sub: #fff0ed;
+  --app-danger-badge-bg: var(--app-danger);
+  --app-danger-fg: #ffffff;
   --app-warning: #a15c07;
   --app-warning-sub: #fff7df;
   --app-ok: #1f6b45;
@@ -77,6 +79,8 @@ html.dark {
   --app-tile-btn-fg: #f3efe8;
   --app-danger: #e5484d;
   --app-danger-sub: #341718;
+  --app-danger-badge-bg: #c93136;
+  --app-danger-fg: #ffffff;
   --app-warning: #e5942d;
   --app-warning-sub: #302212;
   --app-ok: #3ea86b;
@@ -222,15 +226,6 @@ select {
   border: 1px dashed var(--app-border-strong);
   border-radius: 8px;
   background: color-mix(in srgb, var(--app-surface-sub) 70%, var(--app-surface-raised));
-}
-
-.flat-kicker {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--app-muted);
-  line-height: 1rem;
 }
 
 .flat-title {
@@ -1344,20 +1339,6 @@ select {
   .filter-chip {
     min-height: 2rem;
   }
-
-  .tag-source-toggle:active {
-  transform: scale(0.97);
-}
-
-.tag-source-toggle:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-
-.tag-source-toggle.is-compact {
-    min-height: 2rem;
-  }
 }
 
 .tag-source-switcher {
@@ -1399,9 +1380,15 @@ select {
 }
 
 .tag-source-toggle.is-compact {
-  height: 1.65rem;
+  min-height: 1.65rem;
   padding: 0 0.5rem;
   font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .tag-source-toggle.is-compact {
+    min-height: 2rem;
+  }
 }
 
 .tag-source-toggle.is-off {
@@ -1492,13 +1479,28 @@ select {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-pulse {
+    animation: none !important;
+  }
+
+  .nav-link,
+  .tool-button,
+  .filter-toggle,
+  .filter-chip,
+  .quick-pill,
+  .segmented-control button,
+  .tag-source-toggle,
+  .timeline-tile,
+  .timeline-tile-icon,
+  .memory-card,
+  .quick-view-action,
+  .quick-view-thumb {
+    transition-duration: 80ms;
+    transition-property: color, background-color, border-color, opacity;
   }
 
   .timeline-tile:hover,

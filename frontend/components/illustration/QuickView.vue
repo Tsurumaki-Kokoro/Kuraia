@@ -216,7 +216,7 @@
             </section>
 
             <section>
-              <div class="mb-2 flex items-center justify-between gap-2">
+              <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5">
                   <p class="section-label">{{ t('quickView.tags') }}</p>
                   <button
@@ -238,7 +238,7 @@
                   multiple
                   :search-input="{ placeholder: t('quickView.searchTags') }"
                   :placeholder="t('quickView.addTags')"
-                  class="w-40"
+                  class="w-full sm:w-40"
                   :disabled="!availableTagOptions.length || actionBusy"
                 />
               </div>
@@ -317,7 +317,7 @@
             </section>
 
             <section>
-              <div class="mb-2 flex items-center justify-between gap-2">
+              <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <p class="section-label">{{ t('quickView.authors') }}</p>
                 <USelectMenu
                   v-model="authorIdsToAdd"
@@ -326,7 +326,7 @@
                   multiple
                   :search-input="{ placeholder: t('quickView.searchAuthors') }"
                   :placeholder="t('quickView.addAuthors')"
-                  class="w-44"
+                  class="w-full sm:w-44"
                   :disabled="!availableAuthorOptions.length || actionBusy"
                 />
               </div>

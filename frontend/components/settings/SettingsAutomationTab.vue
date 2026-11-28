@@ -11,12 +11,11 @@
       <div v-if="!rootForms.length" class="text-sm" style="color: var(--app-muted);">
         {{ t('settings.automation.noRoots') }}
       </div>
-      <div v-else class="space-y-2.5">
+      <div v-else class="surface-inset divide-y divide-[var(--app-border)]">
         <div
           v-for="root in rootForms"
           :key="root.name"
-          class="flex flex-col gap-3 rounded-lg border px-4 py-3 md:flex-row md:items-center md:justify-between"
-          style="border-color: var(--app-border); background: var(--app-surface-sub);"
+          class="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between"
         >
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
@@ -27,15 +26,9 @@
             <p class="mt-0.5 truncate font-mono text-xs" style="color: var(--app-muted);">{{ root.rootDirectory }}</p>
           </div>
 
-          <div class="flex flex-wrap items-center gap-4 text-xs" style="color: var(--app-ink-2);">
-            <label class="flex cursor-pointer items-center gap-2">
-              <input v-model="root.autoTagOnImport" type="checkbox" class="rounded">
-              <span>{{ t('storage.autoTagOnImport') }}</span>
-            </label>
-            <label class="flex cursor-pointer items-center gap-2">
-              <input v-model="root.autoPixivSyncOnImport" type="checkbox" class="rounded">
-              <span>{{ t('storage.autoPixivSyncOnImport') }}</span>
-            </label>
+          <div class="flex flex-wrap items-center gap-4 text-xs">
+            <UCheckbox v-model="root.autoTagOnImport" :label="t('storage.autoTagOnImport')" />
+            <UCheckbox v-model="root.autoPixivSyncOnImport" :label="t('storage.autoPixivSyncOnImport')" />
           </div>
         </div>
       </div>
@@ -50,13 +43,13 @@
       </template>
 
       <div class="space-y-4">
-        <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div class="surface-inset flex items-center justify-between gap-3 px-4 py-3 text-sm">
           <div>
             <p class="font-medium" style="color: var(--app-ink);">{{ t('settings.automation.autoImportEnabledLabel') }}</p>
             <p class="text-xs" style="color: var(--app-muted);">{{ t('settings.automation.autoImportEnabledHint') }}</p>
           </div>
-          <input v-model="automationForm.autoImportEnabled" type="checkbox" class="rounded">
-        </label>
+          <USwitch v-model="automationForm.autoImportEnabled" />
+        </div>
 
         <div class="grid gap-4 md:grid-cols-2">
           <UFormField :label="t('settings.automation.intervalLabel')">

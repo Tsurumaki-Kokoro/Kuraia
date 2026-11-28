@@ -10,14 +10,14 @@
 
       <div class="space-y-4">
         <div class="grid gap-3 md:grid-cols-2">
-          <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+          <div class="surface-inset flex items-center justify-between gap-3 px-4 py-3 text-sm">
             <span style="color: var(--app-ink);">{{ t('settings.tagging.enabledLabel') }}</span>
-            <input v-model="taggingForm.enabled" type="checkbox" class="rounded">
-          </label>
-          <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+            <USwitch v-model="taggingForm.enabled" />
+          </div>
+          <div class="surface-inset flex items-center justify-between gap-3 px-4 py-3 text-sm">
             <span style="color: var(--app-ink);">{{ t('settings.tagging.unloadAfterJobLabel') }}</span>
-            <input v-model="taggingForm.unloadAfterJob" type="checkbox" class="rounded">
-          </label>
+            <USwitch v-model="taggingForm.unloadAfterJob" />
+          </div>
         </div>
 
         <div class="grid gap-4 md:grid-cols-2">
@@ -30,7 +30,7 @@
         </div>
 
         <div>
-          <p class="flat-kicker mb-2 text-[10px]">{{ t('settings.tagging.thresholdsTitle') }}</p>
+          <p class="section-label mb-2">{{ t('settings.tagging.thresholdsTitle') }}</p>
           <div class="grid gap-3 sm:grid-cols-2 md:grid-cols-5">
             <UFormField v-for="cat in thresholdCategories" :key="cat" :label="cat">
               <UInput
@@ -48,10 +48,10 @@
 
     <Panel :title="t('settings.tagging.llmTitle')" :eyebrow="t('settings.tagging.llmEyebrow')" :description="t('settings.tagging.llmDesc')">
       <div class="space-y-4">
-        <label class="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div class="surface-inset flex items-center justify-between gap-3 px-4 py-3 text-sm">
           <span style="color: var(--app-ink);">{{ t('settings.tagging.llmEnabledLabel') }}</span>
-          <input v-model="taggingForm.externalLlm.enabled" type="checkbox" class="rounded">
-        </label>
+          <USwitch v-model="taggingForm.externalLlm.enabled" />
+        </div>
 
         <div class="grid gap-4 md:grid-cols-2">
           <UFormField :label="t('settings.tagging.llmProtocolLabel')">

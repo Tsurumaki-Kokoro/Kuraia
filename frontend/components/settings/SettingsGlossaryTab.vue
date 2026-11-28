@@ -60,26 +60,26 @@
 
       <div v-else-if="glossaryStatus" class="space-y-4">
         <div class="grid gap-3 md:grid-cols-4">
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('tags.glossary.entriesLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('tags.glossary.entriesLabel') }}</p>
             <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
               {{ glossaryStatus.totalLoadedEntries.toLocaleString() }}
             </p>
           </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('tags.glossary.filesLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('tags.glossary.filesLabel') }}</p>
             <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
               {{ glossaryStatus.files.length }}
             </p>
           </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('tags.glossary.coverageLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('tags.glossary.coverageLabel') }}</p>
             <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
               {{ glossaryStatus.translatedTags }} / {{ glossaryStatus.totalTags }} ({{ coveragePercent }}%)
             </p>
           </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('tags.glossary.untranslatedLabel') }}</p>
+          <div class="surface-inset px-4 py-3">
+            <p class="section-label">{{ t('tags.glossary.untranslatedLabel') }}</p>
             <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
               {{ glossaryStatus.untranslatedTags.toLocaleString() }}
             </p>
@@ -87,13 +87,12 @@
         </div>
 
         <div v-if="glossaryStatus.files.length" class="space-y-2">
-          <p class="flat-kicker text-[10px]">{{ t('tags.glossary.loadedFilesTitle') }}</p>
+          <p class="section-label">{{ t('tags.glossary.loadedFilesTitle') }}</p>
           <div class="grid gap-2 md:grid-cols-2">
             <div
               v-for="file in glossaryStatus.files"
               :key="file.fileName"
-              class="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs"
-              style="border-color: var(--app-border); background: var(--app-surface-sub);"
+              class="surface-inset flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
             >
               <div class="min-w-0">
                 <p class="truncate font-mono font-medium" style="color: var(--app-ink);">{{ file.fileName }}</p>
@@ -106,6 +105,7 @@
                 color="error"
                 variant="ghost"
                 size="xs"
+                :loading="deletingFile === file.fileName"
                 :aria-label="t('common.delete')"
                 :title="t('common.delete')"
                 @click="deleteGlossaryFile(file.fileName)"
@@ -133,19 +133,10 @@
           <UFormField :label="t('tags.glossary.defaultLocaleLabel')">
             <USelect v-model="glossaryForm.defaultLocale" :items="localeSelectOptions" class="w-full" />
           </UFormField>
-          <div class="space-y-2 text-xs" style="color: var(--app-ink-2);">
-            <label class="flex cursor-pointer items-center gap-2">
-              <input v-model="glossaryForm.applyImmediately" type="checkbox" class="rounded">
-              <span>{{ t('tags.glossary.applyImmediatelyOption') }}</span>
-            </label>
-            <label class="flex cursor-pointer items-center gap-2">
-              <input v-model="glossaryForm.overwriteExisting" type="checkbox" class="rounded">
-              <span>{{ t('tags.glossary.overwriteExistingOption') }}</span>
-            </label>
-            <label class="flex cursor-pointer items-center gap-2">
-              <input v-model="glossaryForm.overwriteManual" type="checkbox" class="rounded">
-              <span>{{ t('tags.glossary.overwriteManualOption') }}</span>
-            </label>
+          <div class="space-y-2.5 text-xs">
+            <UCheckbox v-model="glossaryForm.applyImmediately" :label="t('tags.glossary.applyImmediatelyOption')" />
+            <UCheckbox v-model="glossaryForm.overwriteExisting" :label="t('tags.glossary.overwriteExistingOption')" />
+            <UCheckbox v-model="glossaryForm.overwriteManual" :label="t('tags.glossary.overwriteManualOption')" />
           </div>
         </div>
       </template>
@@ -171,6 +162,7 @@ const loadingStatus = ref(true)
 const glossaryError = ref(false)
 const applyingGlossary = ref(false)
 const uploadingGlossary = ref(false)
+const deletingFile = ref<string | null>(null)
 const glossaryUploadOpen = ref(false)
 const glossaryStatus = ref<TagGlossaryStatusDto | null>(null)
 const glossaryForm = reactive<{
@@ -263,9 +255,14 @@ async function applyGlossary() {
 }
 
 async function deleteGlossaryFile(fileName: string) {
-  await del(`/api/tags/glossary/files/${encodeURIComponent(fileName)}`)
-  toast.add({ title: t('tags.glossary.fileDeletedToast'), color: 'success' })
-  await loadGlossaryStatus()
+  deletingFile.value = fileName
+  try {
+    await del(`/api/tags/glossary/files/${encodeURIComponent(fileName)}`)
+    toast.add({ title: t('tags.glossary.fileDeletedToast'), color: 'success' })
+    await loadGlossaryStatus()
+  } finally {
+    deletingFile.value = null
+  }
 }
 
 function exportUntranslated(format: 'csv' | 'json') {

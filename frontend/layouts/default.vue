@@ -22,9 +22,9 @@
       >
         <div
           class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md"
-          style="background: var(--app-accent);"
+          style="background: var(--app-accent); color: var(--app-accent-fg);"
         >
-          <UIcon name="i-heroicons-photo" class="h-4 w-4 text-white" />
+          <UIcon name="i-heroicons-photo" class="h-4 w-4" />
         </div>
         <span class="text-sm font-semibold" style="color: var(--app-ink);">{{ t('nav.brand') }}</span>
       </div>

@@ -193,7 +193,7 @@
       <template #footer>
         <div class="flex justify-end gap-2">
           <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { formOpen = false }" />
-          <UButton :label="t('common.save')" color="primary" @click="save" />
+          <UButton :label="t('common.save')" color="primary" :loading="saving" @click="save" />
         </div>
       </template>
     </UModal>
@@ -213,7 +213,7 @@
       <template #footer>
         <div class="flex justify-end gap-2">
           <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { deleteOpen = false }" />
-          <UButton :label="t('common.delete')" color="error" @click="doDelete" />
+          <UButton :label="t('common.delete')" color="error" :loading="deleting" @click="doDelete" />
         </div>
       </template>
     </UModal>
@@ -241,6 +241,8 @@ const deleteTarget = ref<TagListItemDto | null>(null)
 const glossaryStatus = ref<TagGlossaryStatusDto | null>(null)
 const form = reactive({ name: '', category: '', zhCN: '', ja: '', en: '', aliasesText: '' })
 const formError = ref('')
+const saving = ref(false)
+const deleting = ref(false)
 
 const { data: catData } = useLazyFetch<string[]>('/api/tags/categories')
 const categories = computed(() => catData.value ?? [])
@@ -329,6 +331,7 @@ async function save() {
     return
   }
 
+  saving.value = true
   try {
     const displayNamesJson = buildTagDisplayNamesJson({
       zhCN: form.zhCN,
@@ -358,6 +361,8 @@ async function save() {
     if (error.status === 409) {
       formError.value = error.data?.error || t('tags.duplicateName')
     }
+  } finally {
+    saving.value = false
   }
 }
 
@@ -368,10 +373,15 @@ function confirmDelete(tag: TagListItemDto) {
 
 async function doDelete() {
   if (!deleteTarget.value) return
-  await del(`/api/tags/${deleteTarget.value.id}`)
-  toast.add({ title: t('tags.deletedToast'), color: 'success' })
-  deleteOpen.value = false
-  await Promise.all([refresh(), loadGlossaryStatus()])
+  deleting.value = true
+  try {
+    await del(`/api/tags/${deleteTarget.value.id}`)
+    toast.add({ title: t('tags.deletedToast'), color: 'success' })
+    deleteOpen.value = false
+    await Promise.all([refresh(), loadGlossaryStatus()])
+  } finally {
+    deleting.value = false
+  }
 }
 
 watchDebounced(search, () => {

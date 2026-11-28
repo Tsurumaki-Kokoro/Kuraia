@@ -138,7 +138,7 @@
       <template #footer>
         <div class="flex justify-end gap-2">
           <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { formOpen = false }" />
-          <UButton :label="t('common.save')" color="primary" @click="save" />
+          <UButton :label="t('common.save')" color="primary" :loading="saving" @click="save" />
         </div>
       </template>
     </UModal>
@@ -158,7 +158,7 @@
       <template #footer>
         <div class="flex justify-end gap-2">
           <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { deleteOpen = false }" />
-          <UButton :label="t('common.delete')" color="error" @click="doDelete" />
+          <UButton :label="t('common.delete')" color="error" :loading="deleting" @click="doDelete" />
         </div>
       </template>
     </UModal>
@@ -181,6 +181,8 @@ const editingId = ref<string | null>(null)
 const deleteTarget = ref<AuthorListItemDto | null>(null)
 const form = reactive({ name: '', description: '', avatarPath: '' })
 const formError = ref('')
+const saving = ref(false)
+const deleting = ref(false)
 const brokenAvatars = reactive<Record<string, boolean>>({})
 
 const query = computed(() => {
@@ -230,6 +232,7 @@ async function save() {
     return
   }
 
+  saving.value = true
   try {
     const body = {
       name: form.name.trim(),
@@ -251,6 +254,8 @@ async function save() {
     if (error.status === 409) {
       formError.value = error.data?.error || t('authors.duplicateName')
     }
+  } finally {
+    saving.value = false
   }
 }
 
@@ -261,10 +266,15 @@ function confirmDelete(author: AuthorListItemDto) {
 
 async function doDelete() {
   if (!deleteTarget.value) return
-  await del(`/api/authors/${deleteTarget.value.id}`)
-  toast.add({ title: t('authors.deletedToast'), color: 'success' })
-  deleteOpen.value = false
-  refresh()
+  deleting.value = true
+  try {
+    await del(`/api/authors/${deleteTarget.value.id}`)
+    toast.add({ title: t('authors.deletedToast'), color: 'success' })
+    deleteOpen.value = false
+    refresh()
+  } finally {
+    deleting.value = false
+  }
 }
 
 watchDebounced(search, () => {

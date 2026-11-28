@@ -4,10 +4,10 @@
       <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-start gap-3.5">
           <div
-            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl"
-            style="background: var(--app-accent);"
+            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg"
+            style="background: var(--app-accent); color: var(--app-accent-fg);"
           >
-            <UIcon name="i-heroicons-photo" class="h-6 w-6 text-white" />
+            <UIcon name="i-heroicons-photo" class="h-6 w-6" />
           </div>
           <div>
             <h2 class="text-lg font-bold tracking-tight" style="color: var(--app-ink);">Illustration Manager</h2>
@@ -23,15 +23,15 @@
       </div>
 
       <div class="mt-5 grid gap-3 md:grid-cols-3">
-        <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div class="surface-inset px-4 py-3">
           <p class="text-xs font-semibold" style="color: var(--app-ink);">{{ t('settings.about.highlights.pipelineTitle') }}</p>
           <p class="mt-1 text-xs leading-relaxed" style="color: var(--app-muted);">{{ t('settings.about.highlights.pipelineDesc') }}</p>
         </div>
-        <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div class="surface-inset px-4 py-3">
           <p class="text-xs font-semibold" style="color: var(--app-ink);">{{ t('settings.about.highlights.taggingTitle') }}</p>
           <p class="mt-1 text-xs leading-relaxed" style="color: var(--app-muted);">{{ t('settings.about.highlights.taggingDesc') }}</p>
         </div>
-        <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+        <div class="surface-inset px-4 py-3">
           <p class="text-xs font-semibold" style="color: var(--app-ink);">{{ t('settings.about.highlights.pixivTitle') }}</p>
           <p class="mt-1 text-xs leading-relaxed" style="color: var(--app-muted);">{{ t('settings.about.highlights.pixivDesc') }}</p>
         </div>
@@ -43,8 +43,7 @@
         <div
           v-for="item in shortcuts"
           :key="item.keys"
-          class="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs"
-          style="border-color: var(--app-border); background: var(--app-surface-sub);"
+          class="surface-inset flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
         >
           <span style="color: var(--app-ink-2);">{{ item.label }}</span>
           <code class="rounded border px-2 py-0.5 font-mono text-[11px] font-semibold" style="border-color: var(--app-border-strong); background: var(--app-surface); color: var(--app-ink);">
@@ -59,8 +58,7 @@
         <div
           v-for="credit in credits"
           :key="credit.name"
-          class="rounded-lg border px-3.5 py-2.5 text-xs"
-          style="border-color: var(--app-border); background: var(--app-surface-sub);"
+          class="surface-inset px-3.5 py-2.5 text-xs"
         >
           <p class="font-semibold" style="color: var(--app-ink);">{{ credit.name }}</p>
           <p class="mt-0.5" style="color: var(--app-muted);">{{ credit.desc }}</p>
