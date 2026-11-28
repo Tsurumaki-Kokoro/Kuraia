@@ -299,6 +299,20 @@
               :value="parsedImportResult.failedFiles"
               color="red"
             />
+            <StatCard
+              v-if="parsedImportResult.autoTagQueuedCount"
+              icon="i-heroicons-sparkles"
+              :label="t('import.autoTagQueuedCount')"
+              :value="parsedImportResult.autoTagQueuedCount"
+              color="blue"
+            />
+            <StatCard
+              v-if="parsedImportResult.autoPixivSyncQueuedCount"
+              icon="i-heroicons-cloud-arrow-down"
+              :label="t('import.autoPixivSyncQueuedCount')"
+              :value="parsedImportResult.autoPixivSyncQueuedCount"
+              color="green"
+            />
           </div>
 
           <div v-else-if="parsedMissingResult" class="grid gap-3 md:grid-cols-3">

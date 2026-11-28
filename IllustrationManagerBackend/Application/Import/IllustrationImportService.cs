@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
@@ -24,7 +25,12 @@ public class ImportResult
     public int UpdatedFiles { get; set; }
     public int SkippedExisting { get; set; }
     public int FailedFiles { get; set; }
+    public int AutoTagQueuedCount { get; set; }
+    public int AutoPixivSyncQueuedCount { get; set; }
     public List<ImportFileError> Errors { get; set; } = new();
+
+    [JsonIgnore]
+    public Dictionary<string, List<Guid>> NewIllustrationIdsByRoot { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 // 供生产者阶段只读快速比对的文件快照，避免跨线程访问 DbContext 实体
@@ -435,6 +441,13 @@ public class IllustrationImportService
 
                 await _dbContext.Illustrations.AddAsync(illustration, cancellationToken);
                 result.NewIllustrations++;
+
+                if (!result.NewIllustrationIdsByRoot.TryGetValue(file.RootName, out var rootIds))
+                {
+                    rootIds = new List<Guid>();
+                    result.NewIllustrationIdsByRoot[file.RootName] = rootIds;
+                }
+                rootIds.Add(illustration.Id);
             }
 
             var illustrationFile = new IllustrationFile

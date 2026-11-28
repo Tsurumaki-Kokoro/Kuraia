@@ -60,6 +60,10 @@ public class Program
         builder.Services.Configure<PixivOptions>(
             builder.Configuration.GetSection(PixivOptions.SectionName));
 
+        // 定时增量导入配置
+        builder.Services.Configure<AutomationOptions>(
+            builder.Configuration.GetSection(AutomationOptions.SectionName));
+
         // 统一路径服务：缩略图写入 ThumbnailRoot，原图根目录统一解析
         builder.Services.AddSingleton<IThumbnailPathService, ThumbnailPathService>();
         builder.Services.AddSingleton<IStoragePathResolver, StoragePathResolver>();
@@ -78,6 +82,7 @@ public class Program
         builder.Services.AddSingleton<BackgroundJobCoordinator>();
         builder.Services.AddScoped<IBackgroundJobService, BackgroundJobService>();
         builder.Services.AddHostedService<BackgroundJobWorkerService>();
+        builder.Services.AddHostedService<LibraryAutomationHostedService>();
 
         // 插画查询服务
         builder.Services.AddScoped<IIllustrationQueryService, IllustrationQueryService>();

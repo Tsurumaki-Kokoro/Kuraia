@@ -1,8 +1,10 @@
 using System.Text.Json;
 using IllustrationManagerBackend.Application.Import;
 using IllustrationManagerBackend.Application.Jobs;
+using IllustrationManagerBackend.Application.Pixiv;
 using IllustrationManagerBackend.Application.Tagging;
 using IllustrationManagerBackend.Infrastructure.Persistence;
+using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Pixiv;
 using IllustrationManagerBackend.Services.Storage;
 using IllustrationManagerBackend.Services.Tagging;
@@ -131,6 +133,8 @@ public sealed class BackgroundJobWorkerService : BackgroundService
                     var importService = scope.ServiceProvider.GetRequiredService<IllustrationImportService>();
                     var result = await importService.ImportAllAsync(reporter, jobCts.Token);
 
+                    await EnqueuePostImportJobsAsync(scope.ServiceProvider, result, jobCts.Token);
+
                     var succeeded = result.NewFiles + result.UpdatedFiles;
                     var total = succeeded + result.SkippedExisting + result.FailedFiles;
                     var samples = result.Errors
@@ -253,6 +257,96 @@ public sealed class BackgroundJobWorkerService : BackgroundService
         finally
         {
             _coordinator.UnregisterRunning(jobId);
+        }
+    }
+
+    private async Task EnqueuePostImportJobsAsync(
+        IServiceProvider serviceProvider,
+        ImportResult result,
+        CancellationToken cancellationToken)
+    {
+        if (result.NewIllustrationIdsByRoot.Count == 0)
+        {
+            return;
+        }
+
+        var pathResolver = serviceProvider.GetRequiredService<IStoragePathResolver>();
+        var jobService = serviceProvider.GetRequiredService<IBackgroundJobService>();
+        var rootsByName = pathResolver.GetConfiguredRoots()
+            .ToDictionary(r => r.Name, r => r, StringComparer.OrdinalIgnoreCase);
+
+        var autoTagIds = new List<Guid>();
+        var autoPixivIds = new List<Guid>();
+
+        foreach (var (rootName, ids) in result.NewIllustrationIdsByRoot)
+        {
+            if (ids.Count == 0 || !rootsByName.TryGetValue(rootName, out var root))
+            {
+                continue;
+            }
+
+            if (root.AutoTagOnImport)
+            {
+                autoTagIds.AddRange(ids);
+            }
+
+            if (root.AutoPixivSyncOnImport)
+            {
+                autoPixivIds.AddRange(ids);
+            }
+        }
+
+        autoTagIds = autoTagIds.Distinct().ToList();
+        autoPixivIds = autoPixivIds.Distinct().ToList();
+
+        if (autoTagIds.Count > 0)
+        {
+            try
+            {
+                var taggingService = serviceProvider.GetRequiredService<IAutoTaggingService>();
+                var status = await taggingService.GetStatusAsync(cancellationToken);
+                if (status.Enabled && status.IsReady)
+                {
+                    var payload = JsonSerializer.Serialize(
+                        new RunAutoTaggingJobRequest { IllustrationIds = autoTagIds, ForceRetag = false },
+                        JsonOptions);
+                    await jobService.EnqueueAsync(BackgroundJobTypes.PixaiTag, payload, cancellationToken);
+                    result.AutoTagQueuedCount = autoTagIds.Count;
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                _logger.LogWarning("Skipped post-import auto-tagging enqueue: {Message}", ex.Message);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to enqueue post-import auto-tagging job.");
+            }
+        }
+
+        if (autoPixivIds.Count > 0)
+        {
+            try
+            {
+                var pixivService = serviceProvider.GetRequiredService<IPixivSyncService>();
+                var status = await pixivService.GetStatusAsync(cancellationToken);
+                if (status.Enabled && status.IsConfigured)
+                {
+                    var payload = JsonSerializer.Serialize(
+                        new RunPixivSyncJobRequest { IllustrationIds = autoPixivIds, ForceResync = false },
+                        JsonOptions);
+                    await jobService.EnqueueAsync(BackgroundJobTypes.PixivSync, payload, cancellationToken);
+                    result.AutoPixivSyncQueuedCount = autoPixivIds.Count;
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                _logger.LogWarning("Skipped post-import Pixiv sync enqueue: {Message}", ex.Message);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to enqueue post-import Pixiv sync job.");
+            }
         }
     }
 

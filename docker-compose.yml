@@ -33,6 +33,10 @@ services:
       StorageRoots__Roots__0__Name: local-default
       StorageRoots__Roots__0__RootDirectory: /data/roots/local-default
       StorageRoots__Roots__0__ReadOnly: ${STORAGE_READ_ONLY:-false}
+      StorageRoots__Roots__0__AutoTagOnImport: ${STORAGE_AUTO_TAG_ON_IMPORT:-false}
+      StorageRoots__Roots__0__AutoPixivSyncOnImport: ${STORAGE_AUTO_PIXIV_SYNC_ON_IMPORT:-false}
+      Automation__AutoImportEnabled: ${AUTO_IMPORT_ENABLED:-false}
+      Automation__ImportIntervalMinutes: ${AUTO_IMPORT_INTERVAL_MINUTES:-30}
       AutoTagging__Enabled: "true"
       AutoTagging__DefaultProvider: pixai-http
       AutoTagging__HttpTagger__BaseUrl: http://tagger:8000

@@ -41,11 +41,37 @@
             <p class="flat-kicker">{{ t('storage.rootEyebrow') }}</p>
             <h3 class="text-lg font-semibold tracking-tight" style="color: var(--app-ink);">{{ root.name }}</h3>
           </div>
-          <UBadge
-            :label="root.isConfigured ? t('storage.configured') : t('storage.unconfigured')"
-            :color="root.isConfigured ? 'success' : 'warning'"
-            variant="soft"
-          />
+          <div class="flex flex-wrap justify-end gap-1.5">
+            <UBadge
+              :label="root.isConfigured ? t('storage.configured') : t('storage.unconfigured')"
+              :color="root.isConfigured ? 'success' : 'warning'"
+              variant="soft"
+            />
+            <UBadge
+              v-if="root.isConfigured"
+              :label="root.isOnline === false ? t('storage.offline') : t('storage.online')"
+              :color="root.isOnline === false ? 'error' : 'neutral'"
+              variant="soft"
+            />
+            <UBadge
+              v-if="root.isReadOnly"
+              :label="t('storage.readOnly')"
+              color="neutral"
+              variant="outline"
+            />
+            <UBadge
+              v-if="root.autoTagOnImport"
+              :label="t('storage.autoTagOnImport')"
+              color="info"
+              variant="soft"
+            />
+            <UBadge
+              v-if="root.autoPixivSyncOnImport"
+              :label="t('storage.autoPixivSyncOnImport')"
+              color="primary"
+              variant="soft"
+            />
+          </div>
         </div>
         <p class="mb-4 min-h-10 break-all font-mono text-xs" style="color: var(--app-muted);">{{ root.rootDirectory || t('storage.noDir') }}</p>
         <div class="grid grid-cols-2 gap-3 text-sm">

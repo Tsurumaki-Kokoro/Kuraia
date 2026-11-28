@@ -482,6 +482,8 @@ export interface StorageRootStatDto {
   isConfigured: boolean
   isOnline?: boolean
   isReadOnly?: boolean
+  autoTagOnImport?: boolean
+  autoPixivSyncOnImport?: boolean
 }
 
 export interface ScanMissingResultDto {
@@ -518,6 +520,8 @@ export interface ImportResult {
   updatedFiles: number
   skippedExisting: number
   failedFiles?: number
+  autoTagQueuedCount?: number
+  autoPixivSyncQueuedCount?: number
   errors?: ImportFileError[]
 }
 

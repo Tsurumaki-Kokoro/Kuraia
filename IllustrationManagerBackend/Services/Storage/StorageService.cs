@@ -46,7 +46,9 @@ public class StorageService : IStorageService
                 MissingFileCount = stat?.MissingFileCount ?? 0,
                 IsConfigured = true,
                 IsOnline = _storagePathResolver.IsRootOnline(root),
-                IsReadOnly = root.ReadOnly
+                IsReadOnly = root.ReadOnly,
+                AutoTagOnImport = root.AutoTagOnImport,
+                AutoPixivSyncOnImport = root.AutoPixivSyncOnImport
             });
         }
 

@@ -11,6 +11,8 @@ public class StorageRootStatDto
     public bool IsConfigured { get; set; }
     public bool IsOnline { get; set; } = true;
     public bool IsReadOnly { get; set; }
+    public bool AutoTagOnImport { get; set; }
+    public bool AutoPixivSyncOnImport { get; set; }
 }
 
 public class ScanMissingResultDto
