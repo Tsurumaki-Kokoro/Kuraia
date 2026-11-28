@@ -160,7 +160,8 @@ public class IllustrationQueryService : IIllustrationQueryService
                     {
                         TagId = it.TagId,
                         Name = it.Tag.Name,
-                        Category = it.Tag.Category
+                        Category = it.Tag.Category,
+                        DisplayNamesJson = it.Tag.DisplayNamesJson
                     })
                     .ToList(),
                 MainFile = i.Files
@@ -267,7 +268,8 @@ public class IllustrationQueryService : IIllustrationQueryService
                     {
                         TagId = it.TagId,
                         Name = it.Tag.Name,
-                        Category = it.Tag.Category
+                        Category = it.Tag.Category,
+                        DisplayNamesJson = it.Tag.DisplayNamesJson
                     })
                     .ToList(),
                 MainFile = i.Files
@@ -445,7 +447,9 @@ public class IllustrationQueryService : IIllustrationQueryService
                 (i.Title != null && EF.Functions.ILike(i.Title, pattern)) ||
                 (i.Description != null && EF.Functions.ILike(i.Description, pattern)) ||
                 i.Files.Any(f => EF.Functions.ILike(f.FileName, pattern)) ||
-                i.IllustrationTags.Any(it => !it.IsRejected && EF.Functions.ILike(it.Tag.Name, pattern)) ||
+                i.IllustrationTags.Any(it => !it.IsRejected && (
+                    EF.Functions.ILike(it.Tag.Name, pattern) ||
+                    (it.Tag.DisplayNamesJson != null && EF.Functions.ILike(AppDbContext.JsonbAsText(it.Tag.DisplayNamesJson), pattern)))) ||
                 i.IllustrationAuthors.Any(ia => EF.Functions.ILike(ia.Author.Name, pattern)));
         }
 
@@ -617,6 +621,7 @@ public class IllustrationQueryService : IIllustrationQueryService
         public Guid TagId { get; init; }
         public string Name { get; init; } = null!;
         public string? Category { get; init; }
+        public string? DisplayNamesJson { get; init; }
     }
 
     private sealed class TimelineFileProjection
@@ -693,7 +698,8 @@ public class IllustrationQueryService : IIllustrationQueryService
                             {
                                 Id = t.TagId,
                                 Name = t.Name,
-                                Category = t.Category
+                                Category = t.Category,
+                                DisplayNamesJson = t.DisplayNamesJson
                             })
                             .ToList()
                     });

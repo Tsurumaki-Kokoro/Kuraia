@@ -85,6 +85,7 @@ public class Program
 
         // New services
         builder.Services.AddScoped<IAuthorService, AuthorService>();
+        builder.Services.AddSingleton<ITagGlossaryService, TagGlossaryService>();
         builder.Services.AddScoped<ITagService, TagService>();
         builder.Services.AddScoped<IDuplicateService, DuplicateService>();
         builder.Services.AddScoped<IStorageService, StorageService>();

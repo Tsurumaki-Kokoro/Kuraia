@@ -6,6 +6,7 @@ using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Illustrations;
 using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Paths;
+using IllustrationManagerBackend.Services.Tags;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using PixivApi;
@@ -22,6 +23,7 @@ public sealed class PixivSyncService : IPixivSyncService
     private readonly IPixivTokenStore _tokenStore;
     private readonly PixivAppApiClient _appApiClient;
     private readonly IThumbnailPathService _thumbnailPathService;
+    private readonly ITagGlossaryService _glossaryService;
     private readonly PixivOptions _options;
     private readonly StorageOptions _storageOptions;
     private readonly ILogger<PixivSyncService> _logger;
@@ -32,6 +34,7 @@ public sealed class PixivSyncService : IPixivSyncService
         IPixivTokenStore tokenStore,
         PixivAppApiClient appApiClient,
         IThumbnailPathService thumbnailPathService,
+        ITagGlossaryService glossaryService,
         IOptions<PixivOptions> options,
         IOptions<StorageOptions> storageOptions,
         ILogger<PixivSyncService> logger)
@@ -41,6 +44,7 @@ public sealed class PixivSyncService : IPixivSyncService
         _tokenStore = tokenStore;
         _appApiClient = appApiClient;
         _thumbnailPathService = thumbnailPathService;
+        _glossaryService = glossaryService;
         _options = options.Value;
         _storageOptions = storageOptions.Value;
         _logger = logger;
@@ -835,6 +839,7 @@ public sealed class PixivSyncService : IPixivSyncService
             if (!tagCache.TryGetValue(normalizedName, out var cachedTag))
             {
                 var displayJson = MergeDisplayNamesJson(null, langKey, translated);
+                displayJson = _glossaryService.EnrichDisplayNamesJson(trimmedName, displayJson);
                 var newTag = new Tag
                 {
                     Id = Guid.NewGuid(),
@@ -1052,30 +1057,14 @@ public sealed class PixivSyncService : IPixivSyncService
             return existingJson;
         }
 
-        Dictionary<string, string> dict;
-        if (!string.IsNullOrWhiteSpace(existingJson))
-        {
-            try
-            {
-                dict = JsonSerializer.Deserialize<Dictionary<string, string>>(existingJson) ?? new Dictionary<string, string>();
-            }
-            catch
-            {
-                dict = new Dictionary<string, string>();
-            }
-        }
-        else
-        {
-            dict = new Dictionary<string, string>();
-        }
+        var (updated, _) = TagDisplayNameCodec.Merge(
+            existingJson,
+            new Dictionary<string, string> { [langKey] = translatedName },
+            incomingAliases: null,
+            overwriteExisting: false,
+            overwriteManual: false);
 
-        if (dict.TryGetValue(langKey, out var current) && string.Equals(current, translatedName, StringComparison.Ordinal))
-        {
-            return existingJson;
-        }
-
-        dict[langKey] = translatedName;
-        return JsonSerializer.Serialize(dict);
+        return updated;
     }
 
     private static string InferImageExtension(string url)

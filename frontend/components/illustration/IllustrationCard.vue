@@ -47,7 +47,7 @@
             class="inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium"
             style="border-color: var(--app-border); background: var(--app-surface-sub); color: var(--app-ink-2);"
           >
-            {{ tag.name }}
+            {{ formatTagDisplayName(tag, locale) }}
           </span>
           <span
             v-if="illustration.tags.length > 3"
@@ -91,6 +91,9 @@
 <script setup lang="ts">
 import type { IllustrationListItemDto } from '~/types/api'
 import { formatFileSize } from '~/utils/format'
+import { formatTagDisplayName } from '~/utils/tagDisplay'
+
+const { locale } = useI18n()
 
 const props = defineProps<{
   illustration: IllustrationListItemDto

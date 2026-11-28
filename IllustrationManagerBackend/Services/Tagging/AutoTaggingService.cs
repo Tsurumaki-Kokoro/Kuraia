@@ -4,6 +4,7 @@ using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Paths;
+using IllustrationManagerBackend.Services.Tags;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -17,6 +18,7 @@ public sealed class AutoTaggingService : IAutoTaggingService
     private readonly AppDbContext _dbContext;
     private readonly IAutoTaggerProviderResolver _providerResolver;
     private readonly IStoragePathResolver _storagePathResolver;
+    private readonly ITagGlossaryService _glossaryService;
     private readonly AutoTaggingOptions _options;
     private readonly ILogger<AutoTaggingService> _logger;
 
@@ -24,12 +26,14 @@ public sealed class AutoTaggingService : IAutoTaggingService
         AppDbContext dbContext,
         IAutoTaggerProviderResolver providerResolver,
         IStoragePathResolver storagePathResolver,
+        ITagGlossaryService glossaryService,
         IOptions<AutoTaggingOptions> options,
         ILogger<AutoTaggingService> logger)
     {
         _dbContext = dbContext;
         _providerResolver = providerResolver;
         _storagePathResolver = storagePathResolver;
+        _glossaryService = glossaryService;
         _options = options.Value;
         _logger = logger;
     }
@@ -325,7 +329,8 @@ public sealed class AutoTaggingService : IAutoTaggingService
                     Id = Guid.NewGuid(),
                     Name = trimmedName,
                     NormalizedName = normalizedName,
-                    Category = predicted.Category
+                    Category = predicted.Category,
+                    DisplayNamesJson = _glossaryService.EnrichDisplayNamesJson(trimmedName)
                 };
                 _dbContext.Tags.Add(newTag);
                 cachedTag = new CachedTagInfo(newTag.Id, newTag.Category);

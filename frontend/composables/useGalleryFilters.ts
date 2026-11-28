@@ -7,6 +7,7 @@ import type {
   TagListItemDto,
 } from '~/types/api'
 import { normalizeQuery, readQueryArray, readQueryBoolean, readQueryNumber, readQueryString } from '~/utils/query'
+import { formatTagDisplayName } from '~/utils/tagDisplay'
 
 export type GalleryViewMode = 'timeline' | 'mosaic'
 export type GalleryDensity = 'comfortable' | 'dense'
@@ -21,7 +22,7 @@ export function useGalleryFilters(options: {
 }) {
   const route = useRoute()
   const router = useRouter()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
 
   const now = new Date()
   const allSourcesValue = '__all__'
@@ -141,10 +142,13 @@ export function useGalleryFilters(options: {
     }))),
   ])
 
-  const tagOptions = computed(() => (tagData.value?.items ?? []).map(tag => ({
-    label: tag.category ? `${tag.name} · ${tag.category}` : tag.name,
-    value: tag.id,
-  })))
+  const tagOptions = computed(() => (tagData.value?.items ?? []).map(tag => {
+    const displayName = formatTagDisplayName(tag, locale.value)
+    return {
+      label: tag.category ? `${displayName} · ${tag.category}` : displayName,
+      value: tag.id,
+    }
+  }))
 
   const authorOptions = computed(() => (authorData.value?.items ?? []).map(author => ({
     label: author.name,

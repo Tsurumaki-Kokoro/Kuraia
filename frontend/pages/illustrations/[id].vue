@@ -444,7 +444,13 @@ const metadataDirty = computed(() =>
 const availableTags = computed(() =>
   allTags.value
     .filter(tag => !illustration.value?.tags.some(existing => existing.id === tag.id))
-    .map(tag => ({ label: tag.category ? `${tag.name} · ${tag.category}` : tag.name, value: tag.id })),
+    .map(tag => {
+      const displayName = formatTagDisplayName(tag, locale.value)
+      return {
+        label: tag.category ? `${displayName} · ${tag.category}` : displayName,
+        value: tag.id,
+      }
+    }),
 )
 
 const availableAuthors = computed(() =>

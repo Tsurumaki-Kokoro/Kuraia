@@ -12,10 +12,12 @@ public class TagService : ITagService
     private const int MaxPageSize = 100;
 
     private readonly AppDbContext _dbContext;
+    private readonly ITagGlossaryService _glossaryService;
 
-    public TagService(AppDbContext dbContext)
+    public TagService(AppDbContext dbContext, ITagGlossaryService glossaryService)
     {
         _dbContext = dbContext;
+        _glossaryService = glossaryService;
     }
 
     public async Task<PagedResult<TagListItemDto>> GetTagsAsync(
@@ -29,13 +31,20 @@ public class TagService : ITagService
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var search = query.Search.Trim().ToLower();
-            tags = tags.Where(t => t.Name.ToLower().Contains(search));
+            var pattern = $"%{query.Search.Trim()}%";
+            tags = tags.Where(t =>
+                EF.Functions.ILike(t.Name, pattern) ||
+                (t.DisplayNamesJson != null && EF.Functions.ILike(AppDbContext.JsonbAsText(t.DisplayNamesJson), pattern)));
         }
 
         if (!string.IsNullOrWhiteSpace(query.Category))
         {
             tags = tags.Where(t => t.Category == query.Category);
+        }
+
+        if (query.UntranslatedOnly == true)
+        {
+            tags = tags.Where(t => t.DisplayNamesJson == null);
         }
 
         var sortDirection = (query.SortDirection ?? "asc").ToLowerInvariant();
@@ -67,6 +76,7 @@ public class TagService : ITagService
                 Id = t.Id,
                 Name = t.Name,
                 Category = t.Category,
+                DisplayNamesJson = t.DisplayNamesJson,
                 UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted)
             })
             .ToListAsync(cancellationToken);
@@ -102,12 +112,26 @@ public class TagService : ITagService
             throw new InvalidOperationException($"Tag with name '{request.Name}' already exists.");
         }
 
+        var trimmedName = request.Name.Trim();
+        string? displayNamesJson = null;
+        if (!string.IsNullOrWhiteSpace(request.DisplayNamesJson))
+        {
+            var parsed = TagDisplayNameCodec.Parse(request.DisplayNamesJson);
+            parsed.IsManual = parsed.Locales.Count > 0 || parsed.Aliases.Count > 0;
+            displayNamesJson = TagDisplayNameCodec.Serialize(parsed);
+        }
+        else
+        {
+            displayNamesJson = _glossaryService.EnrichDisplayNamesJson(trimmedName);
+        }
+
         var tag = new Tag
         {
             Id = Guid.NewGuid(),
-            Name = request.Name.Trim(),
+            Name = trimmedName,
             NormalizedName = normalizedName,
-            Category = request.Category
+            Category = request.Category,
+            DisplayNamesJson = displayNamesJson
         };
 
         _dbContext.Tags.Add(tag);
@@ -118,6 +142,7 @@ public class TagService : ITagService
             Id = tag.Id,
             Name = tag.Name,
             Category = tag.Category,
+            DisplayNamesJson = tag.DisplayNamesJson,
             UsageCount = 0
         };
     }
@@ -147,6 +172,20 @@ public class TagService : ITagService
         if (request.Category.HasValue)
             tag.Category = request.Category.Value;
 
+        if (request.DisplayNamesJson.HasValue)
+        {
+            if (string.IsNullOrWhiteSpace(request.DisplayNamesJson.Value))
+            {
+                tag.DisplayNamesJson = null;
+            }
+            else
+            {
+                var parsed = TagDisplayNameCodec.Parse(request.DisplayNamesJson.Value);
+                parsed.IsManual = parsed.Locales.Count > 0 || parsed.Aliases.Count > 0;
+                tag.DisplayNamesJson = TagDisplayNameCodec.Serialize(parsed);
+            }
+        }
+
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         return await _dbContext.Tags
@@ -156,6 +195,7 @@ public class TagService : ITagService
                 Id = t.Id,
                 Name = t.Name,
                 Category = t.Category,
+                DisplayNamesJson = t.DisplayNamesJson,
                 UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted)
             })
             .FirstOrDefaultAsync(cancellationToken);

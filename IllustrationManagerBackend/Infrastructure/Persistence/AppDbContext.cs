@@ -9,6 +9,8 @@ public class AppDbContext : DbContext
     {
     }
 
+    public static string JsonbAsText(string? value) => value ?? string.Empty;
+
     public DbSet<Illustration> Illustrations => Set<Illustration>();
     public DbSet<IllustrationFile> IllustrationFiles => Set<IllustrationFile>();
     public DbSet<Tag> Tags => Set<Tag>();
@@ -23,6 +25,11 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.HasDbFunction(
+                typeof(AppDbContext).GetMethod(nameof(JsonbAsText), new[] { typeof(string) })!)
+            .HasName("concat")
+            .IsBuiltIn();
 
         modelBuilder.Entity<IllustrationTag>()
             .HasKey(it => new { it.IllustrationId, it.TagId });

@@ -45,10 +45,10 @@
             :key="tag.id"
             type="button"
             class="timeline-tile-badge cursor-pointer transition hover:bg-black/80"
-            :title="t('gallery.tile.filterByTag')"
+            :title="`${formatTagDisplayName(tag, locale)} · ${t('gallery.tile.filterByTag')}`"
             @click.stop="$emit('filterTag', tag.id)"
           >
-            {{ tag.name }}
+            {{ formatTagDisplayName(tag, locale) }}
           </button>
           <span v-if="item.tags.length > (density === 'dense' ? 1 : 2)" class="timeline-tile-badge">
             +{{ item.tags.length - (density === 'dense' ? 1 : 2) }}
@@ -93,6 +93,7 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
 import type { IllustrationTimelineItemDto } from '~/types/api'
+import { formatTagDisplayName } from '~/utils/tagDisplay'
 
 const props = defineProps<{
   item: IllustrationTimelineItemDto
@@ -111,7 +112,7 @@ const emit = defineEmits<{
   filterTag: [tagId: string]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 let longPressTimer: ReturnType<typeof setTimeout> | undefined
 const suppressOpen = ref(false)

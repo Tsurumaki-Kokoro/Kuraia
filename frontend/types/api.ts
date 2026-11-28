@@ -188,6 +188,7 @@ export interface IllustrationTimelineTagDto {
   id: string
   name: string
   category?: string
+  displayNamesJson?: string
 }
 
 export interface IllustrationTimelineDayDto {
@@ -264,6 +265,7 @@ export interface TagListItemDto {
   id: string
   name: string
   category?: string
+  displayNamesJson?: string
   usageCount: number
 }
 
@@ -272,6 +274,7 @@ export interface TagQueryParams {
   pageSize?: number
   search?: string
   category?: string
+  untranslatedOnly?: boolean
   sortBy?: string
   sortDirection?: string
 }
@@ -279,11 +282,44 @@ export interface TagQueryParams {
 export interface CreateTagRequest {
   name: string
   category?: string
+  displayNamesJson?: string | null
 }
 
 export interface UpdateTagRequest {
   name?: string
   category?: string
+  displayNamesJson?: string | null
+}
+
+export interface TagGlossaryFileDto {
+  fileName: string
+  defaultLocale: string
+  sizeBytes: number
+  entryCount: number
+  updatedAt: string
+}
+
+export interface TagGlossaryStatusDto {
+  directory: string
+  totalLoadedEntries: number
+  totalTags: number
+  translatedTags: number
+  untranslatedTags: number
+  files: TagGlossaryFileDto[]
+}
+
+export interface TagGlossaryApplyRequest {
+  overwriteExisting?: boolean
+  overwriteManual?: boolean
+}
+
+export interface TagGlossaryApplyResultDto {
+  filesLoaded: number
+  dictionaryEntries: number
+  totalTagsScanned: number
+  tagsUpdated: number
+  tagsSkippedManual: number
+  tagsUnchanged: number
 }
 
 // ---- Authors ----

@@ -129,6 +129,7 @@ public class IllustrationTimelineTagDto
     public Guid Id { get; set; }
     public string Name { get; set; } = null!;
     public string? Category { get; set; }
+    public string? DisplayNamesJson { get; set; }
 }
 
 public class IllustrationTimelineDayDto
