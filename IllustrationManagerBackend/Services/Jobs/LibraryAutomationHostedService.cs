@@ -1,4 +1,5 @@
 using IllustrationManagerBackend.Application.Jobs;
+using IllustrationManagerBackend.Services.Initialization;
 using IllustrationManagerBackend.Services.Settings;
 
 namespace IllustrationManagerBackend.Services.Jobs;
@@ -84,6 +85,13 @@ public sealed class LibraryAutomationHostedService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
+            var initService = scope.ServiceProvider.GetRequiredService<ILibraryInitializationService>();
+            if (await initService.HasActiveOrPausedRunAsync(cancellationToken))
+            {
+                _logger.LogDebug("Skipped scheduled incremental import while library initialization is active.");
+                return;
+            }
+
             var jobService = scope.ServiceProvider.GetRequiredService<IBackgroundJobService>();
             await jobService.EnqueueAsync(BackgroundJobTypes.Import, null, cancellationToken);
         }

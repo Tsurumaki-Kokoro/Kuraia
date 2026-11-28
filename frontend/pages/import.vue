@@ -12,7 +12,7 @@
           color="neutral"
           variant="outline"
           :loading="startingMissingScan"
-          :disabled="hasActiveMissingScan"
+          :disabled="hasActiveMissingScan || Boolean(initOverview?.blocksMissingScan)"
           @click="startJob('missing-scan')"
         />
         <UButton
@@ -20,11 +20,18 @@
           icon="i-heroicons-arrow-up-tray"
           color="primary"
           :loading="startingImport"
-          :disabled="hasActiveImport"
+          :disabled="hasActiveImport || Boolean(initOverview?.blocksManualImport)"
           @click="startJob('import')"
         />
       </template>
     </PageHeader>
+
+    <ImportInitializationPanel
+      :overview="initOverview"
+      :auto-tag-ready="Boolean(taggingStatus?.enabled && taggingStatus?.isReady)"
+      :pixiv-ready="Boolean(pixivStatus?.enabled && pixivStatus?.isConfigured)"
+      @changed="refreshAll"
+    />
 
     <Panel
       :title="t('import.autoTagTitle')"
@@ -44,16 +51,8 @@
             :label="t('import.taggingSettingsBtn')"
             icon="i-heroicons-cog-6-tooth"
             color="neutral"
-            variant="ghost"
+            variant="outline"
             size="sm"
-          />
-          <UButton
-            :label="t('import.runAutoTag')"
-            icon="i-heroicons-sparkles"
-            color="primary"
-            :loading="startingAutoTag"
-            :disabled="!taggingStatus?.isReady || hasActivePixaiTag"
-            @click="startAutoTagJob"
           />
         </div>
       </template>
@@ -110,21 +109,9 @@
           variant="soft"
         />
 
-        <div class="grid gap-3 md:grid-cols-4">
-          <UFormField :label="t('import.batchLimitLabel')">
-            <UInput v-model="autoTagForm.maxItemsInput" type="number" min="1" :placeholder="t('import.batchLimitPlaceholder')" />
-          </UFormField>
-          <UFormField :label="t('import.generalThreshold')">
-            <UInput v-model="autoTagForm.generalThreshold" type="number" min="0.05" max="0.95" step="0.05" />
-          </UFormField>
-          <UFormField :label="t('import.characterThreshold')">
-            <UInput v-model="autoTagForm.characterThreshold" type="number" min="0.05" max="0.95" step="0.05" />
-          </UFormField>
-          <div class="flex flex-col justify-end gap-2">
-            <UCheckbox v-model="autoTagForm.onlyUntagged" :label="t('import.onlyUntaggedOption')" />
-            <UCheckbox v-model="autoTagForm.forceRetag" :label="t('import.forceRetagOption')" />
-          </div>
-        </div>
+        <p class="surface-inset px-4 py-2.5 text-xs" style="color: var(--app-muted);">
+          {{ t('import.init.managedByInitHint') }}
+        </p>
       </div>
     </Panel>
 
@@ -147,14 +134,7 @@
             icon="i-heroicons-key"
             color="neutral"
             variant="outline"
-          />
-          <UButton
-            :label="t('import.runPixivSync')"
-            icon="i-heroicons-cloud-arrow-down"
-            color="primary"
-            :loading="startingPixivSync"
-            :disabled="!pixivStatus?.isConfigured || hasActivePixivSync"
-            @click="startPixivSyncJob"
+            size="sm"
           />
         </div>
       </template>
@@ -213,17 +193,6 @@
           color="warning"
           variant="soft"
         />
-
-        <div class="grid gap-3 md:grid-cols-3">
-          <UFormField :label="t('import.batchLimitLabel')">
-            <UInput v-model="pixivForm.maxItemsInput" type="number" min="1" :placeholder="t('import.batchLimitPlaceholder')" />
-          </UFormField>
-          <div class="flex flex-col justify-end gap-2 md:col-span-2">
-            <UCheckbox v-model="pixivForm.forceResync" :label="t('import.pixivForceResyncOption')" />
-            <UCheckbox v-model="pixivForm.retryFailed" :label="t('import.pixivRetryFailedOption')" />
-            <UCheckbox v-model="pixivForm.downloadAuthorAvatars" :label="t('import.pixivDownloadAvatarsOption')" />
-          </div>
-        </div>
       </div>
     </Panel>
 
@@ -455,11 +424,10 @@ import type {
   BackgroundJobDto,
   BackgroundJobStatus,
   ImportResult,
+  InitializationOverviewDto,
   PagedResult,
   PixivStatusDto,
   PixivSyncJobResultDto,
-  RunAutoTaggingJobRequest,
-  RunPixivSyncJobRequest,
   ScanMissingResultDto,
 } from '~/types/api'
 import { formatDate } from '~/utils/format'
@@ -471,31 +439,17 @@ const toast = useToast()
 
 const startingImport = ref(false)
 const startingMissingScan = ref(false)
-const startingAutoTag = ref(false)
-const startingPixivSync = ref(false)
 const cancelling = ref(false)
 const loadingHistory = ref(false)
 const jobs = ref<BackgroundJobDto[]>([])
 const selectedJob = ref<BackgroundJobDto | null>(null)
+const initOverview = ref<InitializationOverviewDto | null>(null)
 const taggingStatus = ref<AutoTaggingStatusDto | null>(null)
 const loadingTaggingStatus = ref(true)
 const taggingStatusError = ref(false)
 const pixivStatus = ref<PixivStatusDto | null>(null)
 const loadingPixivStatus = ref(true)
 const pixivStatusError = ref(false)
-const pixivForm = reactive({
-  maxItemsInput: '',
-  forceResync: false,
-  retryFailed: true,
-  downloadAuthorAvatars: true,
-})
-const autoTagForm = reactive({
-  maxItemsInput: '',
-  generalThreshold: '0.30',
-  characterThreshold: '0.45',
-  onlyUntagged: false,
-  forceRetag: false,
-})
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
 const hasActiveImport = computed(() =>
@@ -503,12 +457,6 @@ const hasActiveImport = computed(() =>
 )
 const hasActiveMissingScan = computed(() =>
   jobs.value.some(j => j.jobType === 'missing-scan' && isJobActive(j.status)),
-)
-const hasActivePixaiTag = computed(() =>
-  jobs.value.some(j => j.jobType === 'pixai-tag' && isJobActive(j.status)),
-)
-const hasActivePixivSync = computed(() =>
-  jobs.value.some(j => j.jobType === 'pixiv-sync' && isJobActive(j.status)),
 )
 
 const jobStatusLabel = computed(() =>
@@ -593,18 +541,24 @@ function badgeColorFor(status: BackgroundJobStatus) {
   }
 }
 
+async function loadInitOverview() {
+  try {
+    initOverview.value = await get<InitializationOverviewDto>('/api/initialization/overview')
+    ensurePolling()
+  } catch {
+    // Non-fatal: initialization panel handles null overview gracefully.
+  }
+}
+
+async function refreshAll() {
+  await Promise.all([loadInitOverview(), loadJobs(), loadTaggingStatus(), loadPixivStatus(), refreshActiveJobs()])
+}
+
 async function loadTaggingStatus() {
   loadingTaggingStatus.value = true
   taggingStatusError.value = false
   try {
-    const status = await get<AutoTaggingStatusDto>('/api/tagging/status')
-    taggingStatus.value = status
-    if (status.categoryThresholds.general !== undefined) {
-      autoTagForm.generalThreshold = String(status.categoryThresholds.general)
-    }
-    if (status.categoryThresholds.character !== undefined) {
-      autoTagForm.characterThreshold = String(status.categoryThresholds.character)
-    }
+    taggingStatus.value = await get<AutoTaggingStatusDto>('/api/tagging/status')
   } catch {
     taggingStatusError.value = true
   } finally {
@@ -616,35 +570,11 @@ async function loadPixivStatus() {
   loadingPixivStatus.value = true
   pixivStatusError.value = false
   try {
-    const status = await get<PixivStatusDto>('/api/pixiv/status')
-    pixivStatus.value = status
-    pixivForm.downloadAuthorAvatars = status.downloadAuthorAvatars
+    pixivStatus.value = await get<PixivStatusDto>('/api/pixiv/status')
   } catch {
     pixivStatusError.value = true
   } finally {
     loadingPixivStatus.value = false
-  }
-}
-
-async function startPixivSyncJob() {
-  startingPixivSync.value = true
-  try {
-    const parsedMax = Number(pixivForm.maxItemsInput)
-    const body: RunPixivSyncJobRequest = {
-      maxItems: Number.isFinite(parsedMax) && parsedMax > 0 ? Math.floor(parsedMax) : undefined,
-      forceResync: pixivForm.forceResync,
-      retryFailed: pixivForm.retryFailed,
-      downloadAuthorAvatars: pixivForm.downloadAuthorAvatars,
-    }
-    const job = await post<BackgroundJobDto>('/api/pixiv/jobs', body)
-    selectedJob.value = job
-    jobs.value = [job, ...jobs.value.filter(j => j.id !== job.id)]
-    await refreshActiveJobs()
-    ensurePolling()
-  } catch {
-    toast.add({ title: t('import.failedStartToast'), color: 'error' })
-  } finally {
-    startingPixivSync.value = false
   }
 }
 
@@ -688,35 +618,6 @@ async function startJob(type: 'import' | 'missing-scan') {
   }
 }
 
-async function startAutoTagJob() {
-  startingAutoTag.value = true
-  try {
-    const parsedMax = Number(autoTagForm.maxItemsInput)
-    const generalVal = Number(autoTagForm.generalThreshold)
-    const characterVal = Number(autoTagForm.characterThreshold)
-
-    const body: RunAutoTaggingJobRequest = {
-      onlyUntagged: autoTagForm.onlyUntagged,
-      forceRetag: autoTagForm.forceRetag,
-      maxItems: Number.isFinite(parsedMax) && parsedMax > 0 ? Math.floor(parsedMax) : undefined,
-      categoryThresholds: {
-        ...(Number.isFinite(generalVal) && generalVal > 0 ? { general: generalVal } : {}),
-        ...(Number.isFinite(characterVal) && characterVal > 0 ? { character: characterVal } : {}),
-      },
-    }
-
-    const job = await post<BackgroundJobDto>('/api/tagging/jobs', body)
-    selectedJob.value = job
-    jobs.value = [job, ...jobs.value.filter(j => j.id !== job.id)]
-    await refreshActiveJobs()
-    ensurePolling()
-  } catch {
-    toast.add({ title: t('import.failedStartToast'), color: 'error' })
-  } finally {
-    startingAutoTag.value = false
-  }
-}
-
 async function cancelSelectedJob() {
   if (!selectedJob.value) return
   cancelling.value = true
@@ -731,7 +632,9 @@ async function cancelSelectedJob() {
 }
 
 function ensurePolling() {
-  const anyActive = jobs.value.some(j => isJobActive(j.status)) || (selectedJob.value && isJobActive(selectedJob.value.status))
+  const anyActive = jobs.value.some(j => isJobActive(j.status)) ||
+    (selectedJob.value && isJobActive(selectedJob.value.status)) ||
+    Boolean(initOverview.value?.hasActiveRun)
   if (!anyActive) {
     stopPolling()
     return
@@ -741,8 +644,12 @@ function ensurePolling() {
   pollTimer = setInterval(async () => {
     try {
       const previousStatus = selectedJob.value?.status
-      const res = await get<PagedResult<BackgroundJobDto>>('/api/jobs?page=1&pageSize=20')
+      const [res, overview] = await Promise.all([
+        get<PagedResult<BackgroundJobDto>>('/api/jobs?page=1&pageSize=20'),
+        get<InitializationOverviewDto>('/api/initialization/overview').catch(() => initOverview.value),
+      ])
       jobs.value = res.items
+      initOverview.value = overview
 
       if (selectedJob.value) {
         const refreshed = res.items.find(j => j.id === selectedJob.value?.id)
@@ -758,13 +665,13 @@ function ensurePolling() {
       }
 
       activeJobs.value = res.items.filter(j => isJobActive(j.status))
-      if (!activeJobs.value.length) {
+      if (!activeJobs.value.length && !initOverview.value?.hasActiveRun) {
         stopPolling()
       }
     } catch {
       stopPolling()
     }
-  }, 2000)
+  }, 3000)
 }
 
 function stopPolling() {
@@ -775,7 +682,7 @@ function stopPolling() {
 }
 
 onMounted(() => {
-  void Promise.all([loadJobs(), loadTaggingStatus(), loadPixivStatus()])
+  void Promise.all([loadInitOverview(), loadJobs(), loadTaggingStatus(), loadPixivStatus()])
 })
 
 onUnmounted(stopPolling)

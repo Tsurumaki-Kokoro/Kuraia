@@ -27,10 +27,12 @@ public sealed class RunAutoTaggingJobRequest
     public string? Provider { get; set; }
     public List<Guid>? IllustrationIds { get; set; }
     public bool ForceRetag { get; set; }
+    public bool RetryFailed { get; set; } = false;
     public bool OnlyUntagged { get; set; }
     public int? MaxItems { get; set; }
     public int? MaxTagsPerIllustration { get; set; }
     public Dictionary<string, float>? CategoryThresholds { get; set; }
+    public Guid? InitializationRunId { get; set; }
 }
 
 public sealed class AutoTaggingFileError

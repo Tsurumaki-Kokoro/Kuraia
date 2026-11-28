@@ -1,4 +1,5 @@
 using IllustrationManagerBackend.Application.Jobs;
+using IllustrationManagerBackend.Services.Initialization;
 using IllustrationManagerBackend.Services.Jobs;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,10 +10,14 @@ namespace IllustrationManagerBackend.Controllers;
 public class JobsController : ControllerBase
 {
     private readonly IBackgroundJobService _jobService;
+    private readonly ILibraryInitializationService _initializationService;
 
-    public JobsController(IBackgroundJobService jobService)
+    public JobsController(
+        IBackgroundJobService jobService,
+        ILibraryInitializationService initializationService)
     {
         _jobService = jobService;
+        _initializationService = initializationService;
     }
 
     [HttpGet]
@@ -60,6 +65,7 @@ public class JobsController : ControllerBase
     {
         try
         {
+            await _initializationService.EnsureMissingScanAllowedAsync(cancellationToken);
             var job = await _jobService.EnqueueAsync(BackgroundJobTypes.MissingScan, null, cancellationToken);
             var location = Url.ActionLink(nameof(GetJob), values: new { id = job.Id });
             return Accepted(location, job);

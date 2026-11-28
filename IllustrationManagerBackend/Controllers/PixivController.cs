@@ -161,6 +161,14 @@ public class PixivController : ControllerBase
         [FromBody] RunPixivSyncJobRequest? request,
         CancellationToken cancellationToken = default)
     {
+        if (request?.IllustrationIds is not { Count: > 0 })
+        {
+            return Conflict(new
+            {
+                error = "Full-library Pixiv sync is managed by the Initialization pipeline. Use /api/initialization/runs or provide illustrationIds for targeted sync."
+            });
+        }
+
         var status = await _pixivSyncService.GetStatusAsync(cancellationToken);
         if (!status.Enabled || !status.IsConfigured)
         {
@@ -169,7 +177,7 @@ public class PixivController : ControllerBase
 
         try
         {
-            var payloadJson = JsonSerializer.Serialize(request ?? new RunPixivSyncJobRequest(), JsonOptions);
+            var payloadJson = JsonSerializer.Serialize(request, JsonOptions);
             var job = await _jobService.EnqueueAsync(BackgroundJobTypes.PixivSync, payloadJson, cancellationToken);
             return Accepted($"/api/jobs/{job.Id}", job);
         }

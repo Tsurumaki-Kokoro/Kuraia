@@ -256,6 +256,10 @@ namespace IllustrationManagerBackend.Migrations
                     b.Property<Guid>("IllustrationId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<string>("OriginalCaption")
                         .HasColumnType("text");
 
@@ -452,6 +456,195 @@ namespace IllustrationManagerBackend.Migrations
                     b.ToTable("IllustrationTags");
                 });
 
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.LibraryInitializationItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("FileLabel")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<Guid>("IllustrationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("PageIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Track")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IllustrationId", "Track", "Status");
+
+                    b.HasIndex("RunId", "Track", "IllustrationId")
+                        .IsUnique();
+
+                    b.HasIndex("RunId", "Track", "Status", "CreatedAt");
+
+                    b.HasIndex("RunId", "Track", "Status", "ExternalId");
+
+                    b.ToTable("LibraryInitializationItems");
+                });
+
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.LibraryInitializationRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActiveAutoTagJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActivePixivJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AutoTagBatchSize")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AutoTagFilteredOutCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AutoTagIntervalMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("AutoTagLastRunAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AutoTagPausedReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("AutoTagTotal")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AutoTagWindowEndHour")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AutoTagWindowStartHour")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("EnableAutoTag")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EnableDailyAutomationOnComplete")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EnablePixivSync")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("ImportCompleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ImportJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PauseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("PixivBatchSize")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PixivCooldownHours")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("PixivCooldownUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PixivDailyQuota")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("PixivDownloadAuthorAvatars")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("PixivFilteredOutCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PixivIntervalMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("PixivLastRunAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PixivPausedReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("PixivQuotaDate")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("PixivQuotaUsedToday")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PixivTotal")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("PrecheckCompleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("RunImport")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("LibraryInitializationRuns");
+                });
+
             modelBuilder.Entity("IllustrationManagerBackend.Domain.Tag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -562,6 +755,25 @@ namespace IllustrationManagerBackend.Migrations
                     b.Navigation("Tag");
                 });
 
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.LibraryInitializationItem", b =>
+                {
+                    b.HasOne("IllustrationManagerBackend.Domain.Illustration", "Illustration")
+                        .WithMany()
+                        .HasForeignKey("IllustrationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("IllustrationManagerBackend.Domain.LibraryInitializationRun", "Run")
+                        .WithMany("Items")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Illustration");
+
+                    b.Navigation("Run");
+                });
+
             modelBuilder.Entity("IllustrationManagerBackend.Domain.Author", b =>
                 {
                     b.Navigation("ExternalAccounts");
@@ -580,6 +792,11 @@ namespace IllustrationManagerBackend.Migrations
                     b.Navigation("IllustrationTags");
 
                     b.Navigation("InferenceLogs");
+                });
+
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.LibraryInitializationRun", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("IllustrationManagerBackend.Domain.Tag", b =>

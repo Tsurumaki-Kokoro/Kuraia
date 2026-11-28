@@ -36,6 +36,14 @@ public class TaggingController : ControllerBase
         [FromBody] RunAutoTaggingJobRequest? request,
         CancellationToken cancellationToken = default)
     {
+        if (request?.IllustrationIds is not { Count: > 0 })
+        {
+            return Conflict(new
+            {
+                error = "Full-library auto-tagging is managed by the Initialization pipeline. Use /api/initialization/runs or provide illustrationIds for targeted tagging."
+            });
+        }
+
         var status = await _autoTaggingService.GetStatusAsync(cancellationToken);
         if (!status.Enabled || !status.IsReady)
         {
@@ -44,7 +52,7 @@ public class TaggingController : ControllerBase
 
         try
         {
-            var payloadJson = JsonSerializer.Serialize(request ?? new RunAutoTaggingJobRequest(), JsonOptions);
+            var payloadJson = JsonSerializer.Serialize(request, JsonOptions);
             var job = await _jobService.EnqueueAsync(BackgroundJobTypes.PixaiTag, payloadJson, cancellationToken);
             return Accepted($"/api/jobs/{job.Id}", job);
         }

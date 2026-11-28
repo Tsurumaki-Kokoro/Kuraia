@@ -31,6 +31,7 @@ public sealed class RunPixivSyncJobRequest
     public bool IncludeDeletedOnSource { get; set; }
     public bool IncludeNotMatched { get; set; }
     public bool? DownloadAuthorAvatars { get; set; }
+    public Guid? InitializationRunId { get; set; }
 }
 
 public sealed class PixivSyncItemError

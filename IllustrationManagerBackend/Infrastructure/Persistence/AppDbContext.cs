@@ -22,6 +22,8 @@ public class AppDbContext : DbContext
     public DbSet<AuthorExternalAccount> AuthorExternalAccounts => Set<AuthorExternalAccount>();
     public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+    public DbSet<LibraryInitializationRun> LibraryInitializationRuns => Set<LibraryInitializationRun>();
+    public DbSet<LibraryInitializationItem> LibraryInitializationItems => Set<LibraryInitializationItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -194,5 +196,81 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AppSetting>()
             .Property(s => s.ValueJson)
             .HasColumnType("jsonb");
+
+        modelBuilder.Entity<IllustrationExternalSource>()
+            .Property(s => s.LastError)
+            .HasMaxLength(1000);
+
+        modelBuilder.Entity<LibraryInitializationRun>()
+            .Property(r => r.Status)
+            .HasMaxLength(32);
+
+        modelBuilder.Entity<LibraryInitializationRun>()
+            .Property(r => r.TimeZoneId)
+            .HasMaxLength(64);
+
+        modelBuilder.Entity<LibraryInitializationRun>()
+            .Property(r => r.PixivQuotaDate)
+            .HasMaxLength(16);
+
+        modelBuilder.Entity<LibraryInitializationRun>()
+            .Property(r => r.AutoTagPausedReason)
+            .HasMaxLength(500);
+
+        modelBuilder.Entity<LibraryInitializationRun>()
+            .Property(r => r.PixivPausedReason)
+            .HasMaxLength(500);
+
+        modelBuilder.Entity<LibraryInitializationRun>()
+            .Property(r => r.PauseReason)
+            .HasMaxLength(500);
+
+        modelBuilder.Entity<LibraryInitializationRun>()
+            .HasIndex(r => new { r.Status, r.CreatedAt });
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .Property(i => i.Track)
+            .HasMaxLength(16);
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .Property(i => i.Status)
+            .HasMaxLength(16);
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .Property(i => i.ExternalId)
+            .HasMaxLength(64);
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .Property(i => i.FileLabel)
+            .HasMaxLength(512);
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .Property(i => i.ErrorMessage)
+            .HasMaxLength(1000);
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .HasOne(i => i.Run)
+            .WithMany(r => r.Items)
+            .HasForeignKey(i => i.RunId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .HasOne(i => i.Illustration)
+            .WithMany()
+            .HasForeignKey(i => i.IllustrationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .HasIndex(i => new { i.RunId, i.Track, i.IllustrationId })
+            .IsUnique();
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .HasIndex(i => new { i.RunId, i.Track, i.Status, i.CreatedAt });
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .HasIndex(i => new { i.RunId, i.Track, i.Status, i.ExternalId });
+
+        modelBuilder.Entity<LibraryInitializationItem>()
+            .HasIndex(i => new { i.IllustrationId, i.Track, i.Status });
     }
 }

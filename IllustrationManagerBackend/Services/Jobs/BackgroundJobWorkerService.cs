@@ -4,6 +4,7 @@ using IllustrationManagerBackend.Application.Jobs;
 using IllustrationManagerBackend.Application.Pixiv;
 using IllustrationManagerBackend.Application.Tagging;
 using IllustrationManagerBackend.Infrastructure.Persistence;
+using IllustrationManagerBackend.Services.Initialization;
 using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Pixiv;
 using IllustrationManagerBackend.Services.Storage;
@@ -17,19 +18,23 @@ namespace IllustrationManagerBackend.Services.Jobs;
 /// </summary>
 public sealed class BackgroundJobWorkerService : BackgroundService
 {
+    private const int MaxIncrementalPostImportCount = 200;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly BackgroundJobCoordinator _coordinator;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly InitializationSignal _initSignal;
     private readonly ILogger<BackgroundJobWorkerService> _logger;
 
     public BackgroundJobWorkerService(
         BackgroundJobCoordinator coordinator,
         IServiceScopeFactory scopeFactory,
+        InitializationSignal initSignal,
         ILogger<BackgroundJobWorkerService> logger)
     {
         _coordinator = coordinator;
         _scopeFactory = scopeFactory;
+        _initSignal = initSignal;
         _logger = logger;
     }
 
@@ -257,6 +262,10 @@ public sealed class BackgroundJobWorkerService : BackgroundService
         finally
         {
             _coordinator.UnregisterRunning(jobId);
+            if (job.JobType is BackgroundJobTypes.Import or BackgroundJobTypes.PixaiTag or BackgroundJobTypes.PixivSync)
+            {
+                _initSignal.Notify();
+            }
         }
     }
 
@@ -267,6 +276,13 @@ public sealed class BackgroundJobWorkerService : BackgroundService
     {
         if (result.NewIllustrationIdsByRoot.Count == 0)
         {
+            return;
+        }
+
+        var initService = serviceProvider.GetRequiredService<ILibraryInitializationService>();
+        if (await initService.HasActiveOrPausedRunAsync(cancellationToken))
+        {
+            _logger.LogDebug("Skipped post-import auto-tagging/Pixiv sync enqueue while library initialization is active.");
             return;
         }
 
@@ -299,7 +315,14 @@ public sealed class BackgroundJobWorkerService : BackgroundService
         autoTagIds = autoTagIds.Distinct().ToList();
         autoPixivIds = autoPixivIds.Distinct().ToList();
 
-        if (autoTagIds.Count > 0)
+        if (autoTagIds.Count > MaxIncrementalPostImportCount)
+        {
+            _logger.LogWarning(
+                "Skipped post-import auto-tagging enqueue for {Count} illustrations (exceeds incremental cap of {Max}); use the Library Initialization pipeline for bulk drops.",
+                autoTagIds.Count,
+                MaxIncrementalPostImportCount);
+        }
+        else if (autoTagIds.Count > 0)
         {
             try
             {
@@ -324,7 +347,14 @@ public sealed class BackgroundJobWorkerService : BackgroundService
             }
         }
 
-        if (autoPixivIds.Count > 0)
+        if (autoPixivIds.Count > MaxIncrementalPostImportCount)
+        {
+            _logger.LogWarning(
+                "Skipped post-import Pixiv sync enqueue for {Count} illustrations (exceeds incremental cap of {Max}); use the Library Initialization pipeline for bulk drops.",
+                autoPixivIds.Count,
+                MaxIncrementalPostImportCount);
+        }
+        else if (autoPixivIds.Count > 0)
         {
             try
             {

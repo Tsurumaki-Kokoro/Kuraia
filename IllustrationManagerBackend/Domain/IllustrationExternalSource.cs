@@ -18,5 +18,6 @@ public class IllustrationExternalSource
     public int? XRestrict { get; set; }
     public string SyncStatus { get; set; } = "pending";
     public DateTimeOffset? SyncedAt { get; set; }
+    public string? LastError { get; set; }
     public string? RawMetadataJson { get; set; }
 }

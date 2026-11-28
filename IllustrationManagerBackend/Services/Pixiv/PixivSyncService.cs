@@ -1,9 +1,11 @@
 using System.Text.Json;
+using IllustrationManagerBackend.Application.Initialization;
 using IllustrationManagerBackend.Application.Pixiv;
 using IllustrationManagerBackend.Configuration;
 using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Illustrations;
+using IllustrationManagerBackend.Services.Initialization;
 using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Settings;
@@ -27,6 +29,7 @@ public sealed class PixivSyncService : IPixivSyncService
     private readonly ITagGlossaryService _glossaryService;
     private readonly IRuntimeSettingsService _runtimeSettings;
     private readonly StorageOptions _storageOptions;
+    private readonly IInitializationReconciler _initReconciler;
     private readonly ILogger<PixivSyncService> _logger;
 
     public PixivSyncService(
@@ -38,6 +41,7 @@ public sealed class PixivSyncService : IPixivSyncService
         ITagGlossaryService glossaryService,
         IRuntimeSettingsService runtimeSettings,
         IOptions<StorageOptions> storageOptions,
+        IInitializationReconciler initReconciler,
         ILogger<PixivSyncService> logger)
     {
         _dbContext = dbContext;
@@ -48,6 +52,7 @@ public sealed class PixivSyncService : IPixivSyncService
         _glossaryService = glossaryService;
         _runtimeSettings = runtimeSettings;
         _storageOptions = storageOptions.Value;
+        _initReconciler = initReconciler;
         _logger = logger;
     }
 
@@ -154,18 +159,42 @@ public sealed class PixivSyncService : IPixivSyncService
 
                     syncStatus = "synced";
                     synced = true;
+                    await _initReconciler.ReconcileItemAsync(
+                        null,
+                        illustration.Id,
+                        InitializationTracks.Pixiv,
+                        InitializationItemStatuses.Succeeded,
+                        null,
+                        incrementAttempt: true,
+                        cancellationToken);
                 }
                 else if (fetch.Kind == PixivApiResultKind.NotFoundOrDeleted)
                 {
-                    await MarkSourceStatusAsync(illustration.Id, parsed.Pid, pageIndex, "deleted_on_source", null, cancellationToken);
-                    syncStatus = "deleted_on_source";
                     message = fetch.ErrorMessage ?? "Artwork not found or deleted on Pixiv.";
+                    await MarkSourceStatusAsync(illustration.Id, parsed.Pid, pageIndex, "deleted_on_source", null, message, cancellationToken);
+                    syncStatus = "deleted_on_source";
+                    await _initReconciler.ReconcileItemAsync(
+                        null,
+                        illustration.Id,
+                        InitializationTracks.Pixiv,
+                        InitializationItemStatuses.Skipped,
+                        message,
+                        incrementAttempt: true,
+                        cancellationToken);
                 }
                 else
                 {
-                    await MarkSourceStatusAsync(illustration.Id, parsed.Pid, pageIndex, "failed", null, cancellationToken);
-                    syncStatus = "failed";
                     message = fetch.ErrorMessage ?? "Failed to fetch metadata from Pixiv.";
+                    await MarkSourceStatusAsync(illustration.Id, parsed.Pid, pageIndex, "failed", null, message, cancellationToken);
+                    syncStatus = "failed";
+                    await _initReconciler.ReconcileItemAsync(
+                        null,
+                        illustration.Id,
+                        InitializationTracks.Pixiv,
+                        InitializationItemStatuses.Failed,
+                        message,
+                        incrementAttempt: true,
+                        cancellationToken);
                 }
             }
         }
@@ -321,7 +350,16 @@ public sealed class PixivSyncService : IPixivSyncService
         foreach (var unmatched in unmatchedRows)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await MarkSourceStatusAsync(unmatched.IllustrationId, string.Empty, null, "not_matched", null, cancellationToken);
+            const string unmatchedReason = "Filename did not match Pixiv PID pattern.";
+            await MarkSourceStatusAsync(unmatched.IllustrationId, string.Empty, null, "not_matched", null, unmatchedReason, cancellationToken);
+            await _initReconciler.ReconcileItemAsync(
+                request.InitializationRunId,
+                unmatched.IllustrationId,
+                InitializationTracks.Pixiv,
+                InitializationItemStatuses.Skipped,
+                unmatchedReason,
+                incrementAttempt: true,
+                cancellationToken);
             result.NotMatchedIllustrations++;
             result.SkippedIllustrations++;
             result.ProcessedIllustrations++;
@@ -342,7 +380,7 @@ public sealed class PixivSyncService : IPixivSyncService
             }
         }
 
-        result.UniquePidsRequested = pidGroups.Count;
+        result.UniquePidsRequested = 0;
         if (pidGroups.Count == 0)
         {
             await ReportFinalProgressAsync(progressReporter, result, cancellationToken);
@@ -368,6 +406,7 @@ public sealed class PixivSyncService : IPixivSyncService
             }
             isFirstRequest = false;
 
+            result.UniquePidsRequested++;
             var label = $"pixiv:{pid}";
             try
             {
@@ -376,22 +415,26 @@ public sealed class PixivSyncService : IPixivSyncService
                 if (fetch.Kind == PixivApiResultKind.AuthFailed)
                 {
                     var reason = fetch.ErrorMessage ?? "Pixiv authentication failed.";
-                    foreach (var candidate in candidates)
-                    {
-                        await MarkSourceStatusAsync(candidate.IllustrationId, pid, candidate.PageIndex, "failed", null, cancellationToken);
-                        RecordFailure(result, candidate.IllustrationId, label, reason);
-                    }
+                    // Keep checklist items pending on AuthFailed so resuming after token refresh retries cleanly.
                     result.StoppedEarlyReason = reason;
-                    result.ProcessedIllustrations += candidates.Count;
                     break;
                 }
 
                 if (fetch.Kind == PixivApiResultKind.NotFoundOrDeleted)
                 {
                     consecutiveFailures = 0;
+                    var deletedReason = fetch.ErrorMessage ?? "Deleted or not found on Pixiv.";
                     foreach (var candidate in candidates)
                     {
-                        await MarkSourceStatusAsync(candidate.IllustrationId, pid, candidate.PageIndex, "deleted_on_source", null, cancellationToken);
+                        await MarkSourceStatusAsync(candidate.IllustrationId, pid, candidate.PageIndex, "deleted_on_source", null, deletedReason, cancellationToken);
+                        await _initReconciler.ReconcileItemAsync(
+                            request.InitializationRunId,
+                            candidate.IllustrationId,
+                            InitializationTracks.Pixiv,
+                            InitializationItemStatuses.Skipped,
+                            deletedReason,
+                            incrementAttempt: true,
+                            cancellationToken);
                         result.DeletedOnSourceIllustrations++;
                         result.SkippedIllustrations++;
                         result.ProcessedIllustrations++;
@@ -405,7 +448,15 @@ public sealed class PixivSyncService : IPixivSyncService
                     var reason = fetch.ErrorMessage ?? $"Pixiv returned {fetch.Kind}.";
                     foreach (var candidate in candidates)
                     {
-                        await MarkSourceStatusAsync(candidate.IllustrationId, pid, candidate.PageIndex, "failed", null, cancellationToken);
+                        await MarkSourceStatusAsync(candidate.IllustrationId, pid, candidate.PageIndex, "failed", null, reason, cancellationToken);
+                        await _initReconciler.ReconcileItemAsync(
+                            request.InitializationRunId,
+                            candidate.IllustrationId,
+                            InitializationTracks.Pixiv,
+                            InitializationItemStatuses.Failed,
+                            reason,
+                            incrementAttempt: true,
+                            cancellationToken);
                         RecordFailure(result, candidate.IllustrationId, label, reason);
                         result.ProcessedIllustrations++;
                     }
@@ -435,6 +486,14 @@ public sealed class PixivSyncService : IPixivSyncService
                             avatarCache,
                             result,
                             cancellationToken);
+                        await _initReconciler.ReconcileItemAsync(
+                            request.InitializationRunId,
+                            candidate.IllustrationId,
+                            InitializationTracks.Pixiv,
+                            InitializationItemStatuses.Succeeded,
+                            null,
+                            incrementAttempt: true,
+                            cancellationToken);
                         result.SyncedIllustrations++;
                     }
                     catch (OperationCanceledException)
@@ -444,6 +503,15 @@ public sealed class PixivSyncService : IPixivSyncService
                     catch (Exception ex)
                     {
                         _logger.LogWarning(ex, "Failed to apply Pixiv metadata for illustration {IllustrationId} (pid {Pid})", candidate.IllustrationId, pid);
+                        await MarkSourceStatusAsync(candidate.IllustrationId, pid, candidate.PageIndex, "failed", null, ex.Message, cancellationToken);
+                        await _initReconciler.ReconcileItemAsync(
+                            request.InitializationRunId,
+                            candidate.IllustrationId,
+                            InitializationTracks.Pixiv,
+                            InitializationItemStatuses.Failed,
+                            ex.Message,
+                            incrementAttempt: true,
+                            cancellationToken);
                         RecordFailure(result, candidate.IllustrationId, candidate.FilePath ?? label, ex.Message);
                     }
                     finally
@@ -462,6 +530,15 @@ public sealed class PixivSyncService : IPixivSyncService
                 _logger.LogWarning(ex, "Unexpected error syncing Pixiv pid {Pid}", pid);
                 foreach (var candidate in candidates)
                 {
+                    await MarkSourceStatusAsync(candidate.IllustrationId, pid, candidate.PageIndex, "failed", null, ex.Message, cancellationToken);
+                    await _initReconciler.ReconcileItemAsync(
+                        request.InitializationRunId,
+                        candidate.IllustrationId,
+                        InitializationTracks.Pixiv,
+                        InitializationItemStatuses.Failed,
+                        ex.Message,
+                        incrementAttempt: true,
+                        cancellationToken);
                     RecordFailure(result, candidate.IllustrationId, label, ex.Message);
                     result.ProcessedIllustrations++;
                 }
@@ -582,6 +659,7 @@ public sealed class PixivSyncService : IPixivSyncService
         source.XRestrict = illust.XRestrict;
         source.SyncStatus = "synced";
         source.SyncedAt = now;
+        source.LastError = null;
         source.RawMetadataJson = rawIllustJson;
 
         if (!string.IsNullOrWhiteSpace(illust.Title))
@@ -940,13 +1018,19 @@ public sealed class PixivSyncService : IPixivSyncService
         int? pageIndex,
         string status,
         string? sourceUrl,
-        CancellationToken cancellationToken)
+        string? lastError = null,
+        CancellationToken cancellationToken = default)
     {
         var now = DateTimeOffset.UtcNow;
         var source = await _dbContext.IllustrationExternalSources
             .FirstOrDefaultAsync(s => s.IllustrationId == illustrationId && s.Platform == PlatformName, cancellationToken);
 
         var resolvedUrl = sourceUrl ?? (!string.IsNullOrWhiteSpace(externalId) ? $"https://www.pixiv.net/artworks/{externalId}" : null);
+        var truncatedError = string.IsNullOrWhiteSpace(lastError)
+            ? null
+            : lastError.Trim().Length > 950
+                ? lastError.Trim()[..950]
+                : lastError.Trim();
 
         if (source == null)
         {
@@ -959,7 +1043,8 @@ public sealed class PixivSyncService : IPixivSyncService
                 PageIndex = pageIndex,
                 SourceUrl = resolvedUrl,
                 SyncStatus = status,
-                SyncedAt = now
+                SyncedAt = now,
+                LastError = truncatedError
             });
         }
         else
@@ -978,6 +1063,7 @@ public sealed class PixivSyncService : IPixivSyncService
             }
             source.SyncStatus = status;
             source.SyncedAt = now;
+            source.LastError = truncatedError;
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);

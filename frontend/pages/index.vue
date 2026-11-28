@@ -14,6 +14,38 @@
       </template>
     </PageHeader>
 
+    <div
+      v-if="initOverview?.hasActiveRun && initOverview.activeRun"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3"
+      style="border-color: var(--app-border); background: var(--app-surface-raised);"
+    >
+      <div class="min-w-0 space-y-0.5">
+        <p class="text-sm font-semibold" style="color: var(--app-ink);">
+          {{ t('import.init.bannerTitle') }}
+        </p>
+        <p class="text-xs tabular-nums" style="color: var(--app-muted);">
+          {{
+            t('import.init.bannerDesc', {
+              status: t(`import.init.statuses.${initOverview.activeRun.status}`),
+              onnxDone: initOverview.activeRun.autoTag.succeeded + initOverview.activeRun.autoTag.skipped + initOverview.activeRun.autoTag.failed,
+              onnxTotal: initOverview.activeRun.autoTag.total,
+              pixivDone: initOverview.activeRun.pixiv.succeeded + initOverview.activeRun.pixiv.skipped + initOverview.activeRun.pixiv.failed,
+              pixivTotal: initOverview.activeRun.pixiv.total,
+            })
+          }}
+        </p>
+      </div>
+      <UButton
+        to="/import"
+        :label="t('import.init.openImportCenter')"
+        icon="i-heroicons-arrow-right"
+        trailing
+        color="primary"
+        variant="soft"
+        size="sm"
+      />
+    </div>
+
     <div v-if="pending" class="grid gap-3 md:grid-cols-3 xl:grid-cols-5">
       <USkeleton v-for="n in 5" :key="n" class="h-28 rounded-lg" />
     </div>
@@ -236,7 +268,7 @@
 </template>
 
 <script setup lang="ts">
-import type { StatsDto, IllustrationListItemDto, TagUsageDto } from '~/types/api'
+import type { StatsDto, IllustrationListItemDto, InitializationOverviewDto, TagUsageDto } from '~/types/api'
 import { formatFileSize } from '~/utils/format'
 import { formatTagDisplayName } from '~/utils/tagDisplay'
 
@@ -245,6 +277,7 @@ const { visibleSources, visibleSourceList, allSourcesVisible, noSourcesVisible, 
 const { prefs } = useUserPrefs()
 
 const { data: stats, pending, error: statsError, refresh: refreshStats } = useLazyFetch<StatsDto>('/api/stats')
+const { data: initOverview } = useLazyFetch<InitializationOverviewDto>('/api/initialization/overview')
 
 const { data: recentData, pending: recentPending, error: recentError, refresh: refreshRecent } = useLazyFetch<{ items: IllustrationListItemDto[] }>(
   '/api/illustrations',

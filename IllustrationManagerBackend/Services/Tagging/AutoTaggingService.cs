@@ -1,7 +1,9 @@
+using IllustrationManagerBackend.Application.Initialization;
 using IllustrationManagerBackend.Application.Tagging;
 using IllustrationManagerBackend.Configuration;
 using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
+using IllustrationManagerBackend.Services.Initialization;
 using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Settings;
@@ -20,6 +22,7 @@ public sealed class AutoTaggingService : IAutoTaggingService
     private readonly IStoragePathResolver _storagePathResolver;
     private readonly ITagGlossaryService _glossaryService;
     private readonly IRuntimeSettingsService _runtimeSettings;
+    private readonly IInitializationReconciler _initReconciler;
     private readonly ILogger<AutoTaggingService> _logger;
 
     public AutoTaggingService(
@@ -28,6 +31,7 @@ public sealed class AutoTaggingService : IAutoTaggingService
         IStoragePathResolver storagePathResolver,
         ITagGlossaryService glossaryService,
         IRuntimeSettingsService runtimeSettings,
+        IInitializationReconciler initReconciler,
         ILogger<AutoTaggingService> logger)
     {
         _dbContext = dbContext;
@@ -35,6 +39,7 @@ public sealed class AutoTaggingService : IAutoTaggingService
         _storagePathResolver = storagePathResolver;
         _glossaryService = glossaryService;
         _runtimeSettings = runtimeSettings;
+        _initReconciler = initReconciler;
         _logger = logger;
     }
 
@@ -117,10 +122,20 @@ public sealed class AutoTaggingService : IAutoTaggingService
             {
                 var pName = provider.ProviderName;
                 var mVer = provider.ModelVersion;
-                query = query.Where(i => !i.InferenceLogs.Any(l =>
-                    l.Provider == pName &&
-                    l.ModelVersion == mVer &&
-                    l.Status == "succeeded"));
+                if (request.RetryFailed)
+                {
+                    query = query.Where(i => !i.InferenceLogs.Any(l =>
+                        l.Provider == pName &&
+                        l.ModelVersion == mVer &&
+                        l.Status == "succeeded"));
+                }
+                else
+                {
+                    query = query.Where(i => !i.InferenceLogs.Any(l =>
+                        l.Provider == pName &&
+                        l.ModelVersion == mVer &&
+                        (l.Status == "succeeded" || l.Status == "failed")));
+                }
             }
 
             if (request.OnlyUntagged)
@@ -180,6 +195,14 @@ public sealed class AutoTaggingService : IAutoTaggingService
                     if (candidate.MainFile == null)
                     {
                         result.SkippedIllustrations++;
+                        await _initReconciler.ReconcileItemAsync(
+                            request.InitializationRunId,
+                            candidate.IllustrationId,
+                            InitializationTracks.Onnx,
+                            InitializationItemStatuses.Skipped,
+                            "No non-missing image file found.",
+                            incrementAttempt: true,
+                            cancellationToken);
                         continue;
                     }
 
@@ -195,6 +218,14 @@ public sealed class AutoTaggingService : IAutoTaggingService
                     if (string.IsNullOrWhiteSpace(physicalPath) || !File.Exists(physicalPath))
                     {
                         result.SkippedIllustrations++;
+                        await _initReconciler.ReconcileItemAsync(
+                            request.InitializationRunId,
+                            candidate.IllustrationId,
+                            InitializationTracks.Onnx,
+                            InitializationItemStatuses.Skipped,
+                            "Image file not found on disk.",
+                            incrementAttempt: true,
+                            cancellationToken);
                         continue;
                     }
 
@@ -217,6 +248,14 @@ public sealed class AutoTaggingService : IAutoTaggingService
                         cancellationToken);
 
                     result.TaggedIllustrations++;
+                    await _initReconciler.ReconcileItemAsync(
+                        request.InitializationRunId,
+                        candidate.IllustrationId,
+                        InitializationTracks.Onnx,
+                        InitializationItemStatuses.Succeeded,
+                        null,
+                        incrementAttempt: true,
+                        cancellationToken);
                 }
                 catch (OperationCanceledException)
                 {
@@ -242,6 +281,15 @@ public sealed class AutoTaggingService : IAutoTaggingService
                         provider.ProviderName,
                         provider.ModelVersion,
                         ex.Message,
+                        cancellationToken);
+
+                    await _initReconciler.ReconcileItemAsync(
+                        request.InitializationRunId,
+                        candidate.IllustrationId,
+                        InitializationTracks.Onnx,
+                        InitializationItemStatuses.Failed,
+                        ex.Message,
+                        incrementAttempt: true,
                         cancellationToken);
                 }
                 finally

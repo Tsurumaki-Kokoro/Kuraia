@@ -607,10 +607,12 @@ export interface RunAutoTaggingJobRequest {
   provider?: string
   illustrationIds?: string[]
   forceRetag?: boolean
+  retryFailed?: boolean
   onlyUntagged?: boolean
   maxItems?: number
   maxTagsPerIllustration?: number
   categoryThresholds?: Record<string, number>
+  initializationRunId?: string | null
 }
 
 export interface AutoTaggingFileError {
@@ -660,6 +662,7 @@ export interface RunPixivSyncJobRequest {
   includeDeletedOnSource?: boolean
   includeNotMatched?: boolean
   downloadAuthorAvatars?: boolean
+  initializationRunId?: string | null
 }
 
 export interface PixivSyncItemError {
@@ -809,4 +812,108 @@ export interface TestPixivPatternResultDto {
   pageIndex?: number
   matchedRule?: string
   error?: string
+}
+
+// ---- Library Initialization Pipeline ----
+export type InitializationRunStatus =
+  | 'importing'
+  | 'preparing'
+  | 'running'
+  | 'paused'
+  | 'completed'
+  | 'cancelled'
+
+export type InitializationTrack = 'onnx' | 'pixiv'
+export type InitializationItemStatus = 'pending' | 'succeeded' | 'failed' | 'skipped'
+
+export interface InitializationTrackProgressDto {
+  enabled: boolean
+  total: number
+  filteredOut: number
+  pending: number
+  succeeded: number
+  failed: number
+  skipped: number
+  activeJobId?: string | null
+  lastRunAt?: string | null
+  nextRunAt?: string | null
+  pausedReason?: string | null
+}
+
+export interface InitializationRunDto {
+  id: string
+  status: InitializationRunStatus
+  timeZoneId: string
+  runImport: boolean
+  importJobId?: string | null
+  importJobStatus?: BackgroundJobStatus | string | null
+  importCompleted: boolean
+  precheckCompleted: boolean
+  enableAutoTag: boolean
+  autoTagBatchSize: number
+  autoTagIntervalMinutes: number
+  autoTagWindowStartHour?: number | null
+  autoTagWindowEndHour?: number | null
+  isInAutoTagWindow: boolean
+  enablePixivSync: boolean
+  pixivBatchSize: number
+  pixivIntervalMinutes: number
+  pixivDailyQuota: number
+  pixivCooldownHours: number
+  pixivDownloadAuthorAvatars: boolean
+  pixivQuotaDate?: string | null
+  pixivQuotaUsedToday: number
+  pixivCooldownUntil?: string | null
+  enableDailyAutomationOnComplete: boolean
+  pauseReason?: string | null
+  autoTag: InitializationTrackProgressDto
+  pixiv: InitializationTrackProgressDto
+  createdAt: string
+  startedAt?: string | null
+  completedAt?: string | null
+  updatedAt: string
+}
+
+export interface InitializationItemDto {
+  id: string
+  illustrationId: string
+  track: InitializationTrack
+  status: InitializationItemStatus
+  externalId?: string | null
+  pageIndex?: number | null
+  fileLabel?: string | null
+  errorMessage?: string | null
+  attemptCount: number
+  createdAt: string
+  processedAt?: string | null
+}
+
+export interface InitializationOverviewDto {
+  activeRun?: InitializationRunDto | null
+  latestRun?: InitializationRunDto | null
+  hasActiveRun: boolean
+  blocksManualImport: boolean
+  blocksMissingScan: boolean
+  gateMessage?: string | null
+}
+
+export interface StartInitializationRunRequest {
+  timeZoneId?: string
+  runImport: boolean
+  enableAutoTag: boolean
+  autoTagBatchSize: number
+  autoTagIntervalMinutes: number
+  autoTagWindowStartHour?: number | null
+  autoTagWindowEndHour?: number | null
+  enablePixivSync: boolean
+  pixivBatchSize: number
+  pixivIntervalMinutes: number
+  pixivDailyQuota: number
+  pixivCooldownHours: number
+  pixivDownloadAuthorAvatars: boolean
+  enableDailyAutomationOnComplete: boolean
+}
+
+export interface RetryInitializationFailedRequest {
+  track: 'onnx' | 'pixiv' | 'all'
 }

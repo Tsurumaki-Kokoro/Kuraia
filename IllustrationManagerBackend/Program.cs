@@ -5,6 +5,7 @@ using IllustrationManagerBackend.Services.Authors;
 using IllustrationManagerBackend.Services.Duplicates;
 using IllustrationManagerBackend.Services.FileSystem;
 using IllustrationManagerBackend.Services.Images;
+using IllustrationManagerBackend.Services.Initialization;
 using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Illustrations;
 using IllustrationManagerBackend.Services.Paths;
@@ -112,6 +113,12 @@ public class Program
         builder.Services.AddSingleton<PixivAppApiClient>();
         builder.Services.AddSingleton<IPixivTokenStore, PixivTokenStore>();
         builder.Services.AddScoped<IPixivSyncService, PixivSyncService>();
+
+        // 图库初始化流水线与全量调度
+        builder.Services.AddSingleton<InitializationSignal>();
+        builder.Services.AddScoped<IInitializationReconciler, InitializationReconciler>();
+        builder.Services.AddScoped<ILibraryInitializationService, LibraryInitializationService>();
+        builder.Services.AddHostedService<LibraryInitializationHostedService>();
 
         var app = builder.Build();
 

@@ -1,4 +1,5 @@
 using IllustrationManagerBackend.Application.Jobs;
+using IllustrationManagerBackend.Services.Initialization;
 using IllustrationManagerBackend.Services.Jobs;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,10 +10,14 @@ namespace IllustrationManagerBackend.Controllers;
 public class ImportController : ControllerBase
 {
     private readonly IBackgroundJobService _jobService;
+    private readonly ILibraryInitializationService _initializationService;
 
-    public ImportController(IBackgroundJobService jobService)
+    public ImportController(
+        IBackgroundJobService jobService,
+        ILibraryInitializationService initializationService)
     {
         _jobService = jobService;
+        _initializationService = initializationService;
     }
 
     [HttpPost("run")]
@@ -20,6 +25,7 @@ public class ImportController : ControllerBase
     {
         try
         {
+            await _initializationService.EnsureManualImportAllowedAsync(cancellationToken);
             var job = await _jobService.EnqueueAsync(BackgroundJobTypes.Import, null, cancellationToken);
             var location = Url.ActionLink(nameof(GetStatus), values: new { id = job.Id });
             return Accepted(location, job);
