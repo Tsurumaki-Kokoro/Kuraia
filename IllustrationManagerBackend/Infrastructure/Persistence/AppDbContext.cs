@@ -21,6 +21,7 @@ public class AppDbContext : DbContext
     public DbSet<IllustrationExternalSource> IllustrationExternalSources => Set<IllustrationExternalSource>();
     public DbSet<AuthorExternalAccount> AuthorExternalAccounts => Set<AuthorExternalAccount>();
     public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
+    public DbSet<AppSetting> AppSettings => Set<AppSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -182,5 +183,16 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<BackgroundJob>()
             .HasIndex(j => new { j.JobType, j.QueuedAt });
+
+        modelBuilder.Entity<AppSetting>()
+            .HasKey(s => s.Key);
+
+        modelBuilder.Entity<AppSetting>()
+            .Property(s => s.Key)
+            .HasMaxLength(128);
+
+        modelBuilder.Entity<AppSetting>()
+            .Property(s => s.ValueJson)
+            .HasColumnType("jsonb");
     }
 }

@@ -158,6 +158,29 @@
             <USelect v-model="selectedCategory" :items="categoryOptions" class="w-full" />
           </UFormField>
 
+          <UFormField :label="t('gallery.filterDrawer.tagSource')">
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                class="quick-pill"
+                :class="{ 'quick-pill-on': !selectedTagSource }"
+                @click="selectedTagSource = ''"
+              >
+                {{ t('common.all') }}
+              </button>
+              <button
+                v-for="opt in tagSourceOptions"
+                :key="opt.value"
+                type="button"
+                class="quick-pill"
+                :class="{ 'quick-pill-on': selectedTagSource === opt.value }"
+                @click="emit('toggleTagSource', opt.value)"
+              >
+                <span>{{ opt.label }}</span>
+              </button>
+            </div>
+          </UFormField>
+
           <UFormField :label="t('gallery.filterDrawer.authors')">
             <USelectMenu
               v-model="selectedAuthors"
@@ -240,7 +263,7 @@
 </template>
 
 <script setup lang="ts">
-import type { GalleryOrientation, GalleryPixivSyncStatus, GalleryRating, GalleryResolutionPreset } from '~/composables/useGalleryFilters'
+import type { GalleryOrientation, GalleryPixivSyncStatus, GalleryRating, GalleryResolutionPreset, GalleryTagSource } from '~/composables/useGalleryFilters'
 
 interface SelectOption {
   label: string
@@ -268,11 +291,17 @@ interface PixivSyncOption {
   label: string
 }
 
+interface TagSourceOption {
+  value: Exclude<GalleryTagSource, ''>
+  label: string
+}
+
 defineProps<{
   orientationOptions: OrientationOption[]
   resolutionPresets: ResolutionPresetOption[]
   ratingOptions: RatingOption[]
   pixivSyncStatusOptions: PixivSyncOption[]
+  tagSourceOptions: TagSourceOption[]
   extensionOptions: string[]
   categoryOptions: SelectOption[]
   tagOptions: SelectOption[]
@@ -285,6 +314,7 @@ const emit = defineEmits<{
   toggleResolution: [value: Exclude<GalleryResolutionPreset, ''>]
   toggleRating: [value: Exclude<GalleryRating, ''>]
   togglePixivSyncStatus: [value: Exclude<GalleryPixivSyncStatus, ''>]
+  toggleTagSource: [value: Exclude<GalleryTagSource, ''>]
   toggleExtension: [ext: string]
   clear: []
 }>()
@@ -296,6 +326,7 @@ const selectedOrientation = defineModel<GalleryOrientation>('selectedOrientation
 const selectedResolution = defineModel<GalleryResolutionPreset>('selectedResolution', { required: true })
 const selectedRating = defineModel<GalleryRating>('selectedRating', { required: true })
 const selectedPixivSyncStatus = defineModel<GalleryPixivSyncStatus>('selectedPixivSyncStatus', { required: true })
+const selectedTagSource = defineModel<GalleryTagSource>('selectedTagSource', { required: true })
 const minWidthInput = defineModel<string>('minWidthInput', { required: true })
 const minHeightInput = defineModel<string>('minHeightInput', { required: true })
 const selectedTags = defineModel<string[]>('selectedTags', { required: true })

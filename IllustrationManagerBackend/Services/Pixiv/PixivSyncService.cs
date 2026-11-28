@@ -6,6 +6,7 @@ using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Illustrations;
 using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Paths;
+using IllustrationManagerBackend.Services.Settings;
 using IllustrationManagerBackend.Services.Tags;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -24,7 +25,7 @@ public sealed class PixivSyncService : IPixivSyncService
     private readonly PixivAppApiClient _appApiClient;
     private readonly IThumbnailPathService _thumbnailPathService;
     private readonly ITagGlossaryService _glossaryService;
-    private readonly PixivOptions _options;
+    private readonly IRuntimeSettingsService _runtimeSettings;
     private readonly StorageOptions _storageOptions;
     private readonly ILogger<PixivSyncService> _logger;
 
@@ -35,7 +36,7 @@ public sealed class PixivSyncService : IPixivSyncService
         PixivAppApiClient appApiClient,
         IThumbnailPathService thumbnailPathService,
         ITagGlossaryService glossaryService,
-        IOptions<PixivOptions> options,
+        IRuntimeSettingsService runtimeSettings,
         IOptions<StorageOptions> storageOptions,
         ILogger<PixivSyncService> logger)
     {
@@ -45,10 +46,12 @@ public sealed class PixivSyncService : IPixivSyncService
         _appApiClient = appApiClient;
         _thumbnailPathService = thumbnailPathService;
         _glossaryService = glossaryService;
-        _options = options.Value;
+        _runtimeSettings = runtimeSettings;
         _storageOptions = storageOptions.Value;
         _logger = logger;
     }
+
+    private PixivOptions _options => _runtimeSettings.GetEffectivePixiv();
 
     public async Task<PixivStatusDto> GetStatusAsync(CancellationToken cancellationToken = default)
     {

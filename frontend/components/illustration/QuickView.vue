@@ -234,32 +234,68 @@
                   :disabled="!availableTagOptions.length || actionBusy"
                 />
               </div>
-              <div class="flex flex-wrap gap-1.5">
-                <span
-                  v-for="tag in current?.tags ?? []"
-                  :key="tag.id"
-                  class="quick-meta-chip"
+              <div v-if="current?.tags.length" class="mb-2.5 flex flex-wrap items-center justify-between gap-1.5">
+                <CommonTagSourceSwitcher :counts="tagCountsBySource" compact />
+                <button
+                  v-if="!allSourcesVisible"
+                  type="button"
+                  class="text-[11px] font-medium hover:underline"
+                  style="color: var(--app-accent);"
+                  @click="showAllSources"
                 >
-                  <button
-                    type="button"
-                    class="cursor-pointer hover:underline"
-                    :title="t('quickView.filterByTag')"
-                    @click="filterByTag(tag.id)"
-                  >
-                    {{ formatQuickTagLabel(tag) }}
-                  </button>
-                  <button
-                    type="button"
-                    class="inline-flex cursor-pointer items-center opacity-60 hover:opacity-100"
-                    :aria-label="t('quickView.removeTag')"
-                    :title="t('quickView.removeTag')"
-                    @click="removeTag(tag.id)"
-                  >
-                    <UIcon name="i-heroicons-x-mark" class="h-3 w-3" />
-                  </button>
-                </span>
-                <p v-if="!pending && !(current?.tags.length)" class="text-sm text-neutral-500">{{ t('quickView.noTags') }}</p>
+                  {{ t('tagSources.showAll') }}
+                </button>
               </div>
+              <div v-if="groupedTags.length" class="space-y-3">
+                <div
+                  v-for="group in groupedTags"
+                  :key="group.source"
+                  class="space-y-1.5"
+                >
+                  <div class="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider" style="color: var(--app-muted);">
+                    <UIcon :name="TAG_SOURCE_META[group.source].icon" class="h-3 w-3" />
+                    <span>{{ t(`tagSources.${group.source}Full`) }}</span>
+                    <span class="font-mono">({{ group.tags.length }})</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <span
+                      v-for="tag in group.tags"
+                      :key="tag.id"
+                      class="quick-meta-chip"
+                      :class="`tag-chip-${group.source}`"
+                    >
+                      <button
+                        type="button"
+                        class="cursor-pointer hover:underline"
+                        :title="t('quickView.filterByTag')"
+                        @click="filterByTag(tag.id)"
+                      >
+                        {{ formatQuickTagLabel(tag) }}
+                      </button>
+                      <button
+                        type="button"
+                        class="inline-flex cursor-pointer items-center opacity-60 hover:opacity-100"
+                        :aria-label="t('quickView.removeTag')"
+                        :title="t('quickView.removeTag')"
+                        @click="removeTag(tag.id)"
+                      >
+                        <UIcon name="i-heroicons-x-mark" class="h-3 w-3" />
+                      </button>
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div
+                v-else-if="!pending && current?.tags.length"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs"
+                style="border-color: var(--app-border); background: var(--app-surface-sub); color: var(--app-muted);"
+              >
+                <span>{{ t('tagSources.hiddenNotice', { count: current.tags.length }) }}</span>
+                <button type="button" class="font-semibold hover:underline" style="color: var(--app-accent);" @click="showAllSources">
+                  {{ t('tagSources.showAll') }}
+                </button>
+              </div>
+              <p v-else-if="!pending" class="text-sm text-neutral-500">{{ t('quickView.noTags') }}</p>
               <UButton
                 v-if="tagIdsToAdd.length"
                 :label="t('quickView.addSelectedTags')"
@@ -403,6 +439,7 @@
 
 <script setup lang="ts">
 import type { IllustrationDetailDto } from '~/types/api'
+import { TAG_SOURCE_META } from '~/composables/useTagDisplayPrefs'
 import { formatDate, formatFileSize } from '~/utils/format'
 import { formatTagDisplayName } from '~/utils/tagDisplay'
 
@@ -596,14 +633,23 @@ async function copyPath() {
 }
 
 const { refreshActiveJobs } = useActiveJobs()
+const { allSourcesVisible, showAllSources, countTagsBySource, groupTagsBySource } = useTagDisplayPrefs()
+const { prefs } = useUserPrefs()
+const thresholdFilteredTags = computed(() =>
+  (current.value?.tags ?? []).filter(tag =>
+    tag.source !== 'ai' || typeof tag.confidence !== 'number' || tag.confidence >= prefs.value.minAiConfidence,
+  ),
+)
+const tagCountsBySource = computed(() => countTagsBySource(current.value?.tags))
+const groupedTags = computed(() => groupTagsBySource(thresholdFilteredTags.value))
 const pixivSource = computed(() =>
   current.value?.externalSources?.find(s => s.platform === 'pixiv') ?? null,
 )
 
 function formatQuickTagLabel(tag: { name: string; category?: string; source?: string; confidence?: number; displayNamesJson?: string }) {
-  const displayName = formatTagDisplayName(tag, locale.value)
+  const displayName = formatTagDisplayName(tag, locale.value, prefs.value.tagDisplayFormat)
   const base = tag.category ? `${displayName} · ${tag.category}` : displayName
-  if (tag.source === 'ai' && typeof tag.confidence === 'number') {
+  if (prefs.value.showAiConfidence && tag.source === 'ai' && typeof tag.confidence === 'number') {
     return `${base} (${Math.round(tag.confidence * 100)}%)`
   }
   return base

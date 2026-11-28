@@ -161,6 +161,7 @@ public class IllustrationQueryService : IIllustrationQueryService
                         TagId = it.TagId,
                         Name = it.Tag.Name,
                         Category = it.Tag.Category,
+                        Source = it.Source,
                         DisplayNamesJson = it.Tag.DisplayNamesJson
                     })
                     .ToList(),
@@ -269,6 +270,7 @@ public class IllustrationQueryService : IIllustrationQueryService
                         TagId = it.TagId,
                         Name = it.Tag.Name,
                         Category = it.Tag.Category,
+                        Source = it.Source,
                         DisplayNamesJson = it.Tag.DisplayNamesJson
                     })
                     .ToList(),
@@ -405,6 +407,20 @@ public class IllustrationQueryService : IIllustrationQueryService
             illustrations = illustrations.Where(i => i.IsFavorite == query.IsFavorite.Value);
         }
 
+        var normalizedTagSource = query.TagSource?.Trim().ToLowerInvariant() switch
+        {
+            "ai" => "ai",
+            "pixiv" => "pixiv",
+            "manual" => "manual",
+            _ => null
+        };
+
+        if (normalizedTagSource != null)
+        {
+            var tagSource = normalizedTagSource;
+            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && it.Source == tagSource));
+        }
+
         if (query.TagIds is { Count: > 0 })
         {
             if (string.Equals(query.TagMatchMode, "all", StringComparison.OrdinalIgnoreCase))
@@ -412,13 +428,29 @@ public class IllustrationQueryService : IIllustrationQueryService
                 foreach (var tagId in query.TagIds)
                 {
                     var currentTagId = tagId;
-                    illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && it.TagId == currentTagId));
+                    if (normalizedTagSource != null)
+                    {
+                        var tagSource = normalizedTagSource;
+                        illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && it.TagId == currentTagId && it.Source == tagSource));
+                    }
+                    else
+                    {
+                        illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && it.TagId == currentTagId));
+                    }
                 }
             }
             else
             {
                 var tagIds = query.TagIds;
-                illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && tagIds.Contains(it.TagId)));
+                if (normalizedTagSource != null)
+                {
+                    var tagSource = normalizedTagSource;
+                    illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && tagIds.Contains(it.TagId) && it.Source == tagSource));
+                }
+                else
+                {
+                    illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && tagIds.Contains(it.TagId)));
+                }
             }
         }
 
@@ -431,13 +463,29 @@ public class IllustrationQueryService : IIllustrationQueryService
         if (query.TagNames is { Count: > 0 })
         {
             var tagNames = query.TagNames.Select(n => n.Trim().ToLower()).ToList();
-            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && tagNames.Contains(it.Tag.NormalizedName)));
+            if (normalizedTagSource != null)
+            {
+                var tagSource = normalizedTagSource;
+                illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && tagNames.Contains(it.Tag.NormalizedName) && it.Source == tagSource));
+            }
+            else
+            {
+                illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && tagNames.Contains(it.Tag.NormalizedName)));
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(query.Category))
         {
             var category = query.Category;
-            illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && it.Tag.Category == category));
+            if (normalizedTagSource != null)
+            {
+                var tagSource = normalizedTagSource;
+                illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && it.Tag.Category == category && it.Source == tagSource));
+            }
+            else
+            {
+                illustrations = illustrations.Where(i => i.IllustrationTags.Any(it => !it.IsRejected && it.Tag.Category == category));
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -497,6 +545,10 @@ public class IllustrationQueryService : IIllustrationQueryService
             illustrations = rating == "unrated"
                 ? illustrations.Where(i => i.Rating == null)
                 : illustrations.Where(i => i.Rating == rating);
+        }
+        else if (query.ExcludeExplicit == true)
+        {
+            illustrations = illustrations.Where(i => i.Rating != "explicit");
         }
 
         if (query.AutoTagged.HasValue)
@@ -621,6 +673,7 @@ public class IllustrationQueryService : IIllustrationQueryService
         public Guid TagId { get; init; }
         public string Name { get; init; } = null!;
         public string? Category { get; init; }
+        public string? Source { get; init; }
         public string? DisplayNamesJson { get; init; }
     }
 
@@ -699,6 +752,7 @@ public class IllustrationQueryService : IIllustrationQueryService
                                 Id = t.TagId,
                                 Name = t.Name,
                                 Category = t.Category,
+                                Source = t.Source,
                                 DisplayNamesJson = t.DisplayNamesJson
                             })
                             .ToList()

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using IllustrationManagerBackend.Configuration;
+using IllustrationManagerBackend.Services.Settings;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using NetVips;
@@ -12,7 +12,7 @@ public sealed class PixaiOnnxTaggerProvider : IAutoTaggerProvider, IDisposable
 {
     public const string Name = "pixai-onnx";
 
-    private readonly AutoTaggingOptions _options;
+    private readonly IRuntimeSettingsService _runtimeSettings;
     private readonly ILogger<PixaiOnnxTaggerProvider> _logger;
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private readonly SemaphoreSlim _inferLock = new(1, 1);
@@ -27,12 +27,14 @@ public sealed class PixaiOnnxTaggerProvider : IAutoTaggerProvider, IDisposable
     private bool _disposed;
 
     public PixaiOnnxTaggerProvider(
-        IOptions<AutoTaggingOptions> options,
+        IRuntimeSettingsService runtimeSettings,
         ILogger<PixaiOnnxTaggerProvider> logger)
     {
-        _options = options.Value;
+        _runtimeSettings = runtimeSettings;
         _logger = logger;
     }
+
+    private AutoTaggingOptions _options => _runtimeSettings.GetEffectiveAutoTagging();
 
     public string ProviderName => Name;
     public string ModelVersion => string.IsNullOrWhiteSpace(_options.PixaiOnnx.ModelVersion)

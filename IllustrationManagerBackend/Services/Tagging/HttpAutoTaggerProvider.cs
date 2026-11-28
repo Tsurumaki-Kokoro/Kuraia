@@ -1,8 +1,8 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using IllustrationManagerBackend.Configuration;
+using IllustrationManagerBackend.Services.Settings;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace IllustrationManagerBackend.Services.Tagging;
 
@@ -18,18 +18,20 @@ public sealed class HttpAutoTaggerProvider : IAutoTaggerProvider
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly IHttpClientFactory _httpClientFactory;
-    private readonly AutoTaggingOptions _options;
+    private readonly IRuntimeSettingsService _runtimeSettings;
     private readonly ILogger<HttpAutoTaggerProvider> _logger;
 
     public HttpAutoTaggerProvider(
         IHttpClientFactory httpClientFactory,
-        IOptions<AutoTaggingOptions> options,
+        IRuntimeSettingsService runtimeSettings,
         ILogger<HttpAutoTaggerProvider> logger)
     {
         _httpClientFactory = httpClientFactory;
-        _options = options.Value;
+        _runtimeSettings = runtimeSettings;
         _logger = logger;
     }
+
+    private AutoTaggingOptions _options => _runtimeSettings.GetEffectiveAutoTagging();
 
     public string ProviderName => Name;
     public string ModelVersion => string.IsNullOrWhiteSpace(_options.HttpTagger.ModelVersion)
@@ -100,16 +102,17 @@ public sealed class HttpAutoTaggerProvider : IAutoTaggerProvider
             throw new FileNotFoundException($"Image file not found: {input.PhysicalFilePath}");
         }
 
-        var baseUrl = _options.HttpTagger.BaseUrl?.Trim().TrimEnd('/');
+        var options = _options;
+        var baseUrl = options.HttpTagger.BaseUrl?.Trim().TrimEnd('/');
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
             throw new InvalidOperationException("AutoTagging:HttpTagger:BaseUrl is not configured.");
         }
 
-        var thresholds = input.CategoryThresholds ?? _options.HttpTagger.CategoryThresholds;
-        var maxTags = input.MaxTags ?? _options.HttpTagger.MaxTagsPerIllustration;
+        var thresholds = input.CategoryThresholds ?? options.HttpTagger.CategoryThresholds;
+        var maxTags = input.MaxTags ?? options.HttpTagger.MaxTagsPerIllustration;
 
-        using var client = CreateClient(TimeSpan.FromSeconds(Math.Max(10, _options.HttpTagger.TimeoutSeconds)));
+        using var client = CreateClient(TimeSpan.FromSeconds(Math.Max(10, options.HttpTagger.TimeoutSeconds)));
         using var form = new MultipartFormDataContent();
 
         await using var fileStream = File.OpenRead(input.PhysicalFilePath);

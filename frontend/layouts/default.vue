@@ -110,6 +110,8 @@
         />
         <span class="text-sm font-semibold" style="color: var(--app-ink);">{{ pageTitle }}</span>
         <div class="ml-auto flex items-center gap-1.5">
+          <CommonTagSourceSwitcher compact hide-label-on-mobile />
+          <span class="mx-1 h-4 w-px shrink-0" style="background: var(--app-border);" />
           <UDropdownMenu :items="localeMenuItems">
             <UButton
               icon="i-heroicons-language"
@@ -210,6 +212,7 @@ const navGroups = computed(() => [
     label: t('nav.groups.operations'),
     items: [
       { to: '/import', label: t('nav.items.import'), icon: 'i-heroicons-arrow-up-tray' },
+      { to: '/settings', label: t('nav.items.settings'), icon: 'i-heroicons-cog-6-tooth' },
     ],
   },
 ])
@@ -225,6 +228,7 @@ const pageTitle = computed(() => {
     '/storage': t('nav.items.storage'),
     '/trash': t('nav.items.trash'),
     '/import': t('nav.items.import'),
+    '/settings': t('nav.items.settings'),
   }
   if (route.path.startsWith('/illustrations/') && route.path !== '/illustrations/timeline') {
     return t('nav.detailTitle')

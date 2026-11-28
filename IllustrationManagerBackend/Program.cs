@@ -9,6 +9,7 @@ using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Illustrations;
 using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Pixiv;
+using IllustrationManagerBackend.Services.Settings;
 using IllustrationManagerBackend.Services.Stats;
 using IllustrationManagerBackend.Services.Storage;
 using IllustrationManagerBackend.Services.Tagging;
@@ -64,6 +65,9 @@ public class Program
         builder.Services.Configure<AutomationOptions>(
             builder.Configuration.GetSection(AutomationOptions.SectionName));
 
+        // 动态运行时设置（PostgreSQL AppSettings 表覆盖默认配置）
+        builder.Services.AddSingleton<IRuntimeSettingsService, RuntimeSettingsService>();
+
         // 统一路径服务：缩略图写入 ThumbnailRoot，原图根目录统一解析
         builder.Services.AddSingleton<IThumbnailPathService, ThumbnailPathService>();
         builder.Services.AddSingleton<IStoragePathResolver, StoragePathResolver>();
@@ -116,6 +120,15 @@ public class Program
             using var scope = app.Services.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await dbContext.Database.MigrateAsync();
+        }
+
+        try
+        {
+            await app.Services.GetRequiredService<IRuntimeSettingsService>().InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Failed to preload runtime settings from database on startup.");
         }
 
         // Configure the HTTP request pipeline.

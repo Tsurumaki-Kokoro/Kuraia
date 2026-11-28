@@ -6,6 +6,7 @@ public class StatsDto
 {
     public BasicCountsDto BasicCounts { get; set; } = new();
     public List<TagUsageDto> TopTags { get; set; } = new();
+    public Dictionary<string, List<TagUsageDto>> TopTagsBySource { get; set; } = new();
     public List<TagCategoryCountDto> TagCategoryCounts { get; set; } = new();
     public List<AuthorUsageDto> TopAuthors { get; set; } = new();
     public FileStatsDto FileStats { get; set; } = new();
@@ -30,7 +31,11 @@ public class TagUsageDto
     public Guid Id { get; set; }
     public string Name { get; set; } = null!;
     public string? Category { get; set; }
+    public string? DisplayNamesJson { get; set; }
     public int UsageCount { get; set; }
+    public int AiUsageCount { get; set; }
+    public int PixivUsageCount { get; set; }
+    public int ManualUsageCount { get; set; }
 }
 
 public class AuthorUsageDto

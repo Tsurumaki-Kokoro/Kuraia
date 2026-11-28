@@ -104,6 +104,7 @@ export interface IllustrationQueryParams {
   tagIds?: string[]
   tagNames?: string[]
   tagMatchMode?: 'all' | 'any'
+  tagSource?: 'ai' | 'pixiv' | 'manual'
   excludeTagIds?: string[]
   category?: string
   isFavorite?: boolean
@@ -115,6 +116,7 @@ export interface IllustrationQueryParams {
   untagged?: boolean
   unattributed?: boolean
   rating?: string
+  excludeExplicit?: boolean
   autoTagged?: boolean
   pixivSyncStatus?: string
   orientation?: 'landscape' | 'portrait' | 'square'
@@ -188,6 +190,7 @@ export interface IllustrationTimelineTagDto {
   id: string
   name: string
   category?: string
+  source?: string
   displayNamesJson?: string
 }
 
@@ -267,6 +270,9 @@ export interface TagListItemDto {
   category?: string
   displayNamesJson?: string
   usageCount: number
+  aiUsageCount: number
+  pixivUsageCount: number
+  manualUsageCount: number
 }
 
 export interface TagQueryParams {
@@ -274,6 +280,7 @@ export interface TagQueryParams {
   pageSize?: number
   search?: string
   category?: string
+  source?: 'ai' | 'pixiv' | 'manual'
   untranslatedOnly?: boolean
   sortBy?: string
   sortDirection?: string
@@ -439,7 +446,11 @@ export interface TagUsageDto {
   id: string
   name: string
   category?: string
+  displayNamesJson?: string
   usageCount: number
+  aiUsageCount: number
+  pixivUsageCount: number
+  manualUsageCount: number
 }
 
 export interface AuthorUsageDto {
@@ -468,6 +479,7 @@ export interface FileStatsDto {
 export interface StatsDto {
   basicCounts: BasicCountsDto
   topTags: TagUsageDto[]
+  topTagsBySource?: Record<string, TagUsageDto[]>
   tagCategoryCounts: TagCategoryCountDto[]
   topAuthors: AuthorUsageDto[]
   fileStats: FileStatsDto
@@ -699,4 +711,102 @@ export interface BindPixivResultDto {
   synced: boolean
   syncStatus: string
   message?: string
+}
+
+// ---- Settings ----
+export interface AutomationSettingsDto {
+  autoImportEnabled: boolean
+  importIntervalMinutes: number
+  initialDelaySeconds: number
+}
+
+export interface StorageRootAutomationSettingDto {
+  name: string
+  rootDirectory: string
+  isOnline: boolean
+  isReadOnly: boolean
+  autoTagOnImport: boolean
+  autoPixivSyncOnImport: boolean
+}
+
+export interface UpdateStorageRootPolicyItem {
+  name: string
+  autoTagOnImport: boolean
+  autoPixivSyncOnImport: boolean
+}
+
+export interface ExternalLlmSettingsDto {
+  enabled: boolean
+  protocol: string
+  baseUrl: string
+  model: string
+  timeoutSeconds: number
+}
+
+export interface AutoTaggingSettingsDto {
+  enabled: boolean
+  defaultProvider: string
+  maxTagsPerIllustration: number
+  unloadAfterJob: boolean
+  categoryThresholds: Record<string, number>
+  externalLlm: ExternalLlmSettingsDto
+}
+
+export interface PixivSettingsDto {
+  enabled: boolean
+  proxyUrl?: string | null
+  acceptLanguage: string
+  minDelayMs: number
+  maxDelayMs: number
+  maxRetriesOnRateLimit: number
+  maxConsecutiveFailures: number
+  downloadAuthorAvatars: boolean
+  syncTags: boolean
+  customFilenamePatterns: string[]
+}
+
+export interface SystemDiagnosticsDto {
+  appVersion: string
+  dotNetVersion: string
+  osDescription: string
+  environmentName: string
+  thumbnailRoot: string
+  glossaryDirectory: string
+  autoTaggingProvider: string
+  autoTaggingReady: boolean
+  autoTaggingModelVersion: string
+  autoTaggingExecutionProvider: string
+  activeIllustrations: number
+  totalTags: number
+  totalAuthors: number
+  totalFiles: number
+  activeJobCount: number
+}
+
+export interface RuntimeSettingsDto {
+  automation: AutomationSettingsDto
+  storageRoots: StorageRootAutomationSettingDto[]
+  autoTagging: AutoTaggingSettingsDto
+  pixiv: PixivSettingsDto
+  system: SystemDiagnosticsDto
+}
+
+export interface UpdateRuntimeSettingsRequest {
+  automation?: AutomationSettingsDto
+  storageRoots?: UpdateStorageRootPolicyItem[]
+  autoTagging?: AutoTaggingSettingsDto
+  pixiv?: PixivSettingsDto
+}
+
+export interface TestPixivPatternRequest {
+  sampleFilePath: string
+  customPatterns?: string[]
+}
+
+export interface TestPixivPatternResultDto {
+  matched: boolean
+  pid?: string
+  pageIndex?: number
+  matchedRule?: string
+  error?: string
 }

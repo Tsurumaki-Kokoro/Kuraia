@@ -40,19 +40,93 @@ public class StatsService : IStatsService
             DuplicateFileCount = duplicateGroups.Sum(g => (long)g.Count)
         };
 
-        var topTags = await _dbContext.Tags
-            .Select(t => new TagUsageDto
-            {
-                Id = t.Id,
-                Name = t.Name,
-                Category = t.Category,
-                UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted)
-            })
-            .Where(t => t.UsageCount > 0)
-            .OrderByDescending(t => t.UsageCount)
-            .ThenBy(t => t.Name)
+        var activeTagLinks = _dbContext.IllustrationTags
+            .Where(it => !it.IsRejected && !it.Illustration.IsDeleted);
+
+        var allTopCounts = await activeTagLinks
+            .GroupBy(it => it.TagId)
+            .Select(g => new { TagId = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
             .Take(20)
             .ToListAsync(cancellationToken);
+
+        var aiTopCounts = await activeTagLinks
+            .Where(it => it.Source == "ai")
+            .GroupBy(it => it.TagId)
+            .Select(g => new { TagId = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .Take(20)
+            .ToListAsync(cancellationToken);
+
+        var pixivTopCounts = await activeTagLinks
+            .Where(it => it.Source == "pixiv")
+            .GroupBy(it => it.TagId)
+            .Select(g => new { TagId = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .Take(20)
+            .ToListAsync(cancellationToken);
+
+        var manualTopCounts = await activeTagLinks
+            .Where(it => it.Source == "manual")
+            .GroupBy(it => it.TagId)
+            .Select(g => new { TagId = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .Take(20)
+            .ToListAsync(cancellationToken);
+
+        var neededTagIds = allTopCounts.Select(x => x.TagId)
+            .Concat(aiTopCounts.Select(x => x.TagId))
+            .Concat(pixivTopCounts.Select(x => x.TagId))
+            .Concat(manualTopCounts.Select(x => x.TagId))
+            .Distinct()
+            .ToList();
+
+        var tagMetadataById = neededTagIds.Count == 0
+            ? new Dictionary<Guid, TagUsageDto>()
+            : await _dbContext.Tags
+                .Where(t => neededTagIds.Contains(t.Id))
+                .Select(t => new TagUsageDto
+                {
+                    Id = t.Id,
+                    Name = t.Name,
+                    Category = t.Category,
+                    DisplayNamesJson = t.DisplayNamesJson,
+                    UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted),
+                    AiUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "ai"),
+                    PixivUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "pixiv"),
+                    ManualUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "manual")
+                })
+                .ToDictionaryAsync(t => t.Id, cancellationToken);
+
+        List<TagUsageDto> BuildTopTagList(IEnumerable<(Guid TagId, int Count)> counts) =>
+            counts
+                .Where(x => tagMetadataById.ContainsKey(x.TagId))
+                .Select(x =>
+                {
+                    var meta = tagMetadataById[x.TagId];
+                    return new TagUsageDto
+                    {
+                        Id = meta.Id,
+                        Name = meta.Name,
+                        Category = meta.Category,
+                        DisplayNamesJson = meta.DisplayNamesJson,
+                        UsageCount = x.Count,
+                        AiUsageCount = meta.AiUsageCount,
+                        PixivUsageCount = meta.PixivUsageCount,
+                        ManualUsageCount = meta.ManualUsageCount
+                    };
+                })
+                .OrderByDescending(t => t.UsageCount)
+                .ThenBy(t => t.Name)
+                .ToList();
+
+        var topTags = BuildTopTagList(allTopCounts.Select(x => (x.TagId, x.Count)));
+        var topTagsBySource = new Dictionary<string, List<TagUsageDto>>
+        {
+            ["ai"] = BuildTopTagList(aiTopCounts.Select(x => (x.TagId, x.Count))),
+            ["pixiv"] = BuildTopTagList(pixivTopCounts.Select(x => (x.TagId, x.Count))),
+            ["manual"] = BuildTopTagList(manualTopCounts.Select(x => (x.TagId, x.Count)))
+        };
 
         var tagCategoryCounts = await _dbContext.Tags
             .GroupBy(t => t.Category)
@@ -102,6 +176,7 @@ public class StatsService : IStatsService
         {
             BasicCounts = basicCounts,
             TopTags = topTags,
+            TopTagsBySource = topTagsBySource,
             TagCategoryCounts = tagCategoryCounts,
             TopAuthors = topAuthors,
             FileStats = new FileStatsDto

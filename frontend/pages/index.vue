@@ -74,20 +74,60 @@
         <div v-if="pending" class="space-y-1.5">
           <USkeleton v-for="n in 8" :key="n" class="h-9 rounded-lg" />
         </div>
-        <div v-else class="space-y-1">
-          <NuxtLink
-            v-for="tag in stats?.topTags ?? []"
-            :key="tag.id"
-            :to="{ path: '/illustrations', query: { tagIds: [tag.id] } }"
-            class="flex items-center justify-between rounded-md border border-transparent px-3 py-2 transition hover:border-[var(--app-border)]"
-            style="background: var(--app-surface-sub);"
+        <div v-else class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+            <CommonTagSourceSwitcher compact />
+          </div>
+          <div
+            v-if="noSourcesVisible"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+            style="border-color: var(--app-border); background: var(--app-surface-sub); color: var(--app-muted);"
           >
-            <span class="min-w-0">
-              <span class="block truncate text-[13px] font-medium" style="color: var(--app-ink);">{{ tag.name }}</span>
-              <span class="block text-[11px]" style="color: var(--app-faint);">{{ tag.category || t('overview.topTags.uncategorized') }}</span>
-            </span>
-            <span class="shrink-0 text-[13px] font-semibold tabular-nums" style="color: var(--app-ink-2);">{{ tag.usageCount }}</span>
-          </NuxtLink>
+            <span>{{ t('overview.topTags.emptyFiltered') }}</span>
+            <button type="button" class="font-semibold hover:underline" style="color: var(--app-accent);" @click="showAllSources">
+              {{ t('tagSources.showAll') }}
+            </button>
+          </div>
+          <div v-else-if="!displayedTopTags.length" class="rounded-lg border px-3 py-3 text-center text-xs" style="border-color: var(--app-border); color: var(--app-muted);">
+            {{ t('overview.topTags.emptyFiltered') }}
+          </div>
+          <div v-else class="space-y-1">
+            <NuxtLink
+              v-for="tag in displayedTopTags"
+              :key="tag.id"
+              :to="{ path: '/illustrations', query: { tagIds: [tag.id] } }"
+              class="flex items-center justify-between gap-2 rounded-md border border-transparent px-3 py-2 transition hover:border-[var(--app-border)]"
+              style="background: var(--app-surface-sub);"
+            >
+              <span class="min-w-0">
+                <span class="block truncate text-[13px] font-medium" style="color: var(--app-ink);">
+                  {{ formatTagDisplayName(tag, locale, prefs.tagDisplayFormat) }}
+                </span>
+                <span class="mt-0.5 flex flex-wrap items-center gap-1 text-[11px]" style="color: var(--app-faint);">
+                  <span>{{ tag.category || t('overview.topTags.uncategorized') }}</span>
+                  <span
+                    v-if="tag.manualUsageCount > 0 && visibleSources.manual"
+                    class="rounded px-1 py-0 text-[10px] font-semibold tag-chip-manual"
+                  >
+                    {{ t('tagSources.manual') }}
+                  </span>
+                  <span
+                    v-if="tag.pixivUsageCount > 0 && visibleSources.pixiv"
+                    class="rounded px-1 py-0 text-[10px] font-semibold tag-chip-pixiv"
+                  >
+                    {{ t('tagSources.pixiv') }}
+                  </span>
+                  <span
+                    v-if="tag.aiUsageCount > 0 && visibleSources.ai"
+                    class="rounded px-1 py-0 text-[10px] font-semibold tag-chip-ai"
+                  >
+                    {{ t('tagSources.ai') }}
+                  </span>
+                </span>
+              </span>
+              <span class="shrink-0 text-[13px] font-semibold tabular-nums" style="color: var(--app-ink-2);">{{ tag.usageCount }}</span>
+            </NuxtLink>
+          </div>
         </div>
       </Panel>
     </div>
@@ -182,10 +222,13 @@
 </template>
 
 <script setup lang="ts">
-import type { StatsDto, IllustrationListItemDto } from '~/types/api'
+import type { StatsDto, IllustrationListItemDto, TagUsageDto } from '~/types/api'
 import { formatFileSize } from '~/utils/format'
+import { formatTagDisplayName } from '~/utils/tagDisplay'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { visibleSources, visibleSourceList, allSourcesVisible, noSourcesVisible, showAllSources } = useTagDisplayPrefs()
+const { prefs } = useUserPrefs()
 
 const { data: stats, pending, error: statsError, refresh: refreshStats } = useLazyFetch<StatsDto>('/api/stats')
 
@@ -193,6 +236,33 @@ const { data: recentData, pending: recentPending, error: recentError, refresh: r
   '/api/illustrations',
   { query: { page: 1, pageSize: 8, sortBy: 'createdAt', sortDirection: 'desc' } },
 )
+
+const displayedTopTags = computed<TagUsageDto[]>(() => {
+  if (!stats.value || noSourcesVisible.value) return []
+  if (allSourcesVisible.value) return stats.value.topTags
+
+  const bySource = stats.value.topTagsBySource ?? {}
+  if (visibleSourceList.value.length === 1) {
+    const onlySource = visibleSourceList.value[0]!
+    return bySource[onlySource] ?? []
+  }
+
+  const merged = new Map<string, TagUsageDto>()
+  for (const src of visibleSourceList.value) {
+    for (const tag of bySource[src] ?? []) {
+      const existing = merged.get(tag.id)
+      if (existing) {
+        existing.usageCount += tag.usageCount
+      } else {
+        merged.set(tag.id, { ...tag })
+      }
+    }
+  }
+
+  return Array.from(merged.values())
+    .sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name))
+    .slice(0, 20)
+})
 
 const recentItems = computed(() => recentData.value?.items ?? [])
 const totalExtensionBytes = computed(() =>

@@ -203,6 +203,7 @@
       <button v-if="showNotAutoTagged" type="button" class="filter-chip" @click="showNotAutoTagged = false">{{ t('gallery.chips.notAutoTagged') }} <span class="filter-chip-x">x</span></button>
       <button v-if="selectedRating" type="button" class="filter-chip" @click="selectedRating = ''">{{ ratingLabel(selectedRating) }} <span class="filter-chip-x">x</span></button>
       <button v-if="selectedPixivSyncStatus" type="button" class="filter-chip" @click="selectedPixivSyncStatus = ''">{{ pixivSyncLabel(selectedPixivSyncStatus) }} <span class="filter-chip-x">x</span></button>
+      <button v-if="selectedTagSource" type="button" class="filter-chip" @click="selectedTagSource = ''">{{ t('gallery.chips.tagSource', { source: tagSourceLabel(selectedTagSource) }) }} <span class="filter-chip-x">x</span></button>
       <button v-if="showUnattributed" type="button" class="filter-chip" @click="showUnattributed = false">{{ t('gallery.chips.unattributed') }} <span class="filter-chip-x">x</span></button>
       <button v-if="showMultiFile" type="button" class="filter-chip" @click="showMultiFile = false">{{ t('gallery.quick.multiFile') }} <span class="filter-chip-x">x</span></button>
       <button v-if="showMissing" type="button" class="filter-chip" @click="showMissing = false">{{ t('gallery.chips.missing') }} <span class="filter-chip-x">x</span></button>
@@ -348,6 +349,7 @@
       v-model:selected-resolution="selectedResolution"
       v-model:selected-rating="selectedRating"
       v-model:selected-pixiv-sync-status="selectedPixivSyncStatus"
+      v-model:selected-tag-source="selectedTagSource"
       v-model:min-width-input="minWidthInput"
       v-model:min-height-input="minHeightInput"
       v-model:selected-tags="selectedTags"
@@ -368,6 +370,7 @@
       :resolution-presets="resolutionPresets"
       :rating-options="ratingOptions"
       :pixiv-sync-status-options="pixivSyncStatusOptions"
+      :tag-source-options="tagSourceOptions"
       :extension-options="extensionOptions"
       :category-options="categoryOptions"
       :tag-options="tagOptions"
@@ -377,6 +380,7 @@
       @toggle-resolution="toggleResolution"
       @toggle-rating="toggleRating"
       @toggle-pixiv-sync-status="togglePixivSyncStatus"
+      @toggle-tag-source="toggleTagSource"
       @toggle-extension="toggleExtension"
       @clear="clearFilters"
     />
@@ -487,12 +491,14 @@ const {
   showDuplicates,
   selectedRating,
   selectedPixivSyncStatus,
+  selectedTagSource,
   tagSearch,
   authorSearch,
   orientationOptions,
   resolutionPresets,
   ratingOptions,
   pixivSyncStatusOptions,
+  tagSourceOptions,
   sourceOptions,
   categoryOptions,
   tagOptions,
@@ -505,10 +511,12 @@ const {
   resolutionLabel,
   ratingLabel,
   pixivSyncLabel,
+  tagSourceLabel,
   toggleOrientation,
   toggleResolution,
   toggleRating,
   togglePixivSyncStatus,
+  toggleTagSource,
   toggleExtension,
   addTagFilter,
   removeTag,

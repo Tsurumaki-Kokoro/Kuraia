@@ -1,4 +1,5 @@
 using IllustrationManagerBackend.Configuration;
+using IllustrationManagerBackend.Services.Settings;
 using Microsoft.Extensions.Options;
 
 namespace IllustrationManagerBackend.Services.Paths;
@@ -15,19 +16,39 @@ public class StoragePathResolver : IStoragePathResolver
 
     private readonly StorageOptions _storageOptions;
     private readonly StorageRootOptions _storageRootOptions;
+    private readonly IRuntimeSettingsService _runtimeSettings;
 
     public StoragePathResolver(
         IOptions<StorageOptions> storageOptions,
-        IOptions<StorageRootOptions> storageRootOptions)
+        IOptions<StorageRootOptions> storageRootOptions,
+        IRuntimeSettingsService runtimeSettings)
     {
         _storageOptions = storageOptions.Value;
         _storageRootOptions = storageRootOptions.Value;
+        _runtimeSettings = runtimeSettings;
     }
 
     public IReadOnlyList<StorageRoot> GetConfiguredRoots()
     {
         var configured = _storageRootOptions.Roots
             .Where(r => !string.IsNullOrWhiteSpace(r.Name) && !string.IsNullOrWhiteSpace(r.RootDirectory))
+            .Select(r =>
+            {
+                var (autoTag, autoPixiv) = _runtimeSettings.GetEffectiveStorageRootPolicy(
+                    r.Name,
+                    r.AutoTagOnImport,
+                    r.AutoPixivSyncOnImport);
+                return new StorageRoot
+                {
+                    Name = r.Name,
+                    RootDirectory = r.RootDirectory,
+                    ThumbnailsDirectory = r.ThumbnailsDirectory,
+                    ReadOnly = r.ReadOnly,
+                    SentinelFile = r.SentinelFile,
+                    AutoTagOnImport = autoTag,
+                    AutoPixivSyncOnImport = autoPixiv
+                };
+            })
             .ToList();
 
         if (configured.Count > 0)
@@ -37,14 +58,18 @@ public class StoragePathResolver : IStoragePathResolver
 
         if (!string.IsNullOrWhiteSpace(_storageOptions.RootDirectory))
         {
+            var rootName = string.IsNullOrWhiteSpace(_storageOptions.DefaultRootName)
+                ? "default"
+                : _storageOptions.DefaultRootName;
+            var (autoTag, autoPixiv) = _runtimeSettings.GetEffectiveStorageRootPolicy(rootName, false, false);
             return new List<StorageRoot>
             {
                 new()
                 {
-                    Name = string.IsNullOrWhiteSpace(_storageOptions.DefaultRootName)
-                        ? "default"
-                        : _storageOptions.DefaultRootName,
-                    RootDirectory = _storageOptions.RootDirectory
+                    Name = rootName,
+                    RootDirectory = _storageOptions.RootDirectory,
+                    AutoTagOnImport = autoTag,
+                    AutoPixivSyncOnImport = autoPixiv
                 }
             };
         }

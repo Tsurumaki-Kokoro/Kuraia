@@ -15,6 +15,7 @@ export type GalleryOrientation = '' | 'landscape' | 'portrait' | 'square'
 export type GalleryResolutionPreset = '' | 'low' | 'hd' | '2k' | '4k'
 export type GalleryRating = '' | 'general' | 'sensitive' | 'questionable' | 'explicit' | 'unrated'
 export type GalleryPixivSyncStatus = '' | 'synced' | 'unsynced' | 'deleted_on_source' | 'failed' | 'not_matched'
+export type GalleryTagSource = '' | 'manual' | 'pixiv' | 'ai'
 
 export function useGalleryFilters(options: {
   onFilterChanged: () => void
@@ -23,6 +24,7 @@ export function useGalleryFilters(options: {
   const route = useRoute()
   const router = useRouter()
   const { t, locale } = useI18n()
+  const { prefs } = useUserPrefs()
 
   const now = new Date()
   const allSourcesValue = '__all__'
@@ -32,12 +34,13 @@ export function useGalleryFilters(options: {
   const validOrientations = new Set<GalleryOrientation>(['landscape', 'portrait', 'square'])
   const validRatings = new Set<GalleryRating>(['general', 'sensitive', 'questionable', 'explicit', 'unrated'])
   const validPixivStatuses = new Set<GalleryPixivSyncStatus>(['synced', 'unsynced', 'deleted_on_source', 'failed', 'not_matched'])
+  const validTagSources = new Set<GalleryTagSource>(['manual', 'pixiv', 'ai'])
   const extensionOptions = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 
   const cursor = ref(new Date(now.getFullYear(), now.getMonth(), 1))
-  const viewMode = ref<GalleryViewMode>('timeline')
-  const density = ref<GalleryDensity>('comfortable')
-  const cleanMode = ref(false)
+  const viewMode = ref<GalleryViewMode>(prefs.value.defaultGalleryView)
+  const density = ref<GalleryDensity>(prefs.value.defaultGalleryDensity)
+  const cleanMode = ref(prefs.value.defaultCleanMode)
   const searchInput = ref('')
   const search = ref('')
   const selectedSource = ref(allSourcesValue)
@@ -62,6 +65,7 @@ export function useGalleryFilters(options: {
   const showDuplicates = ref(false)
   const selectedRating = ref<GalleryRating>('')
   const selectedPixivSyncStatus = ref<GalleryPixivSyncStatus>('')
+  const selectedTagSource = ref<GalleryTagSource>('')
 
   const tagSearch = ref('')
   const debouncedTagSearch = ref('')
@@ -105,6 +109,12 @@ export function useGalleryFilters(options: {
     { value: 'failed' as const, label: t('gallery.pixivStatuses.failed') },
   ])
 
+  const tagSourceOptions = computed(() => [
+    { value: 'manual' as const, label: t('tagSources.manualFull') },
+    { value: 'pixiv' as const, label: t('tagSources.pixivFull') },
+    { value: 'ai' as const, label: t('tagSources.aiFull') },
+  ])
+
   const { data: roots } = useLazyFetch<StorageRootStatDto[]>('/api/storage-roots')
   const { data: categoriesData } = useLazyFetch<string[]>('/api/tags/categories')
   const { data: tagData } = useLazyFetch<PagedResult<TagListItemDto>>('/api/tags', {
@@ -112,6 +122,7 @@ export function useGalleryFilters(options: {
       page: 1,
       pageSize: 100,
       search: debouncedTagSearch.value || undefined,
+      source: selectedTagSource.value || undefined,
       sortBy: 'usageCount',
       sortDirection: 'desc',
     })),
@@ -143,7 +154,7 @@ export function useGalleryFilters(options: {
   ])
 
   const tagOptions = computed(() => (tagData.value?.items ?? []).map(tag => {
-    const displayName = formatTagDisplayName(tag, locale.value)
+    const displayName = formatTagDisplayName(tag, locale.value, prefs.value.tagDisplayFormat)
     return {
       label: tag.category ? `${displayName} · ${tag.category}` : displayName,
       value: tag.id,
@@ -181,6 +192,7 @@ export function useGalleryFilters(options: {
       showDuplicates.value,
       Boolean(selectedRating.value),
       Boolean(selectedPixivSyncStatus.value),
+      Boolean(selectedTagSource.value),
     ].filter(Boolean).length,
   )
 
@@ -191,6 +203,7 @@ export function useGalleryFilters(options: {
     isFavorite: showFavorites.value || undefined,
     tagIds: selectedTags.value.length ? selectedTags.value : undefined,
     tagMatchMode: selectedTags.value.length > 1 ? tagMatchMode.value : undefined,
+    tagSource: selectedTagSource.value || undefined,
     excludeTagIds: excludedTags.value.length ? excludedTags.value : undefined,
     authorIds: selectedAuthors.value.length ? selectedAuthors.value : undefined,
     orientation: selectedOrientation.value || undefined,
@@ -202,6 +215,7 @@ export function useGalleryFilters(options: {
     untagged: showUntagged.value || undefined,
     autoTagged: showNotAutoTagged.value ? false : undefined,
     rating: selectedRating.value || undefined,
+    excludeExplicit: prefs.value.hideExplicitByDefault && selectedRating.value !== 'explicit' ? true : undefined,
     pixivSyncStatus: selectedPixivSyncStatus.value || undefined,
     unattributed: showUnattributed.value || undefined,
     hasMultipleFiles: showMultiFile.value || undefined,
@@ -231,6 +245,14 @@ export function useGalleryFilters(options: {
 
   function pixivSyncLabel(value: GalleryPixivSyncStatus) {
     return pixivSyncStatusOptions.value.find(opt => opt.value === value)?.label || value
+  }
+
+  function tagSourceLabel(value: GalleryTagSource) {
+    return tagSourceOptions.value.find(opt => opt.value === value)?.label || value
+  }
+
+  function toggleTagSource(value: Exclude<GalleryTagSource, ''>) {
+    selectedTagSource.value = selectedTagSource.value === value ? '' : value
   }
 
   function toggleRating(value: Exclude<GalleryRating, ''>) {
@@ -298,6 +320,7 @@ export function useGalleryFilters(options: {
     showDuplicates.value = false
     selectedRating.value = ''
     selectedPixivSyncStatus.value = ''
+    selectedTagSource.value = ''
   }
 
   function buildRouteQuery() {
@@ -322,13 +345,14 @@ export function useGalleryFilters(options: {
       ...(showNotAutoTagged.value ? { autoTagged: 'false' } : {}),
       ...(selectedRating.value ? { rating: selectedRating.value } : {}),
       ...(selectedPixivSyncStatus.value ? { pixivSyncStatus: selectedPixivSyncStatus.value } : {}),
+      ...(selectedTagSource.value ? { tagSource: selectedTagSource.value } : {}),
       ...(showUnattributed.value ? { unattributed: 'true' } : {}),
       ...(showMultiFile.value ? { hasMultipleFiles: 'true' } : {}),
       ...(showMissing.value ? { hasMissingFiles: 'true' } : {}),
       ...(showDuplicates.value ? { hasDuplicates: 'true' } : {}),
-      ...(viewMode.value !== 'timeline' ? { view: viewMode.value } : {}),
-      ...(density.value !== 'comfortable' ? { density: density.value } : {}),
-      ...(cleanMode.value ? { clean: 'true' } : {}),
+      ...(viewMode.value !== prefs.value.defaultGalleryView ? { view: viewMode.value } : {}),
+      ...(density.value !== prefs.value.defaultGalleryDensity ? { density: density.value } : {}),
+      ...(cleanMode.value !== prefs.value.defaultCleanMode ? { clean: String(cleanMode.value) } : {}),
     }
   }
 
@@ -398,17 +422,19 @@ export function useGalleryFilters(options: {
     selectedRating.value = validRatings.has(nextRating) ? nextRating : ''
     const nextPixivStatus = readQueryString(route.query.pixivSyncStatus, '') as GalleryPixivSyncStatus
     selectedPixivSyncStatus.value = validPixivStatuses.has(nextPixivStatus) ? nextPixivStatus : ''
+    const nextTagSource = readQueryString(route.query.tagSource, '') as GalleryTagSource
+    selectedTagSource.value = validTagSources.has(nextTagSource) ? nextTagSource : ''
     showUnattributed.value = readQueryBoolean(route.query.unattributed)
     showMultiFile.value = readQueryBoolean(route.query.hasMultipleFiles)
     showMissing.value = readQueryBoolean(route.query.hasMissingFiles)
     showDuplicates.value = readQueryBoolean(route.query.hasDuplicates)
 
-    const nextView = readQueryString(route.query.view, 'timeline') as GalleryViewMode
-    viewMode.value = validViewModes.has(nextView) ? nextView : 'timeline'
+    const nextView = readQueryString(route.query.view, prefs.value.defaultGalleryView) as GalleryViewMode
+    viewMode.value = validViewModes.has(nextView) ? nextView : prefs.value.defaultGalleryView
 
-    const nextDensity = readQueryString(route.query.density, 'comfortable') as GalleryDensity
-    density.value = validDensity.has(nextDensity) ? nextDensity : 'comfortable'
-    cleanMode.value = readQueryBoolean(route.query.clean)
+    const nextDensity = readQueryString(route.query.density, prefs.value.defaultGalleryDensity) as GalleryDensity
+    density.value = validDensity.has(nextDensity) ? nextDensity : prefs.value.defaultGalleryDensity
+    cleanMode.value = route.query.clean !== undefined ? readQueryBoolean(route.query.clean) : prefs.value.defaultCleanMode
 
     const nextMonthKey = `${cursorYear.value}-${String(cursorMonth.value).padStart(2, '0')}`
     if (!isReplacingRoute && previousMonthKey !== nextMonthKey) {
@@ -465,6 +491,7 @@ export function useGalleryFilters(options: {
     showDuplicates,
     selectedRating,
     selectedPixivSyncStatus,
+    selectedTagSource,
   ], () => {
     if (isApplyingRouteQuery) return
     options.onFilterChanged()
@@ -474,6 +501,11 @@ export function useGalleryFilters(options: {
   watch([viewMode, density, cleanMode], () => {
     if (isApplyingRouteQuery) return
     void replaceRouteQuery()
+  })
+
+  watch(() => prefs.value.hideExplicitByDefault, () => {
+    if (isApplyingRouteQuery) return
+    options.onFilterChanged()
   })
 
   onBeforeUnmount(() => {
@@ -515,12 +547,14 @@ export function useGalleryFilters(options: {
     showDuplicates,
     selectedRating,
     selectedPixivSyncStatus,
+    selectedTagSource,
     tagSearch,
     authorSearch,
     orientationOptions,
     resolutionPresets,
     ratingOptions,
     pixivSyncStatusOptions,
+    tagSourceOptions,
     sourceOptions,
     categoryOptions,
     tagOptions,
@@ -533,10 +567,12 @@ export function useGalleryFilters(options: {
     resolutionLabel,
     ratingLabel,
     pixivSyncLabel,
+    tagSourceLabel,
     toggleOrientation,
     toggleResolution,
     toggleRating,
     togglePixivSyncStatus,
+    toggleTagSource,
     toggleExtension,
     addTagFilter,
     removeTag,

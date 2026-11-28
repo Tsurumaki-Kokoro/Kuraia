@@ -11,6 +11,7 @@ public class IllustrationQueryParameters
     public List<Guid>? TagIds { get; set; }
     public List<string>? TagNames { get; set; }
     public string? TagMatchMode { get; set; } // "all" | "any"
+    public string? TagSource { get; set; } // "ai" | "pixiv" | "manual"
     public List<Guid>? ExcludeTagIds { get; set; }
     public string? Category { get; set; }
     public bool? IsFavorite { get; set; }
@@ -24,6 +25,7 @@ public class IllustrationQueryParameters
     public bool? Untagged { get; set; }
     public bool? Unattributed { get; set; }
     public string? Rating { get; set; } // "general" | "sensitive" | "questionable" | "explicit" | "unrated"
+    public bool? ExcludeExplicit { get; set; }
     public bool? AutoTagged { get; set; }
     public string? PixivSyncStatus { get; set; } // "synced" | "unsynced" | "deleted_on_source" | "failed" | "not_matched"
     public string? Orientation { get; set; } // "landscape" | "portrait" | "square"

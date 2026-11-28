@@ -42,19 +42,20 @@
 
         <div v-if="!compact" class="flex min-h-5 flex-wrap gap-1">
           <span
-            v-for="tag in illustration.tags.slice(0, 3)"
+            v-for="tag in visibleTags.slice(0, 3)"
             :key="tag.id"
-            class="inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium"
-            style="border-color: var(--app-border); background: var(--app-surface-sub); color: var(--app-ink-2);"
+            class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium"
+            :class="`tag-chip-${normalizeTagSource(tag.source)}`"
           >
-            {{ formatTagDisplayName(tag, locale) }}
+            <UIcon :name="TAG_SOURCE_META[normalizeTagSource(tag.source)].icon" class="h-3 w-3 shrink-0" />
+            <span>{{ formatTagDisplayName(tag, locale, prefs.tagDisplayFormat) }}</span>
           </span>
           <span
-            v-if="illustration.tags.length > 3"
+            v-if="visibleTags.length > 3"
             class="inline-flex items-center px-1 text-[11px]"
             style="color: var(--app-muted);"
           >
-            +{{ illustration.tags.length - 3 }}
+            +{{ visibleTags.length - 3 }}
           </span>
         </div>
       </div>
@@ -90,10 +91,13 @@
 
 <script setup lang="ts">
 import type { IllustrationListItemDto } from '~/types/api'
+import { TAG_SOURCE_META, normalizeTagSource } from '~/composables/useTagDisplayPrefs'
 import { formatFileSize } from '~/utils/format'
 import { formatTagDisplayName } from '~/utils/tagDisplay'
 
 const { locale } = useI18n()
+const { filterVisibleTags } = useTagDisplayPrefs()
+const { prefs } = useUserPrefs()
 
 const props = defineProps<{
   illustration: IllustrationListItemDto
@@ -101,6 +105,12 @@ const props = defineProps<{
   selectable?: boolean
   compact?: boolean
 }>()
+
+const visibleTags = computed(() =>
+  filterVisibleTags(props.illustration.tags).filter(tag =>
+    tag.source !== 'ai' || typeof tag.confidence !== 'number' || tag.confidence >= prefs.value.minAiConfidence,
+  ),
+)
 
 defineEmits<{
   select: [illustration: IllustrationListItemDto]

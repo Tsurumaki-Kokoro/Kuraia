@@ -41,17 +41,19 @@
             {{ t('gallery.tile.duplicate') }}
           </span>
           <button
-            v-for="tag in item.tags.slice(0, density === 'dense' ? 1 : 2)"
+            v-for="tag in visibleTags.slice(0, maxTileTags)"
             :key="tag.id"
             type="button"
-            class="timeline-tile-badge cursor-pointer transition hover:bg-black/80"
-            :title="`${formatTagDisplayName(tag, locale)} · ${t('gallery.tile.filterByTag')}`"
+            class="timeline-tile-badge inline-flex cursor-pointer items-center gap-1 transition hover:bg-black/80"
+            :class="`timeline-tile-badge-${normalizeTagSource(tag.source)}`"
+            :title="`${formatTagDisplayName(tag, locale, prefs.tagDisplayFormat)} · ${t(`tagSources.${normalizeTagSource(tag.source)}Full`)} · ${t('gallery.tile.filterByTag')}`"
             @click.stop="$emit('filterTag', tag.id)"
           >
-            {{ formatTagDisplayName(tag, locale) }}
+            <span class="timeline-tile-source-dot" :class="`timeline-tile-source-dot-${normalizeTagSource(tag.source)}`" />
+            <span class="truncate">{{ formatTagDisplayName(tag, locale, prefs.tagDisplayFormat) }}</span>
           </button>
-          <span v-if="item.tags.length > (density === 'dense' ? 1 : 2)" class="timeline-tile-badge">
-            +{{ item.tags.length - (density === 'dense' ? 1 : 2) }}
+          <span v-if="visibleTags.length > maxTileTags" class="timeline-tile-badge">
+            +{{ visibleTags.length - maxTileTags }}
           </span>
         </div>
         <UIcon
@@ -93,6 +95,7 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
 import type { IllustrationTimelineItemDto } from '~/types/api'
+import { normalizeTagSource } from '~/composables/useTagDisplayPrefs'
 import { formatTagDisplayName } from '~/utils/tagDisplay'
 
 const props = defineProps<{
@@ -113,13 +116,20 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useI18n()
+const { filterVisibleTags } = useTagDisplayPrefs()
+const { prefs } = useUserPrefs()
+
+const maxTileTags = computed(() =>
+  props.density === 'dense' ? Math.min(1, prefs.value.tileMaxTags) : prefs.value.tileMaxTags,
+)
 
 let longPressTimer: ReturnType<typeof setTimeout> | undefined
 const suppressOpen = ref(false)
 const imageLoaded = ref(false)
 const imageError = ref(false)
+const visibleTags = computed(() => filterVisibleTags(props.item.tags))
 const hasBottomOverlay = computed(() =>
-  !props.cleanMode && (Boolean(props.isDuplicate) || props.item.tags.length > 0 || props.item.isFavorite),
+  !props.cleanMode && (Boolean(props.isDuplicate) || visibleTags.value.length > 0 || props.item.isFavorite),
 )
 
 watch(() => props.item.mainFile?.id, () => {

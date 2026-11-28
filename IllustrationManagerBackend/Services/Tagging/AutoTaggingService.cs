@@ -4,10 +4,10 @@ using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Paths;
+using IllustrationManagerBackend.Services.Settings;
 using IllustrationManagerBackend.Services.Tags;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace IllustrationManagerBackend.Services.Tagging;
 
@@ -19,7 +19,7 @@ public sealed class AutoTaggingService : IAutoTaggingService
     private readonly IAutoTaggerProviderResolver _providerResolver;
     private readonly IStoragePathResolver _storagePathResolver;
     private readonly ITagGlossaryService _glossaryService;
-    private readonly AutoTaggingOptions _options;
+    private readonly IRuntimeSettingsService _runtimeSettings;
     private readonly ILogger<AutoTaggingService> _logger;
 
     public AutoTaggingService(
@@ -27,19 +27,20 @@ public sealed class AutoTaggingService : IAutoTaggingService
         IAutoTaggerProviderResolver providerResolver,
         IStoragePathResolver storagePathResolver,
         ITagGlossaryService glossaryService,
-        IOptions<AutoTaggingOptions> options,
+        IRuntimeSettingsService runtimeSettings,
         ILogger<AutoTaggingService> logger)
     {
         _dbContext = dbContext;
         _providerResolver = providerResolver;
         _storagePathResolver = storagePathResolver;
         _glossaryService = glossaryService;
-        _options = options.Value;
+        _runtimeSettings = runtimeSettings;
         _logger = logger;
     }
 
     public async Task<AutoTaggingStatusDto> GetStatusAsync(CancellationToken cancellationToken = default)
     {
+        var options = _runtimeSettings.GetEffectiveAutoTagging();
         var provider = _providerResolver.Resolve();
         var status = await provider.GetStatusAsync(cancellationToken);
 
@@ -59,12 +60,12 @@ public sealed class AutoTaggingService : IAutoTaggingService
                 cancellationToken);
 
         var isHttp = string.Equals(provider.ProviderName, HttpAutoTaggerProvider.Name, StringComparison.OrdinalIgnoreCase);
-        var maxTags = isHttp ? _options.HttpTagger.MaxTagsPerIllustration : _options.PixaiOnnx.MaxTagsPerIllustration;
-        var thresholds = isHttp ? _options.HttpTagger.CategoryThresholds : _options.PixaiOnnx.CategoryThresholds;
+        var maxTags = isHttp ? options.HttpTagger.MaxTagsPerIllustration : options.PixaiOnnx.MaxTagsPerIllustration;
+        var thresholds = isHttp ? options.HttpTagger.CategoryThresholds : options.PixaiOnnx.CategoryThresholds;
 
         return new AutoTaggingStatusDto
         {
-            Enabled = _options.Enabled,
+            Enabled = options.Enabled,
             ProviderName = status.ProviderName,
             ModelVersion = status.ModelVersion,
             IsReady = status.IsReady,
@@ -76,10 +77,10 @@ public sealed class AutoTaggingService : IAutoTaggingService
             ActiveIllustrations = activeCount,
             PendingAutoTagCount = pendingAutoTagCount,
             UntaggedCount = untaggedCount,
-            ExternalLlmEnabled = _options.ExternalLlm.Enabled,
-            ExternalLlmProtocol = _options.ExternalLlm.Protocol,
-            ExternalLlmBaseUrl = string.IsNullOrWhiteSpace(_options.ExternalLlm.BaseUrl) ? null : _options.ExternalLlm.BaseUrl,
-            ExternalLlmModel = string.IsNullOrWhiteSpace(_options.ExternalLlm.Model) ? null : _options.ExternalLlm.Model
+            ExternalLlmEnabled = options.ExternalLlm.Enabled,
+            ExternalLlmProtocol = options.ExternalLlm.Protocol,
+            ExternalLlmBaseUrl = string.IsNullOrWhiteSpace(options.ExternalLlm.BaseUrl) ? null : options.ExternalLlm.BaseUrl,
+            ExternalLlmModel = string.IsNullOrWhiteSpace(options.ExternalLlm.Model) ? null : options.ExternalLlm.Model
         };
     }
 
@@ -266,8 +267,9 @@ public sealed class AutoTaggingService : IAutoTaggingService
         finally
         {
             _dbContext.ChangeTracker.Clear();
+            var options = _runtimeSettings.GetEffectiveAutoTagging();
             var isHttp = string.Equals(provider.ProviderName, HttpAutoTaggerProvider.Name, StringComparison.OrdinalIgnoreCase);
-            var shouldUnload = isHttp ? _options.HttpTagger.UnloadAfterJob : _options.PixaiOnnx.UnloadAfterJob;
+            var shouldUnload = isHttp ? options.HttpTagger.UnloadAfterJob : options.PixaiOnnx.UnloadAfterJob;
             if (shouldUnload)
             {
                 await provider.ReleaseResourcesAsync(CancellationToken.None);

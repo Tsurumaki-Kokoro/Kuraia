@@ -1,55 +1,81 @@
 using IllustrationManagerBackend.Application.Jobs;
-using IllustrationManagerBackend.Configuration;
-using Microsoft.Extensions.Options;
+using IllustrationManagerBackend.Services.Settings;
 
 namespace IllustrationManagerBackend.Services.Jobs;
 
 /// <summary>
-/// Optional periodic incremental import trigger. Post-import auto-tagging and Pixiv sync
-/// are dispatched automatically per storage root when new illustrations are discovered.
+/// Optional periodic incremental import trigger. Reads effective automation settings
+/// dynamically and reschedules immediately when updated in RuntimeSettingsService.
 /// </summary>
 public sealed class LibraryAutomationHostedService : BackgroundService
 {
-    private readonly AutomationOptions _options;
+    private readonly IRuntimeSettingsService _runtimeSettings;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<LibraryAutomationHostedService> _logger;
 
     public LibraryAutomationHostedService(
-        IOptions<AutomationOptions> options,
+        IRuntimeSettingsService runtimeSettings,
         IServiceScopeFactory scopeFactory,
         ILogger<LibraryAutomationHostedService> logger)
     {
-        _options = options.Value;
+        _runtimeSettings = runtimeSettings;
         _scopeFactory = scopeFactory;
         _logger = logger;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!_options.AutoImportEnabled)
+        var isFirstLoop = true;
+
+        while (!stoppingToken.IsCancellationRequested)
         {
-            _logger.LogInformation("Scheduled incremental import is disabled (Automation:AutoImportEnabled = false).");
-            return;
-        }
-
-        var initialDelay = TimeSpan.FromSeconds(Math.Clamp(_options.InitialDelaySeconds, 5, 3600));
-        var interval = TimeSpan.FromMinutes(Math.Clamp(_options.ImportIntervalMinutes, 1, 1440));
-        _logger.LogInformation("Scheduled incremental import enabled every {Minutes} minutes.", interval.TotalMinutes);
-
-        try
-        {
-            await Task.Delay(initialDelay, stoppingToken);
-
-            using var timer = new PeriodicTimer(interval);
-            do
+            var options = _runtimeSettings.GetEffectiveAutomation();
+            if (!options.AutoImportEnabled)
             {
-                await TryEnqueueImportAsync(stoppingToken);
+                _logger.LogInformation("Scheduled incremental import is disabled (waiting for runtime settings update).");
+                try
+                {
+                    await _runtimeSettings.WaitForChangeAsync(stoppingToken);
+                    isFirstLoop = false;
+                    continue;
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
             }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // Host is shutting down
+
+            var changeToken = _runtimeSettings.GetChangeToken();
+            using var loopCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, changeToken);
+            var loopToken = loopCts.Token;
+
+            var initialDelay = isFirstLoop
+                ? TimeSpan.FromSeconds(Math.Clamp(options.InitialDelaySeconds, 5, 3600))
+                : TimeSpan.FromSeconds(2);
+            var interval = TimeSpan.FromMinutes(Math.Clamp(options.ImportIntervalMinutes, 1, 1440));
+            isFirstLoop = false;
+
+            _logger.LogInformation("Scheduled incremental import enabled every {Minutes} minutes.", interval.TotalMinutes);
+
+            try
+            {
+                await Task.Delay(initialDelay, loopToken);
+
+                using var timer = new PeriodicTimer(interval);
+                do
+                {
+                    await TryEnqueueImportAsync(loopToken);
+                }
+                while (await timer.WaitForNextTickAsync(loopToken));
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (OperationCanceledException) when (changeToken.IsCancellationRequested)
+            {
+                _logger.LogInformation("Automation settings updated; rescheduling scheduled import loop.");
+            }
         }
     }
 

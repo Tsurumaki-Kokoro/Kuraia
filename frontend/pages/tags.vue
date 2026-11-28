@@ -6,7 +6,7 @@
       :description="t('tags.description')"
     >
       <template #actions>
-        <UButton :label="t('tags.glossary.importBtn')" icon="i-heroicons-arrow-up-tray" color="neutral" variant="outline" @click="openGlossaryUpload" />
+        <UButton to="/settings?tab=glossary" :label="t('tags.glossary.manageBtn')" icon="i-heroicons-book-open" color="neutral" variant="outline" />
         <UButton :label="t('tags.newTag')" icon="i-heroicons-plus" color="primary" @click="openCreate" />
       </template>
       <template #meta>
@@ -15,103 +15,43 @@
       </template>
     </PageHeader>
 
-    <Panel
-      :title="t('tags.glossary.title')"
-      :eyebrow="t('tags.glossary.eyebrow')"
-      :description="t('tags.glossary.description')"
+    <div
+      v-if="glossaryStatus"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs"
+      style="border-color: var(--app-border); background: var(--app-surface);"
     >
-      <template #actions>
-        <div class="flex flex-wrap items-center gap-2">
-          <UButton
-            :label="t('tags.glossary.exportCsv')"
-            icon="i-heroicons-arrow-down-tray"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            @click="exportUntranslated('csv')"
-          />
-          <UButton
-            :label="t('tags.glossary.exportJson')"
-            icon="i-heroicons-code-bracket"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            @click="exportUntranslated('json')"
-          />
-          <UButton
-            :label="t('tags.glossary.applyBtn')"
-            icon="i-heroicons-arrow-path"
-            color="primary"
-            variant="soft"
-            size="sm"
-            :loading="applyingGlossary"
-            @click="applyGlossary"
-          />
-        </div>
-      </template>
-
-      <div v-if="glossaryStatus" class="space-y-4">
-        <div class="grid gap-3 md:grid-cols-4">
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('tags.glossary.entriesLabel') }}</p>
-            <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
-              {{ glossaryStatus.totalLoadedEntries.toLocaleString() }}
-            </p>
-          </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('tags.glossary.filesLabel') }}</p>
-            <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
-              {{ glossaryStatus.files.length }}
-            </p>
-          </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('tags.glossary.coverageLabel') }}</p>
-            <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
-              {{ glossaryStatus.translatedTags }} / {{ glossaryStatus.totalTags }} ({{ coveragePercent }}%)
-            </p>
-          </div>
-          <div class="rounded-lg border px-4 py-3" style="border-color: var(--app-border); background: var(--app-surface-sub);">
-            <p class="flat-kicker text-[10px]">{{ t('tags.glossary.untranslatedLabel') }}</p>
-            <p class="mt-1 font-mono text-lg font-semibold tabular-nums" style="color: var(--app-ink);">
-              {{ glossaryStatus.untranslatedTags.toLocaleString() }}
-            </p>
-          </div>
-        </div>
-
-        <div v-if="glossaryStatus.files.length" class="space-y-2">
-          <p class="flat-kicker text-[10px]">{{ t('tags.glossary.loadedFilesTitle') }}</p>
-          <div class="grid gap-2 md:grid-cols-2">
-            <div
-              v-for="file in glossaryStatus.files"
-              :key="file.fileName"
-              class="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs"
-              style="border-color: var(--app-border); background: var(--app-surface-sub);"
-            >
-              <div class="min-w-0">
-                <p class="truncate font-mono font-medium" style="color: var(--app-ink);">{{ file.fileName }}</p>
-                <p class="mt-0.5" style="color: var(--app-muted);">
-                  {{ file.defaultLocale }} · {{ file.entryCount.toLocaleString() }} {{ t('tags.glossary.entriesUnit') }} · {{ formatFileSize(file.sizeBytes) }}
-                </p>
-              </div>
-              <UButton
-                icon="i-heroicons-trash"
-                color="error"
-                variant="ghost"
-                size="xs"
-                @click="deleteGlossaryFile(file.fileName)"
-              />
-            </div>
-          </div>
-        </div>
-        <p v-else class="text-xs" style="color: var(--app-muted);">
-          {{ t('tags.glossary.noFilesHint', { dir: glossaryStatus.directory || 'dictionaries/' }) }}
-        </p>
+      <div class="flex flex-wrap items-center gap-2" style="color: var(--app-ink-2);">
+        <UIcon name="i-heroicons-book-open" class="h-4 w-4 shrink-0" style="color: var(--app-accent);" />
+        <span class="font-semibold" style="color: var(--app-ink);">{{ t('tags.glossary.title') }}</span>
+        <span style="color: var(--app-muted);">
+          {{ t('tags.glossary.compactSummary', { entries: glossaryStatus.totalLoadedEntries.toLocaleString(), translated: glossaryStatus.translatedTags, total: glossaryStatus.totalTags, percent: coveragePercent }) }}
+        </span>
       </div>
-    </Panel>
+      <UButton
+        to="/settings?tab=glossary"
+        :label="t('tags.glossary.manageBtn')"
+        color="primary"
+        variant="ghost"
+        size="xs"
+        trailing-icon="i-heroicons-arrow-right"
+      />
+    </div>
 
     <Panel :title="t('tags.panelTitle')" :eyebrow="t('tags.panelEyebrow')" :description="t('tags.panelDesc')">
       <template #actions>
         <div class="flex flex-wrap items-center gap-2">
+          <div class="segmented-control">
+            <button
+              v-for="tab in sourceTabs"
+              :key="tab.value || 'all'"
+              type="button"
+              :class="selectedSourceTab === tab.value ? 'segmented-control-on' : ''"
+              @click="selectedSourceTab = tab.value; page = 1"
+            >
+              <UIcon v-if="tab.icon" :name="tab.icon" class="h-3.5 w-3.5" />
+              <span>{{ tab.label }}</span>
+            </button>
+          </div>
           <button
             type="button"
             class="quick-pill"
@@ -120,7 +60,7 @@
           >
             <span>{{ t('tags.untranslatedOnly') }}</span>
           </button>
-          <UInput v-model="search" :placeholder="t('tags.searchPlaceholder')" icon="i-heroicons-magnifying-glass" class="w-72" />
+          <UInput v-model="search" :placeholder="t('tags.searchPlaceholder')" icon="i-heroicons-magnifying-glass" class="w-64" />
         </div>
       </template>
 
@@ -159,10 +99,19 @@
                 class="font-medium hover:underline"
                 style="color: var(--app-ink);"
               >
-                {{ formatTagDisplayName(row.original, locale) }}
+                {{ formatTagDisplayName(row.original, locale, prefs.tagDisplayFormat) }}
               </NuxtLink>
-              <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]" style="color: var(--app-muted);">
+              <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]" style="color: var(--app-muted);">
                 <span>{{ row.original.category || t('tags.uncategorized') }}</span>
+                <span
+                  v-for="src in row.original.sourceBadges"
+                  :key="src.source"
+                  class="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold"
+                  :class="`tag-chip-${src.source}`"
+                >
+                  <UIcon :name="TAG_SOURCE_META[src.source].icon" class="h-2.5 w-2.5" />
+                  <span>{{ t(`tagSources.${src.source}`) }} · {{ src.count }}</span>
+                </span>
                 <UBadge
                   v-for="loc in row.original.localeBadges"
                   :key="loc"
@@ -229,44 +178,6 @@
       </template>
     </UModal>
 
-    <UModal v-model:open="glossaryUploadOpen" :title="t('tags.glossary.uploadModalTitle')" :description="t('tags.glossary.uploadModalDesc')">
-      <template #body>
-        <div class="space-y-4">
-          <UFormField :label="t('tags.glossary.fileInputLabel')" required>
-            <input
-              type="file"
-              accept=".csv,.json"
-              class="block w-full text-sm file:mr-3 file:rounded-md file:border file:px-3 file:py-1.5 file:text-xs file:font-medium"
-              @change="onGlossaryFileSelected"
-            >
-          </UFormField>
-          <UFormField :label="t('tags.glossary.defaultLocaleLabel')">
-            <USelect v-model="glossaryForm.defaultLocale" :items="localeSelectOptions" class="w-full" />
-          </UFormField>
-          <div class="space-y-2 text-xs" style="color: var(--app-ink-2);">
-            <label class="flex cursor-pointer items-center gap-2">
-              <input v-model="glossaryForm.applyImmediately" type="checkbox" class="rounded">
-              <span>{{ t('tags.glossary.applyImmediatelyOption') }}</span>
-            </label>
-            <label class="flex cursor-pointer items-center gap-2">
-              <input v-model="glossaryForm.overwriteExisting" type="checkbox" class="rounded">
-              <span>{{ t('tags.glossary.overwriteExistingOption') }}</span>
-            </label>
-            <label class="flex cursor-pointer items-center gap-2">
-              <input v-model="glossaryForm.overwriteManual" type="checkbox" class="rounded">
-              <span>{{ t('tags.glossary.overwriteManualOption') }}</span>
-            </label>
-          </div>
-        </div>
-      </template>
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <UButton :label="t('common.cancel')" color="neutral" variant="outline" @click="() => { glossaryUploadOpen = false }" />
-          <UButton :label="t('tags.glossary.uploadSubmitBtn')" color="primary" :loading="uploadingGlossary" :disabled="!glossaryForm.file" @click="uploadGlossary" />
-        </div>
-      </template>
-    </UModal>
-
     <UModal v-model:open="deleteOpen" :title="t('tags.deleteTitle')">
       <template #body>
         <p class="text-sm" style="color: var(--app-muted);">
@@ -290,53 +201,41 @@
 </template>
 
 <script setup lang="ts">
-import type { TagGlossaryApplyResultDto, TagGlossaryStatusDto, TagListItemDto } from '~/types/api'
-import { formatFileSize } from '~/utils/format'
+import type { TagGlossaryStatusDto, TagListItemDto } from '~/types/api'
+import { TAG_SOURCE_META, type TagSourceKey } from '~/composables/useTagDisplayPrefs'
 import { buildTagDisplayNamesJson, formatTagDisplayName, parseTagDisplayNames } from '~/utils/tagDisplay'
 
 const { t, locale } = useI18n()
+const { prefs } = useUserPrefs()
 const { get, post, put, del } = useApi()
 const toast = useToast()
 const page = ref(1)
 const pageSize = 20
 const search = ref('')
+const selectedSourceTab = ref<'' | TagSourceKey>('')
 const untranslatedOnly = ref(false)
 const formOpen = ref(false)
 const deleteOpen = ref(false)
-const glossaryUploadOpen = ref(false)
-const applyingGlossary = ref(false)
-const uploadingGlossary = ref(false)
 const editingTag = ref<TagListItemDto | null>(null)
 const deleteTarget = ref<TagListItemDto | null>(null)
 const glossaryStatus = ref<TagGlossaryStatusDto | null>(null)
 const form = reactive({ name: '', category: '', zhCN: '', ja: '', en: '', aliasesText: '' })
 const formError = ref('')
-const glossaryForm = reactive<{
-  file: File | null
-  defaultLocale: string
-  applyImmediately: boolean
-  overwriteExisting: boolean
-  overwriteManual: boolean
-}>({
-  file: null,
-  defaultLocale: 'zh-CN',
-  applyImmediately: true,
-  overwriteExisting: false,
-  overwriteManual: false,
-})
-
-const localeSelectOptions = [
-  { label: '简体中文 (zh-CN)', value: 'zh-CN' },
-  { label: '日本語 (ja)', value: 'ja' },
-  { label: 'English (en)', value: 'en' },
-]
 
 const { data: catData } = useLazyFetch<string[]>('/api/tags/categories')
 const categories = computed(() => catData.value ?? [])
 
+const sourceTabs = computed<Array<{ value: '' | TagSourceKey; label: string; icon?: string }>>(() => [
+  { value: '', label: t('tags.sourceTabs.all') },
+  { value: 'ai', label: t('tags.sourceTabs.ai'), icon: TAG_SOURCE_META.ai.icon },
+  { value: 'pixiv', label: t('tags.sourceTabs.pixiv'), icon: TAG_SOURCE_META.pixiv.icon },
+  { value: 'manual', label: t('tags.sourceTabs.manual'), icon: TAG_SOURCE_META.manual.icon },
+])
+
 const query = computed(() => {
   const q: Record<string, unknown> = { page: page.value, pageSize }
   if (search.value) q.search = search.value
+  if (selectedSourceTab.value) q.source = selectedSourceTab.value
   if (untranslatedOnly.value) q.untranslatedOnly = true
   return q
 })
@@ -357,9 +256,14 @@ const cols = computed(() => [
 
 const tableRows = computed(() => (data.value?.items ?? []).map(tag => {
   const parsed = parseTagDisplayNames(tag.displayNamesJson)
+  const sourceBadges: Array<{ source: TagSourceKey; count: number }> = []
+  if (tag.manualUsageCount > 0) sourceBadges.push({ source: 'manual', count: tag.manualUsageCount })
+  if (tag.pixivUsageCount > 0) sourceBadges.push({ source: 'pixiv', count: tag.pixivUsageCount })
+  if (tag.aiUsageCount > 0) sourceBadges.push({ source: 'ai', count: tag.aiUsageCount })
   return {
     ...tag,
     categoryLabel: tag.category || '—',
+    sourceBadges,
     localeBadges: Object.keys(parsed.locales),
     aliasCount: parsed.aliases.length,
   }
@@ -371,69 +275,6 @@ async function loadGlossaryStatus() {
   } catch {
     // Silent if offline
   }
-}
-
-function openGlossaryUpload() {
-  glossaryForm.file = null
-  glossaryUploadOpen.value = true
-}
-
-function onGlossaryFileSelected(event: Event) {
-  const input = event.target as HTMLInputElement
-  glossaryForm.file = input.files?.[0] ?? null
-}
-
-async function uploadGlossary() {
-  if (!glossaryForm.file) return
-  uploadingGlossary.value = true
-  try {
-    const fd = new FormData()
-    fd.append('file', glossaryForm.file)
-    fd.append('defaultLocale', glossaryForm.defaultLocale)
-    fd.append('applyImmediately', String(glossaryForm.applyImmediately))
-    fd.append('overwriteExisting', String(glossaryForm.overwriteExisting))
-    fd.append('overwriteManual', String(glossaryForm.overwriteManual))
-
-    const res = await post<TagGlossaryApplyResultDto>('/api/tags/glossary/upload', fd)
-    toast.add({
-      title: t('tags.glossary.appliedToast'),
-      description: t('tags.glossary.appliedSummary', { updated: res.tagsUpdated, entries: res.dictionaryEntries }),
-      color: 'success',
-    })
-    glossaryUploadOpen.value = false
-    await Promise.all([loadGlossaryStatus(), refresh()])
-  } finally {
-    uploadingGlossary.value = false
-  }
-}
-
-async function applyGlossary() {
-  applyingGlossary.value = true
-  try {
-    const res = await post<TagGlossaryApplyResultDto>('/api/tags/glossary/apply', {
-      overwriteExisting: false,
-      overwriteManual: false,
-    })
-    toast.add({
-      title: t('tags.glossary.appliedToast'),
-      description: t('tags.glossary.appliedSummary', { updated: res.tagsUpdated, entries: res.dictionaryEntries }),
-      color: 'success',
-    })
-    await Promise.all([loadGlossaryStatus(), refresh()])
-  } finally {
-    applyingGlossary.value = false
-  }
-}
-
-async function deleteGlossaryFile(fileName: string) {
-  await del(`/api/tags/glossary/files/${encodeURIComponent(fileName)}`)
-  toast.add({ title: t('tags.glossary.fileDeletedToast'), color: 'success' })
-  await loadGlossaryStatus()
-}
-
-function exportUntranslated(format: 'csv' | 'json') {
-  const targetLocale = locale.value.startsWith('ja') ? 'ja' : (locale.value.startsWith('en') ? 'en' : 'zh-CN')
-  window.open(`/api/tags/glossary/untranslated?locale=${encodeURIComponent(targetLocale)}&format=${format}`, '_blank')
 }
 
 function openCreate() {

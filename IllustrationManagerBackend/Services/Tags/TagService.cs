@@ -47,12 +47,35 @@ public class TagService : ITagService
             tags = tags.Where(t => t.DisplayNamesJson == null);
         }
 
+        var sourceFilter = query.Source?.Trim().ToLowerInvariant() switch
+        {
+            "ai" => "ai",
+            "pixiv" => "pixiv",
+            "manual" => "manual",
+            _ => null
+        };
+
+        if (sourceFilter is "ai" or "pixiv")
+        {
+            tags = tags.Where(t => t.IllustrationTags.Any(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == sourceFilter));
+        }
+        else if (sourceFilter == "manual")
+        {
+            tags = tags.Where(t =>
+                t.IllustrationTags.Any(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "manual") ||
+                (!t.IllustrationTags.Any(it => !it.IsRejected && !it.Illustration.IsDeleted) && t.Category != "pixiv"));
+        }
+
         var sortDirection = (query.SortDirection ?? "asc").ToLowerInvariant();
         tags = (query.SortBy ?? "name").ToLowerInvariant() switch
         {
-            "usagecount" => sortDirection == "asc"
-                ? tags.OrderBy(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted))
-                : tags.OrderByDescending(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted)),
+            "usagecount" => sourceFilter != null
+                ? (sortDirection == "asc"
+                    ? tags.OrderBy(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == sourceFilter))
+                    : tags.OrderByDescending(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == sourceFilter)))
+                : (sortDirection == "asc"
+                    ? tags.OrderBy(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted))
+                    : tags.OrderByDescending(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted))),
             "category" => sortDirection == "asc"
                 ? tags.OrderBy(t => t.Category).ThenBy(t => t.Name)
                 : tags.OrderByDescending(t => t.Category).ThenBy(t => t.Name),
@@ -77,7 +100,10 @@ public class TagService : ITagService
                 Name = t.Name,
                 Category = t.Category,
                 DisplayNamesJson = t.DisplayNamesJson,
-                UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted)
+                UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted),
+                AiUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "ai"),
+                PixivUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "pixiv"),
+                ManualUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "manual")
             })
             .ToListAsync(cancellationToken);
 
@@ -196,7 +222,10 @@ public class TagService : ITagService
                 Name = t.Name,
                 Category = t.Category,
                 DisplayNamesJson = t.DisplayNamesJson,
-                UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted)
+                UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted),
+                AiUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "ai"),
+                PixivUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "pixiv"),
+                ManualUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "manual")
             })
             .FirstOrDefaultAsync(cancellationToken);
     }

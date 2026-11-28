@@ -4,8 +4,8 @@ using IllustrationManagerBackend.Application.Pixiv;
 using IllustrationManagerBackend.Configuration;
 using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Pixiv;
+using IllustrationManagerBackend.Services.Settings;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using PixivApi;
 
 namespace IllustrationManagerBackend.Controllers;
@@ -20,21 +20,23 @@ public class PixivController : ControllerBase
     private readonly IPixivTokenStore _tokenStore;
     private readonly PixivAuthClient _authClient;
     private readonly IBackgroundJobService _jobService;
-    private readonly PixivOptions _options;
+    private readonly IRuntimeSettingsService _runtimeSettings;
 
     public PixivController(
         IPixivSyncService pixivSyncService,
         IPixivTokenStore tokenStore,
         PixivAuthClient authClient,
         IBackgroundJobService jobService,
-        IOptions<PixivOptions> options)
+        IRuntimeSettingsService runtimeSettings)
     {
         _pixivSyncService = pixivSyncService;
         _tokenStore = tokenStore;
         _authClient = authClient;
         _jobService = jobService;
-        _options = options.Value;
+        _runtimeSettings = runtimeSettings;
     }
+
+    private PixivOptions _options => _runtimeSettings.GetEffectivePixiv();
 
     [HttpGet("status")]
     public async Task<ActionResult<PixivStatusDto>> GetStatus(CancellationToken cancellationToken = default)

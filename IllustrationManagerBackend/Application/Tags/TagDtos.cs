@@ -10,6 +10,9 @@ public class TagListItemDto
     public string? Category { get; set; }
     public string? DisplayNamesJson { get; set; }
     public int UsageCount { get; set; }
+    public int AiUsageCount { get; set; }
+    public int PixivUsageCount { get; set; }
+    public int ManualUsageCount { get; set; }
 }
 
 public class TagQueryParameters
@@ -18,6 +21,7 @@ public class TagQueryParameters
     public int PageSize { get; set; } = 20;
     public string? Search { get; set; }
     public string? Category { get; set; }
+    public string? Source { get; set; } // "ai" | "pixiv" | "manual"
     public bool? UntranslatedOnly { get; set; }
     public string? SortBy { get; set; } = "name";
     public string? SortDirection { get; set; } = "asc";

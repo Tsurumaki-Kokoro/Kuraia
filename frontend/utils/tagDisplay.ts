@@ -90,11 +90,14 @@ export function buildTagDisplayNamesJson(input: {
   return JSON.stringify(output)
 }
 
+export type TagDisplayFormat = 'bilingual' | 'translated' | 'original'
+
 export function formatTagDisplayName(
   tag: { name: string; displayNamesJson?: string },
   locale: string,
+  format: TagDisplayFormat = 'bilingual',
 ): string {
-  if (!tag.displayNamesJson) {
+  if (format === 'original' || !tag.displayNamesJson) {
     return tag.name
   }
 
@@ -110,8 +113,17 @@ export function formatTagDisplayName(
     translated = parsed.locales.en
   }
 
-  if (translated && translated.trim().toLowerCase() !== tag.name.trim().toLowerCase()) {
-    return `${translated.trim()} (${tag.name})`
+  const cleanTranslated = translated?.trim()
+  if (!cleanTranslated) {
+    return tag.name
+  }
+
+  if (format === 'translated') {
+    return cleanTranslated
+  }
+
+  if (cleanTranslated.toLowerCase() !== tag.name.trim().toLowerCase()) {
+    return `${cleanTranslated} (${tag.name})`
   }
 
   return tag.name

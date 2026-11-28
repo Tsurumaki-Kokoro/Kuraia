@@ -146,20 +146,62 @@
           />
         </template>
 
-        <div class="flex flex-wrap gap-2">
-          <UBadge
-            v-for="tag in illustration.tags"
-            :key="tag.id"
-            :label="formatTagChipLabel(tag)"
-            size="md"
-            :color="tag.source === 'ai' ? 'info' : (tag.source === 'pixiv' ? 'primary' : 'neutral')"
-            variant="soft"
+        <div class="space-y-3">
+          <div v-if="illustration.tags.length" class="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5" style="border-color: var(--app-border);">
+            <CommonTagSourceSwitcher :counts="tagCountsBySource" compact />
+            <button
+              v-if="!allSourcesVisible"
+              type="button"
+              class="text-xs font-medium hover:underline"
+              style="color: var(--app-accent);"
+              @click="showAllSources"
+            >
+              {{ t('tagSources.showAll') }}
+            </button>
+          </div>
+
+          <div v-if="groupedTags.length" class="space-y-3">
+            <div
+              v-for="group in groupedTags"
+              :key="group.source"
+              class="space-y-1.5"
+            >
+              <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider" style="color: var(--app-muted);">
+                <UIcon :name="TAG_SOURCE_META[group.source].icon" class="h-3.5 w-3.5" />
+                <span>{{ t(`tagSources.${group.source}Full`) }}</span>
+                <span class="font-mono text-[10px]">({{ group.tags.length }})</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="tag in group.tags"
+                  :key="tag.id"
+                  class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium"
+                  :class="`tag-chip-${group.source}`"
+                >
+                  <NuxtLink
+                    :to="{ path: '/illustrations', query: { tagIds: [tag.id] } }"
+                    class="hover:underline"
+                    :title="t('quickView.filterByTag')"
+                  >
+                    {{ formatTagChipLabel(tag) }}
+                  </NuxtLink>
+                  <UIcon name="i-heroicons-x-mark" class="h-3 w-3 cursor-pointer opacity-70 hover:opacity-100" @click="removeTag(tag.id)" />
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div
+            v-else-if="illustration.tags.length"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+            style="border-color: var(--app-border); background: var(--app-surface-sub); color: var(--app-muted);"
           >
-            <template #trailing>
-              <UIcon name="i-heroicons-x-mark" class="h-3 w-3 cursor-pointer" @click="removeTag(tag.id)" />
-            </template>
-          </UBadge>
-          <span v-if="!illustration.tags.length" class="text-sm" style="color: var(--app-muted);">{{ t('detail.noTags') }}</span>
+            <span>{{ t('tagSources.hiddenNotice', { count: illustration.tags.length }) }}</span>
+            <button type="button" class="font-semibold hover:underline" style="color: var(--app-accent);" @click="showAllSources">
+              {{ t('tagSources.showAll') }}
+            </button>
+          </div>
+          <span v-else class="text-sm" style="color: var(--app-muted);">{{ t('detail.noTags') }}</span>
         </div>
       </Panel>
 
@@ -348,6 +390,7 @@
 
 <script setup lang="ts">
 import type { BindPixivResultDto, IllustrationDetailDto, TagListItemDto, AuthorListItemDto, PagedResult } from '~/types/api'
+import { TAG_SOURCE_META } from '~/composables/useTagDisplayPrefs'
 import { formatDate, formatDateShort, formatFileSize } from '~/utils/format'
 import { formatTagDisplayName, stripHtmlCaption } from '~/utils/tagDisplay'
 
@@ -503,6 +546,16 @@ const pixivBinding = ref(false)
 const pixivBindInput = ref('')
 const brokenAvatars = reactive<Record<string, boolean>>({})
 const { refreshActiveJobs } = useActiveJobs()
+const { allSourcesVisible, showAllSources, countTagsBySource, groupTagsBySource } = useTagDisplayPrefs()
+const { prefs } = useUserPrefs()
+
+const thresholdFilteredTags = computed(() =>
+  (illustration.value?.tags ?? []).filter(tag =>
+    tag.source !== 'ai' || typeof tag.confidence !== 'number' || tag.confidence >= prefs.value.minAiConfidence,
+  ),
+)
+const tagCountsBySource = computed(() => countTagsBySource(illustration.value?.tags))
+const groupedTags = computed(() => groupTagsBySource(thresholdFilteredTags.value))
 
 const pixivSource = computed(() =>
   illustration.value?.externalSources?.find(s => s.platform === 'pixiv') ?? null,
@@ -516,9 +569,9 @@ watch(pixivSource, (src) => {
 }, { immediate: true })
 
 function formatTagChipLabel(tag: { name: string; category?: string; source?: string; confidence?: number; displayNamesJson?: string }) {
-  const displayName = formatTagDisplayName(tag, locale.value)
+  const displayName = formatTagDisplayName(tag, locale.value, prefs.value.tagDisplayFormat)
   const base = tag.category ? `${displayName} · ${tag.category}` : displayName
-  if (tag.source === 'ai' && typeof tag.confidence === 'number') {
+  if (prefs.value.showAiConfidence && tag.source === 'ai' && typeof tag.confidence === 'number') {
     return `${base} (${Math.round(tag.confidence * 100)}%)`
   }
   return base

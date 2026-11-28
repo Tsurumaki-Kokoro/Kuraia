@@ -24,6 +24,7 @@ public class TagsController : ControllerBase
         [FromQuery] int pageSize = 20,
         [FromQuery] string? search = null,
         [FromQuery] string? category = null,
+        [FromQuery] string? source = null,
         [FromQuery] bool? untranslatedOnly = null,
         [FromQuery] string? sortBy = null,
         [FromQuery] string? sortDirection = null,
@@ -35,6 +36,7 @@ public class TagsController : ControllerBase
             PageSize = pageSize,
             Search = search,
             Category = category,
+            Source = source,
             UntranslatedOnly = untranslatedOnly,
             SortBy = sortBy,
             SortDirection = sortDirection
