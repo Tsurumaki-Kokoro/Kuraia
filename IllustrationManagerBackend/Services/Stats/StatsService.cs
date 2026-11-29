@@ -18,11 +18,15 @@ public class StatsService : IStatsService
         var activeFiles = _dbContext.IllustrationFiles
             .Where(f => !f.Illustration.IsDeleted);
 
-        var duplicateGroups = await activeFiles
-            .GroupBy(f => f.Checksum)
-            .Where(g => g.Count() > 1)
-            .Select(g => new { Count = g.Count() })
-            .ToListAsync(cancellationToken);
+        var dupStats = await _dbContext.DuplicateGroupSnapshots
+            .AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Groups = g.Count(),
+                Files = g.Sum(x => (long)x.FileCount)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
 
         var basicCounts = new BasicCountsDto
         {
@@ -36,8 +40,8 @@ public class StatsService : IStatsService
                 .LongCountAsync(i => !i.IsDeleted && !i.IllustrationTags.Any(it => !it.IsRejected), cancellationToken),
             UnattributedCount = await _dbContext.Illustrations
                 .LongCountAsync(i => !i.IsDeleted && !i.IllustrationAuthors.Any(), cancellationToken),
-            DuplicateGroupCount = duplicateGroups.Count,
-            DuplicateFileCount = duplicateGroups.Sum(g => (long)g.Count)
+            DuplicateGroupCount = dupStats?.Groups ?? 0,
+            DuplicateFileCount = dupStats?.Files ?? 0
         };
 
         var activeTagLinks = _dbContext.IllustrationTags
@@ -170,7 +174,7 @@ public class StatsService : IStatsService
                 AvgWidth = g.Average(f => (double)f.Width),
                 AvgHeight = g.Average(f => (double)f.Height)
             })
-            .FirstOrDefaultAsync(cancellationToken);
+            .SingleOrDefaultAsync(cancellationToken);
 
         return new StatsDto
         {

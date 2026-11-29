@@ -25,6 +25,7 @@ public class AppDbContext : DbContext
     public DbSet<LibraryInitializationRun> LibraryInitializationRuns => Set<LibraryInitializationRun>();
     public DbSet<LibraryInitializationItem> LibraryInitializationItems => Set<LibraryInitializationItem>();
     public DbSet<ManagedStorageRoot> ManagedStorageRoots => Set<ManagedStorageRoot>();
+    public DbSet<DuplicateGroupSnapshot> DuplicateGroupSnapshots => Set<DuplicateGroupSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -255,6 +256,19 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<ManagedStorageRoot>()
             .HasIndex(r => r.CreatedAt);
+
+        modelBuilder.Entity<DuplicateGroupSnapshot>()
+            .HasKey(d => d.Checksum);
+
+        modelBuilder.Entity<DuplicateGroupSnapshot>()
+            .Property(d => d.Checksum)
+            .HasMaxLength(128);
+
+        modelBuilder.Entity<DuplicateGroupSnapshot>()
+            .HasIndex(d => new { d.FileCount, d.TotalSizeBytes });
+
+        modelBuilder.Entity<DuplicateGroupSnapshot>()
+            .HasIndex(d => new { d.ReclaimableBytes, d.FileCount });
 
         modelBuilder.Entity<LibraryInitializationItem>()
             .Property(i => i.Track)

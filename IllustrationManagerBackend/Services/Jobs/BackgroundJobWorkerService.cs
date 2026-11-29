@@ -4,6 +4,7 @@ using IllustrationManagerBackend.Application.Jobs;
 using IllustrationManagerBackend.Application.Pixiv;
 using IllustrationManagerBackend.Application.Tagging;
 using IllustrationManagerBackend.Infrastructure.Persistence;
+using IllustrationManagerBackend.Services.Duplicates;
 using IllustrationManagerBackend.Services.Initialization;
 using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Pixiv;
@@ -186,6 +187,27 @@ public sealed class BackgroundJobWorkerService : BackgroundService
                     break;
                 }
 
+                case BackgroundJobTypes.DuplicateScan:
+                {
+                    var duplicateService = scope.ServiceProvider.GetRequiredService<IDuplicateService>();
+                    var result = await duplicateService.RebuildSnapshotsAsync(reporter, jobCts.Token);
+
+                    await CompleteJobAsync(
+                        db,
+                        jobId,
+                        BackgroundJobStatuses.Completed,
+                        result.GroupsFound,
+                        result.GroupsFound,
+                        result.GroupsFound,
+                        0,
+                        0,
+                        JsonSerializer.Serialize(result, JsonOptions),
+                        null,
+                        null,
+                        stoppingToken);
+                    break;
+                }
+
                 case BackgroundJobTypes.PixaiTag:
                 {
                     var taggingService = scope.ServiceProvider.GetRequiredService<IAutoTaggingService>();
@@ -289,8 +311,25 @@ public sealed class BackgroundJobWorkerService : BackgroundService
             return;
         }
 
-        var pathResolver = serviceProvider.GetRequiredService<IStoragePathResolver>();
         var jobService = serviceProvider.GetRequiredService<IBackgroundJobService>();
+
+        if (result.NewFiles + result.UpdatedFiles > 0)
+        {
+            try
+            {
+                await jobService.EnqueueAsync(BackgroundJobTypes.DuplicateScan, null, cancellationToken);
+            }
+            catch (InvalidOperationException)
+            {
+                // Duplicate scan already queued/running; ignore.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Failed to enqueue post-import duplicate scan job.");
+            }
+        }
+
+        var pathResolver = serviceProvider.GetRequiredService<IStoragePathResolver>();
         var rootsByName = pathResolver.GetConfiguredRoots()
             .ToDictionary(r => r.Name, r => r, StringComparer.OrdinalIgnoreCase);
 

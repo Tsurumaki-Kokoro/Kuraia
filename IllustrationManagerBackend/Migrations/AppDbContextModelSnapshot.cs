@@ -174,6 +174,33 @@ namespace IllustrationManagerBackend.Migrations
                     b.ToTable("BackgroundJobs");
                 });
 
+            modelBuilder.Entity("IllustrationManagerBackend.Domain.DuplicateGroupSnapshot", b =>
+                {
+                    b.Property<string>("Checksum")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("FileCount")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("ReclaimableBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("TotalSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Checksum");
+
+                    b.HasIndex("FileCount", "TotalSizeBytes");
+
+                    b.HasIndex("ReclaimableBytes", "FileCount");
+
+                    b.ToTable("DuplicateGroupSnapshots");
+                });
+
             modelBuilder.Entity("IllustrationManagerBackend.Domain.Illustration", b =>
                 {
                     b.Property<Guid>("Id")

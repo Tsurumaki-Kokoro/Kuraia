@@ -37,6 +37,34 @@ public class ResolveDuplicatesRequest
     public bool DeletePhysicalFiles { get; set; } = false;
 }
 
+public class DuplicateQueryParameters
+{
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+    public string SortBy { get; set; } = "count";
+}
+
+public class DuplicatePageResponseDto
+{
+    public int Page { get; set; }
+    public int PageSize { get; set; }
+    public int TotalPages { get; set; }
+    public int TotalGroups { get; set; }
+    public long TotalRedundantFiles { get; set; }
+    public long TotalReclaimableBytes { get; set; }
+    public DateTimeOffset? LastScannedAt { get; set; }
+    public bool IsScanning { get; set; }
+    public List<DuplicateGroupDto> Items { get; set; } = new();
+}
+
+public class DuplicateScanResultDto
+{
+    public int GroupsFound { get; set; }
+    public long RedundantFiles { get; set; }
+    public long ReclaimableBytes { get; set; }
+    public DateTimeOffset ScannedAt { get; set; }
+}
+
 public class ResolveDuplicatesResultDto
 {
     public int GroupsProcessed { get; set; }

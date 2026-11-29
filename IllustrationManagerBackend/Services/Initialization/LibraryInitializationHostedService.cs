@@ -473,6 +473,20 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             {
                 await EnableDailyAutomationAsync(serviceProvider, run, cancellationToken);
             }
+
+            try
+            {
+                await jobService.EnqueueAsync(BackgroundJobTypes.DuplicateScan, null, cancellationToken);
+                _logger.LogInformation("Enqueued background duplicate snapshot scan after initialization run {RunId}.", run.Id);
+            }
+            catch (InvalidOperationException)
+            {
+                // Duplicate scan already queued or running.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to enqueue post-initialization duplicate scan.");
+            }
             return;
         }
 

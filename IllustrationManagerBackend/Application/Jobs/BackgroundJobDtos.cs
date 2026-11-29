@@ -4,12 +4,13 @@ public static class BackgroundJobTypes
 {
     public const string Import = "import";
     public const string MissingScan = "missing-scan";
+    public const string DuplicateScan = "duplicate-scan";
     public const string PixaiTag = "pixai-tag";
     public const string PixivSync = "pixiv-sync";
 
     public static bool IsValid(string? jobType)
     {
-        return jobType is Import or MissingScan or PixaiTag or PixivSync;
+        return jobType is Import or MissingScan or DuplicateScan or PixaiTag or PixivSync;
     }
 }
 

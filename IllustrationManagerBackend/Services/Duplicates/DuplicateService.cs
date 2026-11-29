@@ -1,6 +1,9 @@
+using System.Text.Json;
 using IllustrationManagerBackend.Application.Duplicates;
+using IllustrationManagerBackend.Application.Jobs;
 using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
+using IllustrationManagerBackend.Services.Jobs;
 using IllustrationManagerBackend.Services.Paths;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,6 +11,10 @@ namespace IllustrationManagerBackend.Services.Duplicates;
 
 public class DuplicateService : IDuplicateService
 {
+    private const string DuplicateScanMetaKey = "duplicate-scan-meta";
+    private const int SnapshotBatchSize = 1000;
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     private static readonly HashSet<string> ValidStrategies = new(StringComparer.OrdinalIgnoreCase)
     {
         "earliest",
@@ -28,22 +35,110 @@ public class DuplicateService : IDuplicateService
         _storagePathResolver = storagePathResolver;
     }
 
-    public async Task<List<DuplicateGroupDto>> GetDuplicateGroupsAsync(CancellationToken cancellationToken = default)
+    public async Task<DuplicatePageResponseDto> GetDuplicateGroupsPageAsync(
+        DuplicateQueryParameters query,
+        CancellationToken cancellationToken = default)
     {
-        var duplicateChecksums = await _dbContext.IllustrationFiles
-            .Where(f => !f.Illustration.IsDeleted)
-            .GroupBy(f => f.Checksum)
-            .Where(g => g.Count() > 1)
-            .OrderByDescending(g => g.Count())
-            .Select(g => g.Key)
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 50);
+        var sortBy = string.Equals(query.SortBy, "reclaimable", StringComparison.OrdinalIgnoreCase)
+            ? "reclaimable"
+            : "count";
+
+        var isScanning = await _dbContext.BackgroundJobs
+            .AsNoTracking()
+            .AnyAsync(j =>
+                j.JobType == BackgroundJobTypes.DuplicateScan &&
+                (j.Status == BackgroundJobStatuses.Queued || j.Status == BackgroundJobStatuses.Running),
+                cancellationToken);
+
+        DateTimeOffset? lastScannedAt = null;
+        var metaJson = await _dbContext.AppSettings
+            .AsNoTracking()
+            .Where(s => s.Key == DuplicateScanMetaKey)
+            .Select(s => s.ValueJson)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(metaJson))
+        {
+            try
+            {
+                var meta = JsonSerializer.Deserialize<DuplicateScanResultDto>(metaJson, JsonOptions);
+                lastScannedAt = meta?.ScannedAt;
+            }
+            catch
+            {
+                // Ignore malformed metadata JSON.
+            }
+        }
+
+        var summary = await _dbContext.DuplicateGroupSnapshots
+            .AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                TotalGroups = g.Count(),
+                TotalRedundantFiles = g.Sum(x => (long)(x.FileCount - 1)),
+                TotalReclaimableBytes = g.Sum(x => x.ReclaimableBytes)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var totalGroups = summary?.TotalGroups ?? 0;
+        var totalPages = totalGroups == 0 ? 0 : (int)Math.Ceiling(totalGroups / (double)pageSize);
+
+        if (totalGroups == 0)
+        {
+            return new DuplicatePageResponseDto
+            {
+                Page = page,
+                PageSize = pageSize,
+                TotalPages = 0,
+                TotalGroups = 0,
+                TotalRedundantFiles = 0,
+                TotalReclaimableBytes = 0,
+                LastScannedAt = lastScannedAt,
+                IsScanning = isScanning,
+                Items = new List<DuplicateGroupDto>()
+            };
+        }
+
+        var orderedSnapshots = sortBy == "reclaimable"
+            ? _dbContext.DuplicateGroupSnapshots
+                .AsNoTracking()
+                .OrderByDescending(d => d.ReclaimableBytes)
+                .ThenByDescending(d => d.FileCount)
+                .ThenBy(d => d.Checksum)
+            : _dbContext.DuplicateGroupSnapshots
+                .AsNoTracking()
+                .OrderByDescending(d => d.FileCount)
+                .ThenByDescending(d => d.TotalSizeBytes)
+                .ThenBy(d => d.Checksum);
+
+        var pageSnapshots = await orderedSnapshots
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync(cancellationToken);
 
-        if (duplicateChecksums.Count == 0)
-            return new List<DuplicateGroupDto>();
+        var pageChecksums = pageSnapshots.Select(s => s.Checksum).ToList();
+        if (pageChecksums.Count == 0)
+        {
+            return new DuplicatePageResponseDto
+            {
+                Page = page,
+                PageSize = pageSize,
+                TotalPages = totalPages,
+                TotalGroups = totalGroups,
+                TotalRedundantFiles = summary?.TotalRedundantFiles ?? 0,
+                TotalReclaimableBytes = summary?.TotalReclaimableBytes ?? 0,
+                LastScannedAt = lastScannedAt,
+                IsScanning = isScanning,
+                Items = new List<DuplicateGroupDto>()
+            };
+        }
 
         var files = await _dbContext.IllustrationFiles
             .AsNoTracking()
-            .Where(f => !f.Illustration.IsDeleted && duplicateChecksums.Contains(f.Checksum))
+            .Where(f => !f.Illustration.IsDeleted && pageChecksums.Contains(f.Checksum))
             .Select(f => new
             {
                 f.Id,
@@ -63,14 +158,23 @@ public class DuplicateService : IDuplicateService
             })
             .ToListAsync(cancellationToken);
 
-        var groups = files
-            .GroupBy(f => f.Checksum)
-            .Select(g => new DuplicateGroupDto
+        var filesByChecksum = files.GroupBy(f => f.Checksum)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+        var items = new List<DuplicateGroupDto>(pageSnapshots.Count);
+        foreach (var snap in pageSnapshots)
+        {
+            if (!filesByChecksum.TryGetValue(snap.Checksum, out var groupFiles) || groupFiles.Count <= 1)
             {
-                Checksum = g.Key,
-                Count = g.Count(),
-                TotalSizeBytes = g.Sum(f => f.FileSizeBytes),
-                Files = g
+                continue;
+            }
+
+            items.Add(new DuplicateGroupDto
+            {
+                Checksum = snap.Checksum,
+                Count = groupFiles.Count,
+                TotalSizeBytes = groupFiles.Sum(f => f.FileSizeBytes),
+                Files = groupFiles
                     .OrderBy(f => f.IsMissing)
                     .ThenBy(f => f.LastModified)
                     .ThenBy(f => f.FilePath, StringComparer.OrdinalIgnoreCase)
@@ -90,12 +194,191 @@ public class DuplicateService : IDuplicateService
                         Source = !string.IsNullOrWhiteSpace(f.RootName) ? f.RootName : f.Source
                     })
                     .ToList()
+            });
+        }
+
+        return new DuplicatePageResponseDto
+        {
+            Page = page,
+            PageSize = pageSize,
+            TotalPages = totalPages,
+            TotalGroups = totalGroups,
+            TotalRedundantFiles = summary?.TotalRedundantFiles ?? 0,
+            TotalReclaimableBytes = summary?.TotalReclaimableBytes ?? 0,
+            LastScannedAt = lastScannedAt,
+            IsScanning = isScanning,
+            Items = items
+        };
+    }
+
+    public async Task<DuplicateScanResultDto> RebuildSnapshotsAsync(
+        IJobProgressReporter? progressReporter = null,
+        CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        if (progressReporter != null)
+        {
+            await progressReporter.ReportAsync(new JobProgressSnapshot(0, 0, 0, 0, 0, "Grouping checksums"), force: true, cancellationToken);
+        }
+
+        var rawGroups = await _dbContext.IllustrationFiles
+            .AsNoTracking()
+            .Where(f => !f.Illustration.IsDeleted && f.Checksum != "")
+            .GroupBy(f => f.Checksum)
+            .Where(g => g.Count() > 1)
+            .Select(g => new
+            {
+                Checksum = g.Key,
+                FileCount = g.Count(),
+                TotalSizeBytes = g.Sum(x => x.FileSizeBytes),
+                MinSizeBytes = g.Min(x => x.FileSizeBytes)
             })
-            .OrderByDescending(g => g.Count)
-            .ThenByDescending(g => g.TotalSizeBytes)
+            .ToListAsync(cancellationToken);
+
+        await _dbContext.DuplicateGroupSnapshots.ExecuteDeleteAsync(cancellationToken);
+
+        var totalGroups = rawGroups.Count;
+        long totalRedundant = 0;
+        long totalReclaimable = 0;
+
+        var previousAutoDetect = _dbContext.ChangeTracker.AutoDetectChangesEnabled;
+        _dbContext.ChangeTracker.AutoDetectChangesEnabled = false;
+        try
+        {
+            var batch = new List<DuplicateGroupSnapshot>(SnapshotBatchSize);
+            for (var i = 0; i < rawGroups.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var g = rawGroups[i];
+                var reclaimable = Math.Max(0L, g.TotalSizeBytes - g.MinSizeBytes);
+                totalRedundant += Math.Max(0, g.FileCount - 1);
+                totalReclaimable += reclaimable;
+
+                batch.Add(new DuplicateGroupSnapshot
+                {
+                    Checksum = g.Checksum,
+                    FileCount = g.FileCount,
+                    TotalSizeBytes = g.TotalSizeBytes,
+                    ReclaimableBytes = reclaimable,
+                    UpdatedAt = now
+                });
+
+                if (batch.Count >= SnapshotBatchSize)
+                {
+                    await _dbContext.DuplicateGroupSnapshots.AddRangeAsync(batch, cancellationToken);
+                    await _dbContext.SaveChangesAsync(cancellationToken);
+                    _dbContext.ChangeTracker.Clear();
+                    batch.Clear();
+
+                    if (progressReporter != null)
+                    {
+                        await progressReporter.ReportAsync(
+                            new JobProgressSnapshot(totalGroups, i + 1, i + 1, 0, 0, null),
+                            force: false,
+                            cancellationToken);
+                    }
+                }
+            }
+
+            if (batch.Count > 0)
+            {
+                await _dbContext.DuplicateGroupSnapshots.AddRangeAsync(batch, cancellationToken);
+                await _dbContext.SaveChangesAsync(cancellationToken);
+                _dbContext.ChangeTracker.Clear();
+            }
+        }
+        finally
+        {
+            _dbContext.ChangeTracker.AutoDetectChangesEnabled = previousAutoDetect;
+        }
+
+        var result = new DuplicateScanResultDto
+        {
+            GroupsFound = totalGroups,
+            RedundantFiles = totalRedundant,
+            ReclaimableBytes = totalReclaimable,
+            ScannedAt = now
+        };
+
+        var metaJson = JsonSerializer.Serialize(result, JsonOptions);
+        var setting = await _dbContext.AppSettings.FirstOrDefaultAsync(s => s.Key == DuplicateScanMetaKey, cancellationToken);
+        if (setting == null)
+        {
+            _dbContext.AppSettings.Add(new AppSetting
+            {
+                Key = DuplicateScanMetaKey,
+                ValueJson = metaJson,
+                UpdatedAt = now
+            });
+        }
+        else
+        {
+            setting.ValueJson = metaJson;
+            setting.UpdatedAt = now;
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        if (progressReporter != null)
+        {
+            await progressReporter.ReportAsync(
+                new JobProgressSnapshot(totalGroups, totalGroups, totalGroups, 0, 0, null),
+                force: true,
+                cancellationToken);
+        }
+
+        return result;
+    }
+
+    public async Task RefreshChecksumsAsync(
+        IEnumerable<string> checksums,
+        CancellationToken cancellationToken = default)
+    {
+        var targetList = checksums
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c.Trim())
+            .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        return groups;
+        if (targetList.Count == 0)
+        {
+            return;
+        }
+
+        await _dbContext.DuplicateGroupSnapshots
+            .Where(d => targetList.Contains(d.Checksum))
+            .ExecuteDeleteAsync(cancellationToken);
+
+        var updated = await _dbContext.IllustrationFiles
+            .AsNoTracking()
+            .Where(f => !f.Illustration.IsDeleted && targetList.Contains(f.Checksum))
+            .GroupBy(f => f.Checksum)
+            .Where(g => g.Count() > 1)
+            .Select(g => new
+            {
+                Checksum = g.Key,
+                FileCount = g.Count(),
+                TotalSizeBytes = g.Sum(x => x.FileSizeBytes),
+                MinSizeBytes = g.Min(x => x.FileSizeBytes)
+            })
+            .ToListAsync(cancellationToken);
+
+        if (updated.Count > 0)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var entities = updated.Select(g => new DuplicateGroupSnapshot
+            {
+                Checksum = g.Checksum,
+                FileCount = g.FileCount,
+                TotalSizeBytes = g.TotalSizeBytes,
+                ReclaimableBytes = Math.Max(0L, g.TotalSizeBytes - g.MinSizeBytes),
+                UpdatedAt = now
+            }).ToList();
+
+            await _dbContext.DuplicateGroupSnapshots.AddRangeAsync(entities, cancellationToken);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
     }
 
     public async Task<ResolveDuplicatesResultDto> ResolveDuplicatesAsync(
@@ -352,6 +635,7 @@ public class DuplicateService : IDuplicateService
             }
         }
 
+        await RefreshChecksumsAsync(duplicateChecksums, cancellationToken);
         return result;
     }
 
