@@ -1,5 +1,16 @@
 namespace Kuraia.Backend.Application.Tagging;
 
+public sealed class AutoTaggerNodeStatusDto
+{
+    public string BaseUrl { get; set; } = string.Empty;
+    public bool IsPrimary { get; set; }
+    public bool IsReady { get; set; }
+    public string? Reason { get; set; }
+    public string? ModelVersion { get; set; }
+    public string ExecutionProvider { get; set; } = string.Empty;
+    public int? LatencyMs { get; set; }
+}
+
 public sealed class AutoTaggingStatusDto
 {
     public bool Enabled { get; set; }
@@ -15,6 +26,8 @@ public sealed class AutoTaggingStatusDto
     public long ActiveIllustrations { get; set; }
     public long PendingAutoTagCount { get; set; }
     public long UntaggedCount { get; set; }
+
+    public List<AutoTaggerNodeStatusDto> Nodes { get; set; } = new();
 
     public bool ExternalLlmEnabled { get; set; }
     public string ExternalLlmProtocol { get; set; } = "openai";

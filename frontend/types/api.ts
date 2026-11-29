@@ -662,6 +662,16 @@ export interface BackgroundJobDto {
 }
 
 // ---- Auto-Tagging ----
+export interface AutoTaggerNodeStatusDto {
+  baseUrl: string
+  isPrimary: boolean
+  isReady: boolean
+  reason?: string | null
+  modelVersion?: string | null
+  executionProvider: string
+  latencyMs?: number | null
+}
+
 export interface AutoTaggingStatusDto {
   enabled: boolean
   providerName: string
@@ -675,6 +685,7 @@ export interface AutoTaggingStatusDto {
   activeIllustrations: number
   pendingAutoTagCount: number
   untaggedCount: number
+  nodes?: AutoTaggerNodeStatusDto[]
   externalLlmEnabled: boolean
   externalLlmProtocol: string
   externalLlmBaseUrl?: string
@@ -824,12 +835,19 @@ export interface ExternalLlmSettingsDto {
   timeoutSeconds: number
 }
 
+export interface HttpTaggerSettingsDto {
+  baseUrl: string
+  additionalEndpoints: string[]
+  timeoutSeconds: number
+}
+
 export interface AutoTaggingSettingsDto {
   enabled: boolean
   defaultProvider: string
   maxTagsPerIllustration: number
   unloadAfterJob: boolean
   categoryThresholds: Record<string, number>
+  httpTagger?: HttpTaggerSettingsDto
   externalLlm: ExternalLlmSettingsDto
 }
 

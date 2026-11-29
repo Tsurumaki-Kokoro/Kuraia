@@ -40,7 +40,15 @@ public class AutoTaggingSettingsDto
     public int MaxTagsPerIllustration { get; set; } = 60;
     public bool UnloadAfterJob { get; set; } = true;
     public Dictionary<string, float> CategoryThresholds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public HttpTaggerSettingsDto HttpTagger { get; set; } = new();
     public ExternalLlmSettingsDto ExternalLlm { get; set; } = new();
+}
+
+public class HttpTaggerSettingsDto
+{
+    public string BaseUrl { get; set; } = "http://localhost:8000";
+    public List<string> AdditionalEndpoints { get; set; } = new();
+    public int TimeoutSeconds { get; set; } = 120;
 }
 
 public class ExternalLlmSettingsDto

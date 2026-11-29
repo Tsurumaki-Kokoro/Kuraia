@@ -46,6 +46,105 @@
       </div>
     </Panel>
 
+    <Panel :title="t('settings.tagging.nodesTitle')" :eyebrow="t('settings.tagging.nodesEyebrow')" :description="t('settings.tagging.nodesDesc')">
+      <template #actions>
+        <UButton
+          :label="t('settings.tagging.checkNodesBtn')"
+          icon="i-heroicons-signal"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          :loading="checkingNodes"
+          @click="checkNodes"
+        />
+      </template>
+
+      <div class="space-y-4">
+        <div class="grid gap-4 md:grid-cols-2">
+          <UFormField :label="t('settings.tagging.primaryNodeLabel')">
+            <UInput v-model="taggingForm.httpTagger!.baseUrl" placeholder="http://tagger:8000" />
+          </UFormField>
+          <UFormField :label="t('settings.tagging.timeoutLabel')">
+            <UInput v-model.number="taggingForm.httpTagger!.timeoutSeconds" type="number" min="10" max="600" />
+          </UFormField>
+        </div>
+
+        <div class="space-y-2">
+          <p class="section-label">{{ t('settings.tagging.additionalNodesLabel') }}</p>
+          <p class="text-xs" style="color: var(--app-muted);">{{ t('settings.tagging.additionalNodesHint') }}</p>
+          <div class="flex gap-2">
+            <UInput
+              v-model="newNodeUrl"
+              :placeholder="t('settings.tagging.additionalNodePlaceholder')"
+              class="flex-1"
+              @keyup.enter="addAdditionalNode"
+            />
+            <UButton
+              :label="t('settings.tagging.addNodeBtn')"
+              icon="i-heroicons-plus"
+              color="neutral"
+              variant="outline"
+              @click="addAdditionalNode"
+            />
+          </div>
+
+          <div v-if="taggingForm.httpTagger!.additionalEndpoints.length" class="space-y-1.5 pt-1">
+            <div
+              v-for="(endpoint, idx) in taggingForm.httpTagger!.additionalEndpoints"
+              :key="`${endpoint}-${idx}`"
+              class="surface-inset flex items-center justify-between gap-2 px-3 py-2 text-xs"
+            >
+              <span class="truncate font-mono" style="color: var(--app-ink);">{{ endpoint }}</span>
+              <UButton
+                icon="i-heroicons-x-mark"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                @click="removeAdditionalNode(idx)"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-1">
+          <div v-if="nodeStatuses.length" class="grid gap-2 sm:grid-cols-2">
+            <div
+              v-for="node in nodeStatuses"
+              :key="node.baseUrl"
+              class="surface-inset flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs"
+            >
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center gap-1.5">
+                  <UBadge
+                    :label="node.isPrimary ? t('settings.tagging.nodePrimaryBadge') : t('settings.tagging.nodeWorkerBadge')"
+                    :color="node.isPrimary ? 'primary' : 'neutral'"
+                    variant="soft"
+                    size="xs"
+                  />
+                  <span class="truncate font-mono font-medium" style="color: var(--app-ink);">{{ node.baseUrl }}</span>
+                </div>
+                <p v-if="node.isReady" style="color: var(--app-muted);">
+                  {{ node.executionProvider }} · {{ node.modelVersion || 'ONNX' }} · {{ node.latencyMs ?? 0 }}ms
+                </p>
+                <p v-else class="truncate" style="color: var(--app-danger);">
+                  {{ node.reason || t('settings.tagging.nodeOffline') }}
+                </p>
+              </div>
+              <UBadge
+                :label="node.isReady ? t('settings.tagging.nodeOnline') : t('settings.tagging.nodeOffline')"
+                :color="node.isReady ? 'success' : 'error'"
+                variant="soft"
+                size="xs"
+              />
+            </div>
+          </div>
+          <p v-else class="text-xs" style="color: var(--app-muted);">
+            {{ t('settings.tagging.noNodesDetected') }}
+          </p>
+        </div>
+      </div>
+    </Panel>
+
     <Panel :title="t('settings.tagging.llmTitle')" :eyebrow="t('settings.tagging.llmEyebrow')" :description="t('settings.tagging.llmDesc')">
       <div class="space-y-4">
         <div class="surface-inset flex items-center justify-between gap-3 px-4 py-3 text-sm">
@@ -73,7 +172,7 @@
 </template>
 
 <script setup lang="ts">
-import type { AutoTaggingSettingsDto, RuntimeSettingsDto } from '~/types/api'
+import type { AutoTaggerNodeStatusDto, AutoTaggingSettingsDto, AutoTaggingStatusDto, RuntimeSettingsDto } from '~/types/api'
 
 const props = defineProps<{
   settings: RuntimeSettingsDto
@@ -84,10 +183,13 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { put, post } = useApi()
+const { get, put, post } = useApi()
 const toast = useToast()
 
 const saving = ref(false)
+const checkingNodes = ref(false)
+const newNodeUrl = ref('')
+const nodeStatuses = ref<AutoTaggerNodeStatusDto[]>([])
 const thresholdCategories = ['general', 'character', 'copyright', 'style', 'meta']
 const protocolOptions = [
   { label: 'OpenAI Compatible', value: 'openai' },
@@ -107,6 +209,11 @@ function cloneAutoTagging(src: AutoTaggingSettingsDto): AutoTaggingSettingsDto {
       style: src.categoryThresholds.style ?? 0.35,
       meta: src.categoryThresholds.meta ?? 0.3,
     },
+    httpTagger: {
+      baseUrl: src.httpTagger?.baseUrl ?? 'http://tagger:8000',
+      additionalEndpoints: [...(src.httpTagger?.additionalEndpoints ?? [])],
+      timeoutSeconds: src.httpTagger?.timeoutSeconds ?? 120,
+    },
     externalLlm: { ...src.externalLlm },
   }
 }
@@ -117,6 +224,34 @@ watch(() => props.settings.autoTagging, (next) => {
   taggingForm.value = cloneAutoTagging(next)
 }, { deep: true })
 
+function addAdditionalNode() {
+  const trimmed = newNodeUrl.value.trim().replace(/\/+$/, '')
+  if (!trimmed) return
+  const list = taggingForm.value.httpTagger!.additionalEndpoints
+  if (!list.some(u => u.toLowerCase() === trimmed.toLowerCase())) {
+    list.push(trimmed)
+  }
+  newNodeUrl.value = ''
+}
+
+function removeAdditionalNode(index: number) {
+  taggingForm.value.httpTagger!.additionalEndpoints.splice(index, 1)
+}
+
+async function checkNodes() {
+  checkingNodes.value = true
+  try {
+    const status = await get<AutoTaggingStatusDto>('/api/tagging/status')
+    nodeStatuses.value = status.nodes ?? []
+  } finally {
+    checkingNodes.value = false
+  }
+}
+
+onMounted(() => {
+  void checkNodes()
+})
+
 async function saveSection() {
   saving.value = true
   try {
@@ -125,6 +260,11 @@ async function saveSection() {
         ...taggingForm.value,
         maxTagsPerIllustration: Number(taggingForm.value.maxTagsPerIllustration) || 60,
         categoryThresholds: { ...taggingForm.value.categoryThresholds },
+        httpTagger: {
+          baseUrl: taggingForm.value.httpTagger?.baseUrl.trim() ?? '',
+          additionalEndpoints: [...(taggingForm.value.httpTagger?.additionalEndpoints ?? [])],
+          timeoutSeconds: Number(taggingForm.value.httpTagger?.timeoutSeconds) || 120,
+        },
         externalLlm: {
           ...taggingForm.value.externalLlm,
           timeoutSeconds: Number(taggingForm.value.externalLlm.timeoutSeconds) || 120,
@@ -133,6 +273,7 @@ async function saveSection() {
     })
     emit('updated', updated)
     toast.add({ title: t('settings.savedToast'), color: 'success' })
+    await checkNodes()
   } finally {
     saving.value = false
   }
@@ -144,6 +285,7 @@ async function resetSection() {
     const updated = await post<RuntimeSettingsDto>('/api/settings/reset', { section: 'auto-tagging' })
     emit('updated', updated)
     toast.add({ title: t('settings.resetToast'), color: 'success' })
+    await checkNodes()
   } finally {
     saving.value = false
   }

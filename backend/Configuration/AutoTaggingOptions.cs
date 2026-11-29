@@ -14,6 +14,7 @@ public sealed class AutoTaggingOptions
 public sealed class HttpTaggerOptions
 {
     public string BaseUrl { get; set; } = "http://localhost:8000";
+    public List<string> AdditionalEndpoints { get; set; } = new();
     public string ModelVersion { get; set; } = "pixai-tagger-v1.0";
     public int TimeoutSeconds { get; set; } = 120;
     public bool UnloadAfterJob { get; set; } = true;
@@ -28,6 +29,31 @@ public sealed class HttpTaggerOptions
         ["style"] = 0.35f,
         ["meta"] = 0.30f
     };
+
+    public List<string> GetNormalizedEndpoints()
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAdd(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            var trimmed = raw.Trim().TrimEnd('/');
+            if (trimmed.Length == 0) return;
+            if (seen.Add(trimmed))
+            {
+                result.Add(trimmed);
+            }
+        }
+
+        TryAdd(BaseUrl);
+        foreach (var extra in AdditionalEndpoints ?? [])
+        {
+            TryAdd(extra);
+        }
+
+        return result;
+    }
 }
 
 public sealed class PixaiOnnxOptions

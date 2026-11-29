@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Threading.Channels;
 using Kuraia.Backend.Application.Initialization;
 using Kuraia.Backend.Application.Tagging;
 using Kuraia.Backend.Configuration;
@@ -47,7 +49,18 @@ public sealed class AutoTaggingService : IAutoTaggingService
     {
         var options = _runtimeSettings.GetEffectiveAutoTagging();
         var provider = _providerResolver.Resolve();
-        var status = await provider.GetStatusAsync(cancellationToken);
+        List<AutoTaggerNodeStatusDto> nodes = new();
+        AutoTaggerProviderStatus status;
+
+        if (provider is IMultiNodeAutoTaggerProvider multiNode)
+        {
+            nodes = (await multiNode.GetNodeStatusesAsync(cancellationToken)).ToList();
+            status = multiNode.BuildAggregateStatus(nodes);
+        }
+        else
+        {
+            status = await provider.GetStatusAsync(cancellationToken);
+        }
 
         var activeCount = await _dbContext.Illustrations
             .LongCountAsync(i => !i.IsDeleted, cancellationToken);
@@ -82,6 +95,7 @@ public sealed class AutoTaggingService : IAutoTaggingService
             ActiveIllustrations = activeCount,
             PendingAutoTagCount = pendingAutoTagCount,
             UntaggedCount = untaggedCount,
+            Nodes = nodes,
             ExternalLlmEnabled = options.ExternalLlm.Enabled,
             ExternalLlmProtocol = options.ExternalLlm.Protocol,
             ExternalLlmBaseUrl = string.IsNullOrWhiteSpace(options.ExternalLlm.BaseUrl) ? null : options.ExternalLlm.BaseUrl,
@@ -183,133 +197,27 @@ public sealed class AutoTaggingService : IAutoTaggingService
 
         try
         {
-            for (var idx = 0; idx < candidates.Count; idx++)
+            if (provider is IMultiNodeAutoTaggerProvider multiNode)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                var candidate = candidates[idx];
-                var fileLabel = candidate.MainFile?.FilePath ?? candidate.IllustrationId.ToString();
-
-                try
-                {
-                    if (candidate.MainFile == null)
-                    {
-                        result.SkippedIllustrations++;
-                        await _initReconciler.ReconcileItemAsync(
-                            request.InitializationRunId,
-                            candidate.IllustrationId,
-                            InitializationTracks.Onnx,
-                            InitializationItemStatuses.Skipped,
-                            "No non-missing image file found.",
-                            incrementAttempt: true,
-                            cancellationToken);
-                        continue;
-                    }
-
-                    var rootName = !string.IsNullOrWhiteSpace(candidate.MainFile.RootName)
-                        ? candidate.MainFile.RootName
-                        : candidate.FallbackSource;
-
-                    var physicalPath = _storagePathResolver.ResolvePhysicalFilePath(
-                        candidate.MainFile.FilePath,
-                        rootName,
-                        fallbackToOtherRoots: true);
-
-                    if (string.IsNullOrWhiteSpace(physicalPath) || !File.Exists(physicalPath))
-                    {
-                        result.SkippedIllustrations++;
-                        await _initReconciler.ReconcileItemAsync(
-                            request.InitializationRunId,
-                            candidate.IllustrationId,
-                            InitializationTracks.Onnx,
-                            InitializationItemStatuses.Skipped,
-                            "Image file not found on disk.",
-                            incrementAttempt: true,
-                            cancellationToken);
-                        continue;
-                    }
-
-                    var prediction = await provider.PredictAsync(
-                        new AutoTaggingInput(
-                            candidate.IllustrationId,
-                            physicalPath,
-                            0.30f,
-                            request.CategoryThresholds,
-                            request.MaxTagsPerIllustration),
-                        cancellationToken);
-
-                    await ApplyPredictionAsync(
-                        candidate.IllustrationId,
-                        provider.ProviderName,
-                        provider.ModelVersion,
-                        prediction,
-                        tagCache,
-                        result,
-                        cancellationToken);
-
-                    result.TaggedIllustrations++;
-                    await _initReconciler.ReconcileItemAsync(
-                        request.InitializationRunId,
-                        candidate.IllustrationId,
-                        InitializationTracks.Onnx,
-                        InitializationItemStatuses.Succeeded,
-                        null,
-                        incrementAttempt: true,
-                        cancellationToken);
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Auto-tagging failed for illustration {IllustrationId} ({FilePath})", candidate.IllustrationId, fileLabel);
-                    result.FailedIllustrations++;
-
-                    if (result.Errors.Count < MaxRecordedErrors)
-                    {
-                        result.Errors.Add(new AutoTaggingFileError
-                        {
-                            IllustrationId = candidate.IllustrationId,
-                            FilePath = fileLabel,
-                            Reason = ex.Message
-                        });
-                    }
-
-                    await RecordInferenceFailureAsync(
-                        candidate.IllustrationId,
-                        provider.ProviderName,
-                        provider.ModelVersion,
-                        ex.Message,
-                        cancellationToken);
-
-                    await _initReconciler.ReconcileItemAsync(
-                        request.InitializationRunId,
-                        candidate.IllustrationId,
-                        InitializationTracks.Onnx,
-                        InitializationItemStatuses.Failed,
-                        ex.Message,
-                        incrementAttempt: true,
-                        cancellationToken);
-                }
-                finally
-                {
-                    _dbContext.ChangeTracker.Clear();
-                    result.ProcessedIllustrations = idx + 1;
-                    if (progressReporter != null)
-                    {
-                        await progressReporter.ReportAsync(
-                            new JobProgressSnapshot(
-                                candidates.Count,
-                                result.ProcessedIllustrations,
-                                result.TaggedIllustrations,
-                                result.FailedIllustrations,
-                                result.SkippedIllustrations,
-                                fileLabel),
-                            force: false,
-                            cancellationToken);
-                    }
-                }
+                await RunMultiNodeTaggingAsync(
+                    multiNode,
+                    candidates,
+                    request,
+                    tagCache,
+                    result,
+                    progressReporter,
+                    cancellationToken);
+            }
+            else
+            {
+                await RunSequentialTaggingAsync(
+                    provider,
+                    candidates,
+                    request,
+                    tagCache,
+                    result,
+                    progressReporter,
+                    cancellationToken);
             }
         }
         finally
@@ -511,7 +419,401 @@ public sealed class AutoTaggingService : IAutoTaggingService
         }
     }
 
+    private async Task RunSequentialTaggingAsync(
+        IAutoTaggerProvider provider,
+        List<CandidateItem> candidates,
+        RunAutoTaggingJobRequest request,
+        Dictionary<string, CachedTagInfo> tagCache,
+        AutoTaggingJobResultDto result,
+        IJobProgressReporter? progressReporter,
+        CancellationToken cancellationToken)
+    {
+        for (var idx = 0; idx < candidates.Count; idx++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var candidate = candidates[idx];
+            var fileLabel = candidate.MainFile?.FilePath ?? candidate.IllustrationId.ToString();
+
+            try
+            {
+                if (candidate.MainFile == null)
+                {
+                    result.SkippedIllustrations++;
+                    await _initReconciler.ReconcileItemAsync(
+                        request.InitializationRunId,
+                        candidate.IllustrationId,
+                        InitializationTracks.Onnx,
+                        InitializationItemStatuses.Skipped,
+                        "No non-missing image file found.",
+                        incrementAttempt: true,
+                        cancellationToken);
+                    continue;
+                }
+
+                var rootName = !string.IsNullOrWhiteSpace(candidate.MainFile.RootName)
+                    ? candidate.MainFile.RootName
+                    : candidate.FallbackSource;
+
+                var physicalPath = _storagePathResolver.ResolvePhysicalFilePath(
+                    candidate.MainFile.FilePath,
+                    rootName,
+                    fallbackToOtherRoots: true);
+
+                if (string.IsNullOrWhiteSpace(physicalPath) || !File.Exists(physicalPath))
+                {
+                    result.SkippedIllustrations++;
+                    await _initReconciler.ReconcileItemAsync(
+                        request.InitializationRunId,
+                        candidate.IllustrationId,
+                        InitializationTracks.Onnx,
+                        InitializationItemStatuses.Skipped,
+                        "Image file not found on disk.",
+                        incrementAttempt: true,
+                        cancellationToken);
+                    continue;
+                }
+
+                var prediction = await provider.PredictAsync(
+                    new AutoTaggingInput(
+                        candidate.IllustrationId,
+                        physicalPath,
+                        0.30f,
+                        request.CategoryThresholds,
+                        request.MaxTagsPerIllustration),
+                    cancellationToken);
+
+                await ApplyPredictionAsync(
+                    candidate.IllustrationId,
+                    provider.ProviderName,
+                    provider.ModelVersion,
+                    prediction,
+                    tagCache,
+                    result,
+                    cancellationToken);
+
+                result.TaggedIllustrations++;
+                await _initReconciler.ReconcileItemAsync(
+                    request.InitializationRunId,
+                    candidate.IllustrationId,
+                    InitializationTracks.Onnx,
+                    InitializationItemStatuses.Succeeded,
+                    null,
+                    incrementAttempt: true,
+                    cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Auto-tagging failed for illustration {IllustrationId} ({FilePath})", candidate.IllustrationId, fileLabel);
+                result.FailedIllustrations++;
+
+                if (result.Errors.Count < MaxRecordedErrors)
+                {
+                    result.Errors.Add(new AutoTaggingFileError
+                    {
+                        IllustrationId = candidate.IllustrationId,
+                        FilePath = fileLabel,
+                        Reason = ex.Message
+                    });
+                }
+
+                await RecordInferenceFailureAsync(
+                    candidate.IllustrationId,
+                    provider.ProviderName,
+                    provider.ModelVersion,
+                    ex.Message,
+                    cancellationToken);
+
+                await _initReconciler.ReconcileItemAsync(
+                    request.InitializationRunId,
+                    candidate.IllustrationId,
+                    InitializationTracks.Onnx,
+                    InitializationItemStatuses.Failed,
+                    ex.Message,
+                    incrementAttempt: true,
+                    cancellationToken);
+            }
+            finally
+            {
+                _dbContext.ChangeTracker.Clear();
+                result.ProcessedIllustrations = idx + 1;
+                if (progressReporter != null)
+                {
+                    await progressReporter.ReportAsync(
+                        new JobProgressSnapshot(
+                            candidates.Count,
+                            result.ProcessedIllustrations,
+                            result.TaggedIllustrations,
+                            result.FailedIllustrations,
+                            result.SkippedIllustrations,
+                            fileLabel),
+                        force: false,
+                        cancellationToken);
+                }
+            }
+        }
+    }
+
+    private async Task RunMultiNodeTaggingAsync(
+        IMultiNodeAutoTaggerProvider provider,
+        List<CandidateItem> candidates,
+        RunAutoTaggingJobRequest request,
+        Dictionary<string, CachedTagInfo> tagCache,
+        AutoTaggingJobResultDto result,
+        IJobProgressReporter? progressReporter,
+        CancellationToken cancellationToken)
+    {
+        var nodes = await provider.GetNodeStatusesAsync(cancellationToken);
+        var healthyNodes = nodes.Where(n => n.IsReady).ToList();
+        if (healthyNodes.Count == 0)
+        {
+            throw new InvalidOperationException(provider.BuildAggregateStatus(nodes).Reason ?? "No healthy HTTP tagger nodes available.");
+        }
+
+        var workQueue = new ConcurrentQueue<TaggingWorkItem>();
+        foreach (var candidate in candidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var fileLabel = candidate.MainFile?.FilePath ?? candidate.IllustrationId.ToString();
+            if (candidate.MainFile == null)
+            {
+                result.SkippedIllustrations++;
+                result.ProcessedIllustrations++;
+                await _initReconciler.ReconcileItemAsync(
+                    request.InitializationRunId,
+                    candidate.IllustrationId,
+                    InitializationTracks.Onnx,
+                    InitializationItemStatuses.Skipped,
+                    "No non-missing image file found.",
+                    incrementAttempt: true,
+                    cancellationToken);
+                continue;
+            }
+
+            var rootName = !string.IsNullOrWhiteSpace(candidate.MainFile.RootName)
+                ? candidate.MainFile.RootName
+                : candidate.FallbackSource;
+
+            var physicalPath = _storagePathResolver.ResolvePhysicalFilePath(
+                candidate.MainFile.FilePath,
+                rootName,
+                fallbackToOtherRoots: true);
+
+            if (string.IsNullOrWhiteSpace(physicalPath) || !File.Exists(physicalPath))
+            {
+                result.SkippedIllustrations++;
+                result.ProcessedIllustrations++;
+                await _initReconciler.ReconcileItemAsync(
+                    request.InitializationRunId,
+                    candidate.IllustrationId,
+                    InitializationTracks.Onnx,
+                    InitializationItemStatuses.Skipped,
+                    "Image file not found on disk.",
+                    incrementAttempt: true,
+                    cancellationToken);
+                continue;
+            }
+
+            workQueue.Enqueue(new TaggingWorkItem(candidate.IllustrationId, physicalPath, fileLabel, 0));
+        }
+
+        if (workQueue.IsEmpty)
+        {
+            return;
+        }
+
+        var resultsChannel = Channel.CreateBounded<TaggingWorkResult>(
+            new BoundedChannelOptions(Math.Max(8, healthyNodes.Count * 2))
+            {
+                FullMode = BoundedChannelFullMode.Wait,
+                SingleReader = true,
+                SingleWriter = false
+            });
+
+        int aliveWorkers = healthyNodes.Count;
+        int inFlight = 0;
+
+        async Task RunWorkerAsync(string nodeUrl)
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                if (workQueue.TryDequeue(out var item))
+                {
+                    Interlocked.Increment(ref inFlight);
+                    try
+                    {
+                        var prediction = await provider.PredictOnNodeAsync(
+                            nodeUrl,
+                            new AutoTaggingInput(
+                                item.IllustrationId,
+                                item.PhysicalPath,
+                                0.30f,
+                                request.CategoryThresholds,
+                                request.MaxTagsPerIllustration),
+                            cancellationToken);
+
+                        await resultsChannel.Writer.WriteAsync(
+                            new TaggingWorkResult(item.IllustrationId, item.FileLabel, prediction, null),
+                            cancellationToken);
+                        Interlocked.Decrement(ref inFlight);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        Interlocked.Decrement(ref inFlight);
+                        throw;
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                    {
+                        var remainingAlive = Interlocked.Decrement(ref aliveWorkers);
+                        if (remainingAlive > 0 && item.Attempt < 1)
+                        {
+                            _logger.LogWarning(ex, "Tagger worker node {NodeUrl} became unreachable; re-queueing {FileLabel} to remaining {Remaining} node(s).", nodeUrl, item.FileLabel, remainingAlive);
+                            workQueue.Enqueue(item with { Attempt = item.Attempt + 1 });
+                            Interlocked.Decrement(ref inFlight);
+                            break;
+                        }
+
+                        await resultsChannel.Writer.WriteAsync(
+                            new TaggingWorkResult(item.IllustrationId, item.FileLabel, null, ex.Message),
+                            cancellationToken);
+
+                        if (remainingAlive <= 0)
+                        {
+                            while (workQueue.TryDequeue(out var orphan))
+                            {
+                                await resultsChannel.Writer.WriteAsync(
+                                    new TaggingWorkResult(orphan.IllustrationId, orphan.FileLabel, null, "All tagger worker nodes became unreachable."),
+                                    cancellationToken);
+                            }
+                        }
+
+                        Interlocked.Decrement(ref inFlight);
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        await resultsChannel.Writer.WriteAsync(
+                            new TaggingWorkResult(item.IllustrationId, item.FileLabel, null, ex.Message),
+                            cancellationToken);
+                        Interlocked.Decrement(ref inFlight);
+                    }
+                }
+                else
+                {
+                    if (Volatile.Read(ref inFlight) == 0)
+                    {
+                        break;
+                    }
+                    await Task.Delay(50, cancellationToken);
+                }
+            }
+        }
+
+        async Task RunAllWorkersAsync()
+        {
+            try
+            {
+                var workerTasks = healthyNodes.Select(n => RunWorkerAsync(n.BaseUrl)).ToList();
+                await Task.WhenAll(workerTasks);
+            }
+            finally
+            {
+                resultsChannel.Writer.TryComplete();
+            }
+        }
+
+        async Task ConsumeResultsAsync()
+        {
+            await foreach (var workResult in resultsChannel.Reader.ReadAllAsync(cancellationToken))
+            {
+                try
+                {
+                    if (workResult.Prediction != null)
+                    {
+                        await ApplyPredictionAsync(
+                            workResult.IllustrationId,
+                            provider.ProviderName,
+                            provider.ModelVersion,
+                            workResult.Prediction,
+                            tagCache,
+                            result,
+                            cancellationToken);
+
+                        result.TaggedIllustrations++;
+                        await _initReconciler.ReconcileItemAsync(
+                            request.InitializationRunId,
+                            workResult.IllustrationId,
+                            InitializationTracks.Onnx,
+                            InitializationItemStatuses.Succeeded,
+                            null,
+                            incrementAttempt: true,
+                            cancellationToken);
+                    }
+                    else
+                    {
+                        var reason = workResult.ErrorMessage ?? "Auto-tagging failed.";
+                        _logger.LogWarning("Auto-tagging failed for illustration {IllustrationId} ({FilePath}): {Reason}", workResult.IllustrationId, workResult.FileLabel, reason);
+                        result.FailedIllustrations++;
+
+                        if (result.Errors.Count < MaxRecordedErrors)
+                        {
+                            result.Errors.Add(new AutoTaggingFileError
+                            {
+                                IllustrationId = workResult.IllustrationId,
+                                FilePath = workResult.FileLabel,
+                                Reason = reason
+                            });
+                        }
+
+                        await RecordInferenceFailureAsync(
+                            workResult.IllustrationId,
+                            provider.ProviderName,
+                            provider.ModelVersion,
+                            reason,
+                            cancellationToken);
+
+                        await _initReconciler.ReconcileItemAsync(
+                            request.InitializationRunId,
+                            workResult.IllustrationId,
+                            InitializationTracks.Onnx,
+                            InitializationItemStatuses.Failed,
+                            reason,
+                            incrementAttempt: true,
+                            cancellationToken);
+                    }
+                }
+                finally
+                {
+                    _dbContext.ChangeTracker.Clear();
+                    result.ProcessedIllustrations++;
+                    if (progressReporter != null)
+                    {
+                        await progressReporter.ReportAsync(
+                            new JobProgressSnapshot(
+                                candidates.Count,
+                                result.ProcessedIllustrations,
+                                result.TaggedIllustrations,
+                                result.FailedIllustrations,
+                                result.SkippedIllustrations,
+                                workResult.FileLabel),
+                            force: false,
+                            cancellationToken);
+                    }
+                }
+            }
+        }
+
+        await Task.WhenAll(RunAllWorkersAsync(), ConsumeResultsAsync());
+    }
+
     private sealed record CachedTagInfo(Guid Id, string? Category);
     private sealed record CandidateFile(string RootName, string FilePath);
     private sealed record CandidateItem(Guid IllustrationId, string? FallbackSource, CandidateFile? MainFile);
+    private sealed record TaggingWorkItem(Guid IllustrationId, string PhysicalPath, string FileLabel, int Attempt);
+    private sealed record TaggingWorkResult(Guid IllustrationId, string FileLabel, AutoTaggingOutput? Prediction, string? ErrorMessage);
 }

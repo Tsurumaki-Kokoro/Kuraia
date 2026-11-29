@@ -149,9 +149,14 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
             },
             HttpTagger = new HttpTaggerOptions
             {
-                BaseUrl = baseHttp.BaseUrl,
+                BaseUrl = NormalizeEndpointUrl(ov?.HttpTagger?.BaseUrl) ?? baseHttp.BaseUrl,
+                AdditionalEndpoints = NormalizeEndpointList(
+                    ov?.HttpTagger?.AdditionalEndpoints ?? baseHttp.AdditionalEndpoints,
+                    NormalizeEndpointUrl(ov?.HttpTagger?.BaseUrl) ?? baseHttp.BaseUrl),
                 ModelVersion = baseHttp.ModelVersion,
-                TimeoutSeconds = baseHttp.TimeoutSeconds,
+                TimeoutSeconds = ov?.HttpTagger != null
+                    ? Math.Clamp(ov.HttpTagger.TimeoutSeconds, 10, 600)
+                    : baseHttp.TimeoutSeconds,
                 UnloadAfterJob = unload,
                 MaxTagsPerIllustration = ov != null ? maxTags : baseHttp.MaxTagsPerIllustration,
                 ApiKey = baseHttp.ApiKey,
@@ -288,6 +293,12 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
                 MaxTagsPerIllustration = activeMaxTags,
                 UnloadAfterJob = activeUnload,
                 CategoryThresholds = new Dictionary<string, float>(activeThresholds, StringComparer.OrdinalIgnoreCase),
+                HttpTagger = new HttpTaggerSettingsDto
+                {
+                    BaseUrl = autoTagging.HttpTagger.BaseUrl,
+                    AdditionalEndpoints = new List<string>(autoTagging.HttpTagger.AdditionalEndpoints),
+                    TimeoutSeconds = autoTagging.HttpTagger.TimeoutSeconds
+                },
                 ExternalLlm = new ExternalLlmSettingsDto
                 {
                     Enabled = autoTagging.ExternalLlm.Enabled,
@@ -383,6 +394,24 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
                     }
                 }
 
+                var rawHttpBase = request.AutoTagging.HttpTagger?.BaseUrl?.Trim() ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(rawHttpBase) && NormalizeEndpointUrl(rawHttpBase) is null)
+                {
+                    throw new ArgumentException("Primary HTTP tagger URL must start with http:// or https://.");
+                }
+
+                var normalizedPrimary = NormalizeEndpointUrl(rawHttpBase) ?? _defaultAutoTagging.HttpTagger.BaseUrl;
+                var rawExtras = request.AutoTagging.HttpTagger?.AdditionalEndpoints ?? new List<string>();
+                foreach (var rawExtra in rawExtras)
+                {
+                    if (!string.IsNullOrWhiteSpace(rawExtra) && NormalizeEndpointUrl(rawExtra) is null)
+                    {
+                        throw new ArgumentException($"Additional HTTP tagger URL '{rawExtra.Trim()}' must start with http:// or https://.");
+                    }
+                }
+
+                var normalizedExtras = NormalizeEndpointList(rawExtras, normalizedPrimary);
+
                 var normalized = new AutoTaggingSettingsDto
                 {
                     Enabled = request.AutoTagging.Enabled,
@@ -390,6 +419,12 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
                     MaxTagsPerIllustration = Math.Clamp(request.AutoTagging.MaxTagsPerIllustration, 1, 200),
                     UnloadAfterJob = request.AutoTagging.UnloadAfterJob,
                     CategoryThresholds = thresholds,
+                    HttpTagger = new HttpTaggerSettingsDto
+                    {
+                        BaseUrl = normalizedPrimary,
+                        AdditionalEndpoints = normalizedExtras,
+                        TimeoutSeconds = Math.Clamp(request.AutoTagging.HttpTagger?.TimeoutSeconds ?? 120, 10, 600)
+                    },
                     ExternalLlm = new ExternalLlmSettingsDto
                     {
                         Enabled = request.AutoTagging.ExternalLlm?.Enabled ?? false,
@@ -608,6 +643,42 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
         {
             oldCts.Dispose();
         }
+    }
+
+    private static string? NormalizeEndpointUrl(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim().TrimEnd('/');
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)) return null;
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        return trimmed;
+    }
+
+    private static List<string> NormalizeEndpointList(IEnumerable<string>? rawList, string? primaryUrl)
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(primaryUrl))
+        {
+            seen.Add(primaryUrl.Trim().TrimEnd('/'));
+        }
+
+        if (rawList == null) return result;
+
+        foreach (var raw in rawList)
+        {
+            var normalized = NormalizeEndpointUrl(raw);
+            if (normalized != null && seen.Add(normalized))
+            {
+                result.Add(normalized);
+            }
+        }
+
+        return result;
     }
 
     private sealed record SettingsSnapshot(

@@ -93,7 +93,7 @@ def _ensure_loaded() -> Tuple[ort.InferenceSession, dict]:
 
         sess_opts = ort.SessionOptions()
         sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        sess_opts.enable_mem_pattern = False
+        sess_opts.enable_mem_pattern = True
         sess_opts.enable_cpu_mem_arena = False
         if INTRA_OP_THREADS > 0:
             sess_opts.intra_op_num_threads = INTRA_OP_THREADS

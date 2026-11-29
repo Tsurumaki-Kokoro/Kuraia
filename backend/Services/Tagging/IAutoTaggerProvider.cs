@@ -1,3 +1,5 @@
+using Kuraia.Backend.Application.Tagging;
+
 namespace Kuraia.Backend.Services.Tagging;
 
 public sealed record AutoTaggingInput(
@@ -52,6 +54,14 @@ public interface IAutoTaggerProvider
         ReleaseResources();
         return Task.CompletedTask;
     }
+}
+
+public interface IMultiNodeAutoTaggerProvider : IAutoTaggerProvider
+{
+    Task<IReadOnlyList<AutoTaggerNodeStatusDto>> GetNodeStatusesAsync(CancellationToken cancellationToken = default);
+    AutoTaggerProviderStatus BuildAggregateStatus(IReadOnlyList<AutoTaggerNodeStatusDto> nodes);
+    Task<AutoTaggingOutput> PredictOnNodeAsync(string nodeBaseUrl, AutoTaggingInput input, CancellationToken cancellationToken = default);
+    Task ReleaseNodeResourcesAsync(string nodeBaseUrl, CancellationToken cancellationToken = default);
 }
 
 public interface IAutoTaggerProviderResolver
