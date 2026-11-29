@@ -20,12 +20,11 @@
         class="flex h-[52px] shrink-0 items-center gap-2.5 px-4"
         style="border-bottom: 1px solid var(--app-border);"
       >
-        <div
-          class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md"
-          style="background: var(--app-accent); color: var(--app-accent-fg);"
+        <img
+          src="/favicon.svg"
+          :alt="t('nav.brand')"
+          class="h-7 w-7 shrink-0"
         >
-          <UIcon name="i-heroicons-photo" class="h-4 w-4" />
-        </div>
         <span class="text-sm font-semibold" style="color: var(--app-ink);">{{ t('nav.brand') }}</span>
       </div>
 
