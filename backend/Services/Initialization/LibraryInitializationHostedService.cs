@@ -205,6 +205,7 @@ public sealed class LibraryInitializationHostedService : BackgroundService
         CancellationToken cancellationToken)
     {
         var taggingService = serviceProvider.GetRequiredService<IAutoTaggingService>();
+        var pathResolver = serviceProvider.GetRequiredService<IStoragePathResolver>();
         var status = await taggingService.GetStatusAsync(cancellationToken);
         var providerName = status.ProviderName;
         var modelVersion = status.ModelVersion;
@@ -234,9 +235,11 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             .Select(i => new
             {
                 i.Id,
+                i.Source,
                 MainFile = i.Files
+                    .Where(f => !f.IsMissing)
                     .OrderBy(f => f.LastModified)
-                    .Select(f => new { f.FilePath, f.FileName, f.IsMissing })
+                    .Select(f => new { f.RootName, f.FilePath, f.FileName })
                     .FirstOrDefault()
             })
             .ToListAsync(cancellationToken);
@@ -253,7 +256,21 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (c.MainFile == null || c.MainFile.IsMissing || !File.Exists(c.MainFile.FilePath))
+                if (c.MainFile == null)
+                {
+                    filteredOut++;
+                    continue;
+                }
+
+                var rootName = !string.IsNullOrWhiteSpace(c.MainFile.RootName)
+                    ? c.MainFile.RootName
+                    : c.Source;
+                var physicalPath = pathResolver.ResolvePhysicalFilePath(
+                    c.MainFile.FilePath,
+                    rootName,
+                    fallbackToOtherRoots: true);
+
+                if (string.IsNullOrWhiteSpace(physicalPath) || !File.Exists(physicalPath))
                 {
                     filteredOut++;
                     continue;
