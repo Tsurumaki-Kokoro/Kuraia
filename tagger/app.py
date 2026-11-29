@@ -19,7 +19,8 @@ MODEL_VERSION = os.getenv("TAGGER_MODEL_VERSION", "pixai-tagger-v1.0")
 DEVICE_PREF = os.getenv("TAGGER_DEVICE", "auto").strip().lower()
 GPU_MEM_LIMIT_MB = int(os.getenv("TAGGER_GPU_MEM_LIMIT_MB", "6144"))
 INTRA_OP_THREADS = int(os.getenv("TAGGER_INTRA_OP_THREADS", "0"))
-MAX_BATCH_SIZE = max(1, min(32, int(os.getenv("TAGGER_MAX_BATCH_SIZE", "8"))))
+GPU_BATCH_SIZE_CONFIG = os.getenv("TAGGER_GPU_BATCH_SIZE", os.getenv("TAGGER_MAX_BATCH_SIZE", "auto")).strip().lower()
+ENABLE_MEM_PATTERN = os.getenv("TAGGER_ENABLE_MEM_PATTERN", "false").strip().lower() in ("1", "true", "yes")
 PREPROCESS_WORKERS = max(2, min(32, int(os.getenv("TAGGER_PREPROCESS_WORKERS", str(max(4, min(16, os.cpu_count() or 4)))))))
 API_KEY = os.getenv("TAGGER_API_KEY", "").strip()
 
@@ -42,7 +43,7 @@ RATING_MAP: Dict[str, str] = {
     "explicit": "explicit",
 }
 
-app = FastAPI(title="PixAI ONNX Tagger Service", version="1.0.1")
+app = FastAPI(title="PixAI ONNX Tagger Service", version="1.0.2")
 
 _lock = threading.Lock()
 _preprocess_executor = ThreadPoolExecutor(max_workers=PREPROCESS_WORKERS)
@@ -53,6 +54,7 @@ _output_name: str = "logits"
 _input_size: int = 1008
 _input_dtype = np.float32
 _supports_dynamic_batch: bool = False
+_effective_gpu_batch_size: int = 1
 _active_ep: str = "Lazy (Not loaded)"
 
 
@@ -80,62 +82,109 @@ def _check_ready() -> Tuple[bool, Optional[str]]:
     return True, None
 
 
-def _ensure_loaded() -> Tuple[ort.InferenceSession, dict, int, object]:
-    global _session, _config, _input_name, _output_name, _input_size, _input_dtype, _supports_dynamic_batch, _active_ep
+def _resolve_gpu_batch_size(active_ep: str, supports_dynamic_batch: bool, input_dtype) -> int:
+    if not supports_dynamic_batch or active_ep != "CUDA":
+        return 1
+
+    try:
+        parsed = int(GPU_BATCH_SIZE_CONFIG)
+        if parsed > 0:
+            return max(1, min(32, parsed))
+    except ValueError:
+        pass
+
+    # Auto mode:
+    # FP16 halves activation footprint and uses Tensor Cores on Ampere+;
+    # FP32 1008x1008 attention matrices need ~1.6 GiB per item, so cap 8GB cards at batch=1.
+    if input_dtype == np.float16:
+        if GPU_MEM_LIMIT_MB >= 12288:
+            return 4
+        if GPU_MEM_LIMIT_MB >= 6144:
+            return 2
+        return 1
+
+    return 2 if GPU_MEM_LIMIT_MB >= 12288 else 1
+
+
+def _is_oom_error(ex: Exception) -> bool:
+    msg = str(ex).lower()
+    return (
+        "bfc_arena" in msg
+        or "available memory" in msg
+        or "out of memory" in msg
+        or "allocateraw" in msg
+    )
+
+
+def _reset_session_locked() -> None:
+    global _session, _config, _active_ep
+    _session = None
+    _config = None
+    _active_ep = "Lazy (Not loaded)"
+    gc.collect()
+
+
+def _load_locked() -> Tuple[ort.InferenceSession, dict, int, object]:
+    global _session, _config, _input_name, _output_name, _input_size, _input_dtype, _supports_dynamic_batch, _effective_gpu_batch_size, _active_ep
 
     if _session is not None and _config is not None:
         return _session, _config, _input_size, _input_dtype
 
-    with _lock:
-        if _session is not None and _config is not None:
-            return _session, _config, _input_size, _input_dtype
+    ready, reason = _check_ready()
+    if not ready:
+        raise HTTPException(status_code=503, detail=reason or "Model not ready")
 
-        ready, reason = _check_ready()
-        if not ready:
-            raise HTTPException(status_code=503, detail=reason or "Model not ready")
+    model_path, config_path = _model_paths()
+    with open(config_path, "r", encoding="utf-8") as f:
+        cfg = json.load(f)
 
-        model_path, config_path = _model_paths()
-        with open(config_path, "r", encoding="utf-8") as f:
-            cfg = json.load(f)
+    sess_opts = ort.SessionOptions()
+    sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    sess_opts.enable_mem_pattern = ENABLE_MEM_PATTERN
+    sess_opts.enable_cpu_mem_arena = False
+    if INTRA_OP_THREADS > 0:
+        sess_opts.intra_op_num_threads = INTRA_OP_THREADS
 
-        sess_opts = ort.SessionOptions()
-        sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        sess_opts.enable_mem_pattern = True
-        sess_opts.enable_cpu_mem_arena = False
-        if INTRA_OP_THREADS > 0:
-            sess_opts.intra_op_num_threads = INTRA_OP_THREADS
+    available = ort.get_available_providers()
+    providers = []
+    use_cuda = DEVICE_PREF in ("auto", "cuda") and "CUDAExecutionProvider" in available
+    if use_cuda:
+        cuda_opts = {
+            "gpu_mem_limit": str(GPU_MEM_LIMIT_MB * 1024 * 1024),
+            "arena_extend_strategy": "kSameAsRequested",
+        }
+        providers.append(("CUDAExecutionProvider", cuda_opts))
+    providers.append("CPUExecutionProvider")
 
-        available = ort.get_available_providers()
-        providers = []
-        use_cuda = DEVICE_PREF in ("auto", "cuda") and "CUDAExecutionProvider" in available
-        if use_cuda:
-            cuda_opts = {
-                "gpu_mem_limit": str(GPU_MEM_LIMIT_MB * 1024 * 1024),
-                "arena_extend_strategy": "kSameAsRequested",
-            }
-            providers.append(("CUDAExecutionProvider", cuda_opts))
-        providers.append("CPUExecutionProvider")
+    session = ort.InferenceSession(model_path, sess_options=sess_opts, providers=providers)
+    active_providers = session.get_providers()
+    _active_ep = "CUDA" if "CUDAExecutionProvider" in active_providers else "CPU"
 
-        session = ort.InferenceSession(model_path, sess_options=sess_opts, providers=providers)
-        active_providers = session.get_providers()
-        _active_ep = "CUDA" if "CUDAExecutionProvider" in active_providers else "CPU"
+    input_meta = session.get_inputs()[0]
+    _input_name = input_meta.name
+    _input_dtype = np.float16 if "float16" in (input_meta.type or "").lower() else np.float32
+    _supports_dynamic_batch = len(input_meta.shape) == 4 and (
+        not isinstance(input_meta.shape[0], int) or input_meta.shape[0] <= 0
+    )
 
-        input_meta = session.get_inputs()[0]
-        _input_name = input_meta.name
-        _input_dtype = np.float16 if "float16" in (input_meta.type or "").lower() else np.float32
-        _supports_dynamic_batch = len(input_meta.shape) == 4 and (
-            not isinstance(input_meta.shape[0], int) or input_meta.shape[0] <= 0
-        )
+    if len(input_meta.shape) == 4 and isinstance(input_meta.shape[2], int) and input_meta.shape[2] > 0:
+        _input_size = int(input_meta.shape[2])
+    else:
+        _input_size = int(cfg.get("img_size", 1008))
 
-        if len(input_meta.shape) == 4 and isinstance(input_meta.shape[2], int) and input_meta.shape[2] > 0:
-            _input_size = int(input_meta.shape[2])
-        else:
-            _input_size = int(cfg.get("img_size", 1008))
+    _output_name = session.get_outputs()[0].name
+    _effective_gpu_batch_size = _resolve_gpu_batch_size(_active_ep, _supports_dynamic_batch, _input_dtype)
+    _session = session
+    _config = cfg
+    return _session, _config, _input_size, _input_dtype
 
-        _output_name = session.get_outputs()[0].name
-        _session = session
-        _config = cfg
+
+def _ensure_loaded() -> Tuple[ort.InferenceSession, dict, int, object]:
+    if _session is not None and _config is not None:
         return _session, _config, _input_size, _input_dtype
+
+    with _lock:
+        return _load_locked()
 
 
 def _preprocess_image(raw_bytes: bytes, target_size: int, input_dtype=np.float32) -> np.ndarray:
@@ -169,38 +218,62 @@ def _preprocess_image(raw_bytes: bytes, target_size: int, input_dtype=np.float32
         return tensor
 
 
+def _run_single_with_recovery_locked(single: np.ndarray) -> np.ndarray:
+    session = _session
+    if session is None:
+        session, _, _, _ = _load_locked()
+
+    try:
+        out = session.run([_output_name], {_input_name: single})[0]
+        return np.asarray(out, dtype=np.float32).reshape(-1)
+    except Exception as ex:
+        if not _is_oom_error(ex):
+            raise
+        _reset_session_locked()
+        session, _, _, _ = _load_locked()
+        out = session.run([_output_name], {_input_name: single})[0]
+        return np.asarray(out, dtype=np.float32).reshape(-1)
+
+
 def _run_inference_batch(tensors: List[np.ndarray]) -> List[np.ndarray]:
-    global _supports_dynamic_batch
+    global _effective_gpu_batch_size
 
     if not tensors:
         return []
 
     with _lock:
-        session = _session
-        if session is None:
-            raise HTTPException(status_code=503, detail="Model not loaded")
+        if _session is None:
+            _load_locked()
 
+        gpu_bs = _effective_gpu_batch_size if _supports_dynamic_batch else 1
         results: List[np.ndarray] = []
-        if _supports_dynamic_batch and len(tensors) > 1:
+
+        if gpu_bs > 1 and len(tensors) > 1:
             idx = 0
             while idx < len(tensors):
-                chunk = tensors[idx : idx + MAX_BATCH_SIZE]
-                try:
-                    batch_input = np.concatenate(chunk, axis=0)
-                    outputs = session.run([_output_name], {_input_name: batch_input})[0]
-                    for row in outputs:
-                        results.append(np.asarray(row, dtype=np.float32).reshape(-1))
-                except Exception:
-                    # Fall back to single-image inference if the ONNX graph rejects dynamic batching at runtime.
-                    _supports_dynamic_batch = False
-                    for single in chunk:
-                        out = session.run([_output_name], {_input_name: single})[0]
-                        results.append(np.asarray(out, dtype=np.float32).reshape(-1))
+                chunk = tensors[idx : idx + gpu_bs]
+                if gpu_bs > 1 and len(chunk) > 1:
+                    try:
+                        batch_input = np.concatenate(chunk, axis=0)
+                        outputs = _session.run([_output_name], {_input_name: batch_input})[0]
+                        for row in outputs:
+                            results.append(np.asarray(row, dtype=np.float32).reshape(-1))
+                        idx += len(chunk)
+                        continue
+                    except Exception as ex:
+                        # Permanently step down to single-tensor GPU execution if batched run fails or OOMs.
+                        _effective_gpu_batch_size = 1
+                        gpu_bs = 1
+                        if _is_oom_error(ex):
+                            _reset_session_locked()
+                            _load_locked()
+
+                for single in chunk:
+                    results.append(_run_single_with_recovery_locked(single))
                 idx += len(chunk)
         else:
             for single in tensors:
-                out = session.run([_output_name], {_input_name: single})[0]
-                results.append(np.asarray(out, dtype=np.float32).reshape(-1))
+                results.append(_run_single_with_recovery_locked(single))
 
         return results
 
@@ -277,7 +350,10 @@ def health():
         "modelVersion": MODEL_VERSION,
         "executionProvider": _active_ep,
         "availableProviders": ort.get_available_providers(),
-        "maxBatchSize": MAX_BATCH_SIZE,
+        "gpuBatchSize": _effective_gpu_batch_size,
+        "gpuBatchConfig": GPU_BATCH_SIZE_CONFIG,
+        "enableMemPattern": ENABLE_MEM_PATTERN,
+        "maxBatchSize": _effective_gpu_batch_size,
         "supportsDynamicBatch": _supports_dynamic_batch,
         "inputDtype": "float16" if _input_dtype == np.float16 else "float32",
         "preprocessWorkers": PREPROCESS_WORKERS,
@@ -363,10 +439,6 @@ async def predict_batch(
 
 @app.post("/unload", dependencies=[Depends(_verify_auth)])
 def unload():
-    global _session, _config, _active_ep
     with _lock:
-        _session = None
-        _config = None
-        _active_ep = "Lazy (Not loaded)"
-    gc.collect()
+        _reset_session_locked()
     return {"unloaded": True}
