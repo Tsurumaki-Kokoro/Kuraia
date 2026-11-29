@@ -1,0 +1,99 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kuraia}
+      POSTGRES_USER: ${POSTGRES_USER:-kuraia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kuraia} -d ${POSTGRES_DB:-kuraia}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: ghcr.io/${GHCR_OWNER:-tsurumaki-kokoro}/kuraia-backend:${KURAIA_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-kuraia};Username=${POSTGRES_USER:-kuraia};Password=${POSTGRES_PASSWORD:-change_me};
+      Database__AutoMigrate: "true"
+      UseHttpsRedirection: "false"
+      Storage__DataRoot: /data
+      # 可选：若需将衍生缩略图存放在独立高速盘，取消注释并单独挂载卷
+      # Storage__ThumbnailRoot: /thumbnails
+      Storage__MediaRoot: /media
+      Automation__AutoImportEnabled: ${AUTO_IMPORT_ENABLED:-false}
+      Automation__ImportIntervalMinutes: ${AUTO_IMPORT_INTERVAL_MINUTES:-30}
+      AutoTagging__Enabled: "true"
+      AutoTagging__DefaultProvider: pixai-http
+      AutoTagging__HttpTagger__BaseUrl: http://tagger:8000
+      AutoTagging__HttpTagger__UnloadAfterJob: ${TAGGER_UNLOAD_AFTER_JOB:-true}
+      AutoTagging__ExternalLlm__Enabled: ${OLLAMA_ENABLED:-false}
+      AutoTagging__ExternalLlm__Protocol: ollama
+      AutoTagging__ExternalLlm__BaseUrl: http://ollama:11434
+      AutoTagging__ExternalLlm__Model: ${OLLAMA_MODEL:-}
+      Pixiv__Enabled: ${PIXIV_ENABLED:-true}
+      Pixiv__RefreshToken: ${PIXIV_REFRESH_TOKEN:-}
+      Pixiv__ProxyUrl: ${PIXIV_PROXY_URL:-}
+      Pixiv__AcceptLanguage: ${PIXIV_ACCEPT_LANGUAGE:-zh-cn}
+      Pixiv__DownloadAuthorAvatars: ${PIXIV_DOWNLOAD_AUTHOR_AVATARS:-true}
+    ports:
+      - "${BACKEND_PORT:-5194}:8080"
+    volumes:
+      # Unraid/Docker：将宿主总媒体目录映射到 /media，持久化应用数据（凭证/词典/头像/缩略图）映射到 /data
+      - ${MEDIA_ROOT:-./data/media}:/media
+      - ${APP_DATA_ROOT:-./data/appdata}:/data
+
+  frontend:
+    image: ghcr.io/${GHCR_OWNER:-tsurumaki-kokoro}/kuraia-frontend:${KURAIA_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+
+  tagger:
+    image: ghcr.io/${GHCR_OWNER:-tsurumaki-kokoro}/kuraia-tagger-${TAGGER_VARIANT:-gpu}:${KURAIA_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      TAGGER_MODEL_DIR: /models/pixai-tagger-v1.0-ONNX
+      TAGGER_DEVICE: ${TAGGER_DEVICE:-auto}
+      TAGGER_GPU_MEM_LIMIT_MB: ${TAGGER_GPU_MEM_LIMIT_MB:-6144}
+    volumes:
+      - ${PIXAI_MODEL_DIR:-./data/pixai-tagger-v1.0-ONNX}:/models/pixai-tagger-v1.0-ONNX:ro
+    # 部署到带 NVIDIA Tesla P4 显卡的 Docker 主机时取消下方注释：
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 2m
+    volumes:
+      - ollama_data:/root/.ollama
+    # 与 tagger 共用 Tesla P4 (8GB) 时取消下方注释，并通过 UNLOAD_AFTER_JOB + KEEP_ALIVE=2m 分时复用显存：
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  postgres_data:
+  ollama_data:
