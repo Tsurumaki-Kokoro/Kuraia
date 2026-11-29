@@ -26,13 +26,16 @@ public class DuplicateService : IDuplicateService
 
     private readonly AppDbContext _dbContext;
     private readonly IStoragePathResolver _storagePathResolver;
+    private readonly IThumbnailPathService _thumbnailPathService;
 
     public DuplicateService(
         AppDbContext dbContext,
-        IStoragePathResolver storagePathResolver)
+        IStoragePathResolver storagePathResolver,
+        IThumbnailPathService thumbnailPathService)
     {
         _dbContext = dbContext;
         _storagePathResolver = storagePathResolver;
+        _thumbnailPathService = thumbnailPathService;
     }
 
     public async Task<DuplicatePageResponseDto> GetDuplicateGroupsPageAsync(
@@ -446,6 +449,7 @@ public class DuplicateService : IDuplicateService
             : request.PreferredPathPrefix.Trim().Replace('\\', '/');
 
         var filesToDeletePhysically = new List<(string? RedundantPath, string? KeptPath)>();
+        var redundantThumbnails = new HashSet<string>(StringComparer.Ordinal);
         var affectedIllustrationIds = new HashSet<Guid>();
         var removedFileIds = new HashSet<Guid>();
         var now = DateTimeOffset.UtcNow;
@@ -548,6 +552,12 @@ public class DuplicateService : IDuplicateService
                     }
                 }
 
+                if (!string.IsNullOrWhiteSpace(redundant.ThumbnailPath) &&
+                    !string.Equals(redundant.ThumbnailPath, keptFile.ThumbnailPath, StringComparison.Ordinal))
+                {
+                    redundantThumbnails.Add(redundant.ThumbnailPath);
+                }
+
                 _dbContext.IllustrationFiles.Remove(redundant);
                 removedFileIds.Add(redundant.Id);
                 result.FilesRemoved++;
@@ -583,6 +593,22 @@ public class DuplicateService : IDuplicateService
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
+
+        foreach (var relThumb in redundantThumbnails)
+        {
+            try
+            {
+                var phys = _thumbnailPathService.GetPhysicalPath(relThumb);
+                if (File.Exists(phys))
+                {
+                    File.Delete(phys);
+                }
+            }
+            catch
+            {
+                // Best-effort redundant thumbnail cleanup
+            }
+        }
 
         if (request.DeletePhysicalFiles && filesToDeletePhysically.Count > 0)
         {

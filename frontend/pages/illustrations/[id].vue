@@ -379,7 +379,7 @@
       :eyebrow="t('detail.dangerEyebrow')"
       :description="t('detail.dangerDesc')"
     >
-      <UButton :label="t('detail.deletePermanently')" color="error" @click="() => { showHardDeleteConfirm = true }" />
+      <UButton :label="t('detail.deletePermanently')" color="error" @click="() => { deletePhysicalFiles = false; showHardDeleteConfirm = true }" />
     </Panel>
 
     <UModal v-model:open="zoomOpen" :ui="{ content: 'max-w-[92vw] max-h-[92vh] p-0 bg-transparent shadow-none ring-0' }">
@@ -408,6 +408,19 @@
         <p class="text-sm" style="color: var(--app-muted);">
           {{ t('detail.hardDeleteDesc') }}
         </p>
+        <div
+          class="mt-3 space-y-1.5 rounded-lg border p-3"
+          style="border-color: var(--app-border); background: var(--app-surface-sub);"
+        >
+          <UCheckbox v-model="deletePhysicalFiles" :label="t('detail.deletePhysicalOption')" />
+          <p
+            class="text-xs"
+            :class="deletePhysicalFiles ? 'font-semibold' : ''"
+            :style="deletePhysicalFiles ? 'color: var(--app-danger);' : 'color: var(--app-muted);'"
+          >
+            {{ deletePhysicalFiles ? t('detail.deletePhysicalWarning') : t('detail.deletePhysicalHint') }}
+          </p>
+        </div>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
@@ -420,7 +433,7 @@
 </template>
 
 <script setup lang="ts">
-import type { BindPixivResultDto, IllustrationDetailDto, TagListItemDto, AuthorListItemDto, PagedResult } from '~/types/api'
+import type { BindPixivResultDto, HardDeleteIllustrationSummaryDto, IllustrationDetailDto, TagListItemDto, AuthorListItemDto, PagedResult } from '~/types/api'
 import { TAG_SOURCE_META } from '~/composables/useTagDisplayPrefs'
 import { formatDate, formatDateShort, formatFileSize } from '~/utils/format'
 import { formatTagDisplayName, stripHtmlCaption } from '~/utils/tagDisplay'
@@ -436,6 +449,7 @@ const zoomOpen = ref(false)
 const showHardDeleteConfirm = ref(false)
 const fullImageLoaded = ref(false)
 const fullImageError = ref(false)
+const deletePhysicalFiles = ref(false)
 const editForm = reactive({ title: '', description: '' })
 const allTags = ref<TagListItemDto[]>([])
 const allAuthors = ref<AuthorListItemDto[]>([])
@@ -727,8 +741,24 @@ async function restore() {
 async function hardDelete() {
   deleting.value = true
   try {
-    await del(`/api/illustrations/${id}/permanent`)
-    toast.add({ title: t('detail.hardDeletedToast'), color: 'success' })
+    const summary = await del<HardDeleteIllustrationSummaryDto>(
+      `/api/illustrations/${id}/permanent?deletePhysicalFiles=${deletePhysicalFiles.value}`,
+    )
+    const parts: string[] = []
+    if (summary.physicalFilesDeleted > 0) {
+      parts.push(t('trash.physicalDeletedSummary', { count: summary.physicalFilesDeleted }))
+    }
+    if (summary.physicalFilesSkippedReadOnly > 0 || summary.physicalFilesFailed > 0) {
+      parts.push(t('trash.physicalSkippedWarning', {
+        readonly: summary.physicalFilesSkippedReadOnly,
+        failed: summary.physicalFilesFailed,
+      }))
+    }
+    toast.add({
+      title: t('detail.hardDeletedToast'),
+      description: parts.length > 0 ? parts.join(' ') : undefined,
+      color: summary.physicalFilesFailed > 0 || summary.physicalFilesSkippedReadOnly > 0 ? 'warning' : 'success',
+    })
     router.push('/trash')
   } finally {
     deleting.value = false

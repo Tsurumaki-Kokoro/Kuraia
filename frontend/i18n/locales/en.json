@@ -359,6 +359,9 @@
     "closePreview": "Close preview",
     "hardDeleteTitle": "Permanent delete",
     "hardDeleteDesc": "This permanently deletes the illustration record and its thumbnail files. This action cannot be undone.",
+    "deletePhysicalOption": "Also delete original image files from disk",
+    "deletePhysicalWarning": "Warning: Original image files on disk will be permanently deleted (writable libraries only).",
+    "deletePhysicalHint": "If unchecked, only database records and thumbnail caches are removed; original files remain on disk.",
     "metadataUpdated": "Metadata updated",
     "trashedToast": "Illustration moved to trash",
     "restoredToast": "Illustration restored",
@@ -673,7 +676,12 @@
     "bulkRestoredDesc": "{count} items restored",
     "bulkDeletedTitle": "Permanently deleted",
     "bulkDeletedDesc": "{count} items removed",
-    "hardDeletedToast": "Permanently deleted"
+    "hardDeletedToast": "Permanently deleted",
+    "deletePhysicalOption": "Also delete original image files from disk",
+    "deletePhysicalWarning": "Warning: Original image files on disk will be permanently deleted (writable libraries only).",
+    "deletePhysicalHint": "If unchecked, only database records and thumbnail caches are removed; original files remain on disk.",
+    "physicalDeletedSummary": "{count} physical file(s) deleted from disk.",
+    "physicalSkippedWarning": "{readonly} read-only file(s) skipped, {failed} failed."
   },
   "import": {
     "init": {

@@ -21,7 +21,13 @@ public interface IIllustrationCommandService
     Task<bool> RemoveTagAsync(Guid illustrationId, Guid tagId, CancellationToken cancellationToken = default);
     Task<bool> AddAuthorAsync(Guid illustrationId, Guid authorId, CancellationToken cancellationToken = default);
     Task<bool> RemoveAuthorAsync(Guid illustrationId, Guid authorId, CancellationToken cancellationToken = default);
-    Task<HardDeleteIllustrationResult> HardDeleteIllustrationAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<(HardDeleteIllustrationResult Status, HardDeleteIllustrationSummaryDto Summary)> HardDeleteIllustrationAsync(
+        Guid id,
+        bool deletePhysicalFiles = false,
+        CancellationToken cancellationToken = default);
+    Task<HardDeleteIllustrationSummaryDto> BulkHardDeleteIllustrationsAsync(
+        BulkHardDeleteRequest request,
+        CancellationToken cancellationToken = default);
     Task<BulkIllustrationResult> BulkUpdateIllustrationsAsync(
         BulkIllustrationRequest request,
         string? deletedBy,

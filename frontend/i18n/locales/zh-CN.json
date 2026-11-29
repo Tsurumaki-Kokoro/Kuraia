@@ -359,6 +359,9 @@
     "closePreview": "关闭预览",
     "hardDeleteTitle": "确认永久删除",
     "hardDeleteDesc": "此操作将永久删除该插画记录及缩略图文件，且无法撤销。",
+    "deletePhysicalOption": "同时删除磁盘上的原始图片文件",
+    "deletePhysicalWarning": "警告：磁盘上的原始图片文件将被永久删除（仅非只读图库生效）。",
+    "deletePhysicalHint": "未勾选时仅移除数据库记录与缩略图缓存，保留磁盘原图文件。",
     "metadataUpdated": "元数据已更新",
     "trashedToast": "已移入回收站",
     "restoredToast": "插画已恢复",
@@ -673,7 +676,12 @@
     "bulkRestoredDesc": "已恢复 {count} 项",
     "bulkDeletedTitle": "已永久删除",
     "bulkDeletedDesc": "已移除 {count} 项",
-    "hardDeletedToast": "已永久删除"
+    "hardDeletedToast": "已永久删除",
+    "deletePhysicalOption": "同时删除磁盘上的原始图片文件",
+    "deletePhysicalWarning": "警告：磁盘上的原始图片文件将被永久删除（仅非只读图库生效）。",
+    "deletePhysicalHint": "未勾选时仅移除数据库记录与缩略图缓存，保留磁盘原图文件。",
+    "physicalDeletedSummary": "已删除 {count} 个磁盘原图文件。",
+    "physicalSkippedWarning": "另有 {readonly} 个只读图库文件被跳过、{failed} 个文件删除失败。"
   },
   "import": {
     "init": {

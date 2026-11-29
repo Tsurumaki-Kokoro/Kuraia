@@ -31,3 +31,20 @@ public class BulkIllustrationResult
     public int Affected { get; set; }
     public int NotFound { get; set; }
 }
+
+public class HardDeleteIllustrationSummaryDto
+{
+    public int DeletedIllustrations { get; set; }
+    public int SkippedActive { get; set; }
+    public int NotFound { get; set; }
+    public int DeletedThumbnails { get; set; }
+    public int PhysicalFilesDeleted { get; set; }
+    public int PhysicalFilesSkippedReadOnly { get; set; }
+    public int PhysicalFilesFailed { get; set; }
+}
+
+public class BulkHardDeleteRequest
+{
+    public List<Guid> IllustrationIds { get; set; } = new();
+    public bool DeletePhysicalFiles { get; set; }
+}

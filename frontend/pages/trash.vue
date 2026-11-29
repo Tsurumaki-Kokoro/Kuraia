@@ -38,7 +38,7 @@
               variant="outline"
               size="sm"
               :loading="bulkBusy"
-              @click="() => { bulkDeleteModalOpen = true }"
+              @click="openBulkDeleteModal"
             />
           </template>
         </div>
@@ -182,6 +182,19 @@
           <strong style="color: var(--app-ink);">{{ deleteTarget?.title || t('trash.untitled') }}</strong>?
           {{ t('trash.confirmSingleDesc') }}
         </p>
+        <div
+          class="mt-3 space-y-1.5 rounded-lg border p-3"
+          style="border-color: var(--app-border); background: var(--app-surface-sub);"
+        >
+          <UCheckbox v-model="deletePhysicalFiles" :label="t('trash.deletePhysicalOption')" />
+          <p
+            class="text-xs"
+            :class="deletePhysicalFiles ? 'font-semibold' : ''"
+            :style="deletePhysicalFiles ? 'color: var(--app-danger);' : 'color: var(--app-muted);'"
+          >
+            {{ deletePhysicalFiles ? t('trash.deletePhysicalWarning') : t('trash.deletePhysicalHint') }}
+          </p>
+        </div>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
@@ -196,6 +209,19 @@
         <p class="text-sm" style="color: var(--app-muted);">
           {{ t('trash.confirmBulkDesc', { count: selectedIds.length }) }}
         </p>
+        <div
+          class="mt-3 space-y-1.5 rounded-lg border p-3"
+          style="border-color: var(--app-border); background: var(--app-surface-sub);"
+        >
+          <UCheckbox v-model="deletePhysicalFiles" :label="t('trash.deletePhysicalOption')" />
+          <p
+            class="text-xs"
+            :class="deletePhysicalFiles ? 'font-semibold' : ''"
+            :style="deletePhysicalFiles ? 'color: var(--app-danger);' : 'color: var(--app-muted);'"
+          >
+            {{ deletePhysicalFiles ? t('trash.deletePhysicalWarning') : t('trash.deletePhysicalHint') }}
+          </p>
+        </div>
       </template>
       <template #footer>
         <div class="flex justify-end gap-2">
@@ -228,7 +254,7 @@
 </template>
 
 <script setup lang="ts">
-import type { BulkIllustrationResult, IllustrationListItemDto } from '~/types/api'
+import type { BulkIllustrationResult, HardDeleteIllustrationSummaryDto, IllustrationListItemDto } from '~/types/api'
 import { formatDate } from '~/utils/format'
 
 const { t } = useI18n()
@@ -238,6 +264,7 @@ const page = ref(1)
 const pageSize = 20
 const deleteModalOpen = ref(false)
 const bulkDeleteModalOpen = ref(false)
+const deletePhysicalFiles = ref(false)
 const deleteTarget = ref<IllustrationListItemDto | null>(null)
 const previewItem = ref<IllustrationListItemDto | null>(null)
 const selectedIds = ref<string[]>([])
@@ -310,12 +337,42 @@ async function bulkRestore() {
   }
 }
 
+function buildDeleteSummaryDescription(summary: HardDeleteIllustrationSummaryDto, baseDesc?: string) {
+  const parts: string[] = []
+  if (baseDesc) parts.push(baseDesc)
+  if (summary.physicalFilesDeleted > 0) {
+    parts.push(t('trash.physicalDeletedSummary', { count: summary.physicalFilesDeleted }))
+  }
+  if (summary.physicalFilesSkippedReadOnly > 0 || summary.physicalFilesFailed > 0) {
+    parts.push(t('trash.physicalSkippedWarning', {
+      readonly: summary.physicalFilesSkippedReadOnly,
+      failed: summary.physicalFilesFailed,
+    }))
+  }
+  return parts.length > 0 ? parts.join(' ') : undefined
+}
+
+function openBulkDeleteModal() {
+  deletePhysicalFiles.value = false
+  bulkDeleteModalOpen.value = true
+}
+
 async function bulkHardDelete() {
   if (!selectedIds.value.length) return
   bulkBusy.value = true
   try {
-    await Promise.all(selectedIds.value.map(id => del(`/api/illustrations/${id}/permanent`)))
-    toast.add({ title: t('trash.bulkDeletedTitle'), description: t('trash.bulkDeletedDesc', { count: selectedIds.value.length }), color: 'success' })
+    const summary = await post<HardDeleteIllustrationSummaryDto>('/api/illustrations/trash/permanent-delete', {
+      illustrationIds: selectedIds.value,
+      deletePhysicalFiles: deletePhysicalFiles.value,
+    })
+    toast.add({
+      title: t('trash.bulkDeletedTitle'),
+      description: buildDeleteSummaryDescription(
+        summary,
+        t('trash.bulkDeletedDesc', { count: summary.deletedIllustrations }),
+      ),
+      color: summary.physicalFilesFailed > 0 || summary.physicalFilesSkippedReadOnly > 0 ? 'warning' : 'success',
+    })
     selectedIds.value = []
     bulkDeleteModalOpen.value = false
     await refresh()
@@ -326,6 +383,7 @@ async function bulkHardDelete() {
 
 function confirmDelete(item: IllustrationListItemDto) {
   deleteTarget.value = item
+  deletePhysicalFiles.value = false
   deleteModalOpen.value = true
 }
 
@@ -333,8 +391,14 @@ async function doHardDelete() {
   if (!deleteTarget.value) return
   deletingSingle.value = true
   try {
-    await del(`/api/illustrations/${deleteTarget.value.id}/permanent`)
-    toast.add({ title: t('trash.hardDeletedToast'), color: 'success' })
+    const summary = await del<HardDeleteIllustrationSummaryDto>(
+      `/api/illustrations/${deleteTarget.value.id}/permanent?deletePhysicalFiles=${deletePhysicalFiles.value}`,
+    )
+    toast.add({
+      title: t('trash.hardDeletedToast'),
+      description: buildDeleteSummaryDescription(summary),
+      color: summary.physicalFilesFailed > 0 || summary.physicalFilesSkippedReadOnly > 0 ? 'warning' : 'success',
+    })
     deleteModalOpen.value = false
     refresh()
   } finally {

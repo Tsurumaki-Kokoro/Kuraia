@@ -43,8 +43,8 @@ export function useApi() {
     return $fetch<T>(url, { method: 'PUT', body }).catch(handleError)
   }
 
-  async function del(url: string): Promise<void> {
-    return $fetch<void>(url, { method: 'DELETE' }).catch(handleError)
+  async function del<T = void>(url: string): Promise<T> {
+    return $fetch<T>(url, { method: 'DELETE' }).catch(handleError)
   }
 
   return { get, post, put, del }

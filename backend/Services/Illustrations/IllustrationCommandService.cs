@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Kuraia.Backend.Application.Illustrations;
 using Kuraia.Backend.Domain;
 using Kuraia.Backend.Infrastructure.Persistence;
+using Kuraia.Backend.Services.Duplicates;
 using Kuraia.Backend.Services.Paths;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,11 +17,19 @@ public class IllustrationCommandService : IIllustrationCommandService
 {
     private readonly AppDbContext _dbContext;
     private readonly IThumbnailPathService _thumbnailPathService;
+    private readonly IStoragePathResolver _storagePathResolver;
+    private readonly IDuplicateService _duplicateService;
 
-    public IllustrationCommandService(AppDbContext dbContext, IThumbnailPathService thumbnailPathService)
+    public IllustrationCommandService(
+        AppDbContext dbContext,
+        IThumbnailPathService thumbnailPathService,
+        IStoragePathResolver storagePathResolver,
+        IDuplicateService duplicateService)
     {
         _dbContext = dbContext;
         _thumbnailPathService = thumbnailPathService;
+        _storagePathResolver = storagePathResolver;
+        _duplicateService = duplicateService;
     }
 
     public async Task<bool> SoftDeleteIllustrationAsync(Guid id, string? deletedBy, CancellationToken cancellationToken = default)
@@ -234,32 +245,115 @@ public class IllustrationCommandService : IIllustrationCommandService
         return true;
     }
 
-    public async Task<HardDeleteIllustrationResult> HardDeleteIllustrationAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<(HardDeleteIllustrationResult Status, HardDeleteIllustrationSummaryDto Summary)> HardDeleteIllustrationAsync(
+        Guid id,
+        bool deletePhysicalFiles = false,
+        CancellationToken cancellationToken = default)
     {
         var illustration = await _dbContext.Illustrations
             .Include(i => i.Files)
             .FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
 
-        if (illustration == null) return HardDeleteIllustrationResult.NotFound;
-        if (!illustration.IsDeleted) return HardDeleteIllustrationResult.Active;
+        if (illustration == null)
+        {
+            return (HardDeleteIllustrationResult.NotFound, new HardDeleteIllustrationSummaryDto { NotFound = 1 });
+        }
 
-        // Collect thumbnail paths before removing from DB
-        var thumbnailPaths = illustration.Files
-            .Where(f => !string.IsNullOrEmpty(f.ThumbnailPath))
+        if (!illustration.IsDeleted)
+        {
+            return (HardDeleteIllustrationResult.Active, new HardDeleteIllustrationSummaryDto { SkippedActive = 1 });
+        }
+
+        var summary = new HardDeleteIllustrationSummaryDto();
+        await HardDeleteEntitiesAsync(new List<Illustration> { illustration }, deletePhysicalFiles, summary, cancellationToken);
+        return (HardDeleteIllustrationResult.Deleted, summary);
+    }
+
+    public async Task<HardDeleteIllustrationSummaryDto> BulkHardDeleteIllustrationsAsync(
+        BulkHardDeleteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = request.IllustrationIds.Distinct().ToList();
+        var summary = new HardDeleteIllustrationSummaryDto();
+        if (ids.Count == 0)
+        {
+            return summary;
+        }
+
+        var found = await _dbContext.Illustrations
+            .Include(i => i.Files)
+            .Where(i => ids.Contains(i.Id))
+            .ToListAsync(cancellationToken);
+
+        summary.NotFound = ids.Count - found.Count;
+        var trashed = found.Where(i => i.IsDeleted).ToList();
+        summary.SkippedActive = found.Count - trashed.Count;
+
+        if (trashed.Count > 0)
+        {
+            await HardDeleteEntitiesAsync(trashed, request.DeletePhysicalFiles, summary, cancellationToken);
+        }
+
+        return summary;
+    }
+
+    private async Task HardDeleteEntitiesAsync(
+        List<Illustration> trashedIllustrations,
+        bool deletePhysicalFiles,
+        HardDeleteIllustrationSummaryDto summary,
+        CancellationToken cancellationToken)
+    {
+        var thumbnailPaths = trashedIllustrations
+            .SelectMany(i => i.Files)
+            .Where(f => !string.IsNullOrWhiteSpace(f.ThumbnailPath))
             .Select(f => f.ThumbnailPath!)
+            .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        _dbContext.Illustrations.Remove(illustration);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        var affectedChecksums = trashedIllustrations
+            .SelectMany(i => i.Files)
+            .Where(f => !string.IsNullOrWhiteSpace(f.Checksum))
+            .Select(f => f.Checksum)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
 
-        // Delete thumbnail files from disk (fail-silent per file)
+        var physicalCandidates = new List<(string? PhysicalPath, bool IsMissing)>();
+        if (deletePhysicalFiles)
+        {
+            foreach (var illustration in trashedIllustrations)
+            {
+                foreach (var file in illustration.Files)
+                {
+                    var rootName = !string.IsNullOrWhiteSpace(file.RootName) ? file.RootName : illustration.Source;
+                    if (_storagePathResolver.IsRootReadOnly(rootName))
+                    {
+                        summary.PhysicalFilesSkippedReadOnly++;
+                        continue;
+                    }
+
+                    var physicalPath = _storagePathResolver.ResolvePhysicalFilePath(
+                        file.FilePath,
+                        rootName,
+                        fallbackToOtherRoots: false);
+                    physicalCandidates.Add((physicalPath, file.IsMissing));
+                }
+            }
+        }
+
+        _dbContext.Illustrations.RemoveRange(trashedIllustrations);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        summary.DeletedIllustrations = trashedIllustrations.Count;
+
         foreach (var relPath in thumbnailPaths)
         {
             try
             {
                 var physicalPath = _thumbnailPathService.GetPhysicalPath(relPath);
                 if (File.Exists(physicalPath))
+                {
                     File.Delete(physicalPath);
+                    summary.DeletedThumbnails++;
+                }
             }
             catch
             {
@@ -267,7 +361,53 @@ public class IllustrationCommandService : IIllustrationCommandService
             }
         }
 
-        return HardDeleteIllustrationResult.Deleted;
+        if (deletePhysicalFiles && physicalCandidates.Count > 0)
+        {
+            var pathComparer = OperatingSystem.IsLinux()
+                ? StringComparer.Ordinal
+                : StringComparer.OrdinalIgnoreCase;
+            var deletedPaths = new HashSet<string>(pathComparer);
+
+            foreach (var (physicalPath, isMissing) in physicalCandidates)
+            {
+                if (string.IsNullOrWhiteSpace(physicalPath))
+                {
+                    if (!isMissing)
+                    {
+                        summary.PhysicalFilesFailed++;
+                    }
+                    continue;
+                }
+
+                var fullPath = Path.GetFullPath(physicalPath);
+                if (!deletedPaths.Add(fullPath))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (File.Exists(fullPath))
+                    {
+                        File.Delete(fullPath);
+                        summary.PhysicalFilesDeleted++;
+                    }
+                    else if (!isMissing)
+                    {
+                        summary.PhysicalFilesFailed++;
+                    }
+                }
+                catch
+                {
+                    summary.PhysicalFilesFailed++;
+                }
+            }
+        }
+
+        if (affectedChecksums.Count > 0)
+        {
+            await _duplicateService.RefreshChecksumsAsync(affectedChecksums, cancellationToken);
+        }
     }
 
     public async Task<BulkIllustrationResult> BulkUpdateIllustrationsAsync(

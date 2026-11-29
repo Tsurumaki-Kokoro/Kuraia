@@ -3,6 +3,7 @@ using Kuraia.Backend.Application.Initialization;
 using Kuraia.Backend.Application.Storage;
 using Kuraia.Backend.Domain;
 using Kuraia.Backend.Infrastructure.Persistence;
+using Kuraia.Backend.Services.Duplicates;
 using Kuraia.Backend.Services.Jobs;
 using Kuraia.Backend.Services.Paths;
 using Microsoft.EntityFrameworkCore;
@@ -18,15 +19,18 @@ public partial class StorageService : IStorageService
     private readonly AppDbContext _dbContext;
     private readonly IStoragePathResolver _storagePathResolver;
     private readonly IThumbnailPathService _thumbnailPathService;
+    private readonly IDuplicateService _duplicateService;
 
     public StorageService(
         AppDbContext dbContext,
         IStoragePathResolver storagePathResolver,
-        IThumbnailPathService thumbnailPathService)
+        IThumbnailPathService thumbnailPathService,
+        IDuplicateService duplicateService)
     {
         _dbContext = dbContext;
         _storagePathResolver = storagePathResolver;
         _thumbnailPathService = thumbnailPathService;
+        _duplicateService = duplicateService;
     }
 
     [GeneratedRegex("^[a-z0-9][a-z0-9_-]{0,63}$")]
@@ -488,6 +492,11 @@ public partial class StorageService : IStorageService
                 .ToListAsync(cancellationToken);
 
             var candidateIllustIds = files.Select(f => f.IllustrationId).Distinct().ToList();
+            var affectedChecksums = files
+                .Select(f => f.Checksum)
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
             var thumbPaths = files
                 .Select(f => f.ThumbnailPath)
                 .Where(p => !string.IsNullOrWhiteSpace(p))
@@ -526,6 +535,11 @@ public partial class StorageService : IStorageService
                     _dbContext.Illustrations.RemoveRange(orphanIllusts);
                     await _dbContext.SaveChangesAsync(cancellationToken);
                 }
+            }
+
+            if (affectedChecksums.Count > 0)
+            {
+                await _duplicateService.RefreshChecksumsAsync(affectedChecksums, cancellationToken);
             }
         }
         else

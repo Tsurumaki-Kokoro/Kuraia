@@ -163,6 +163,21 @@ export interface BulkIllustrationResult {
   notFound: number
 }
 
+export interface HardDeleteIllustrationSummaryDto {
+  deletedIllustrations: number
+  skippedActive: number
+  notFound: number
+  deletedThumbnails: number
+  physicalFilesDeleted: number
+  physicalFilesSkippedReadOnly: number
+  physicalFilesFailed: number
+}
+
+export interface BulkHardDeleteRequest {
+  illustrationIds: string[]
+  deletePhysicalFiles: boolean
+}
+
 export interface AddTagRequest {
   tagId: string
 }

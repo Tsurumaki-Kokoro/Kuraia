@@ -114,7 +114,7 @@ public class IllustrationImportService
                 .ToDictionary(g => g.Key, g => g.First());
 
             var filesByChecksum = existingFilesList
-                .Where(f => !string.IsNullOrEmpty(f.Checksum))
+                .Where(f => !string.IsNullOrEmpty(f.Checksum) && !f.Illustration.IsDeleted)
                 .GroupBy(f => f.Checksum)
                 .ToDictionary(g => g.Key, g => g.First());
 
@@ -417,7 +417,7 @@ public class IllustrationImportService
                 processedSinceLastSave++;
                 onItemConsumed(file.RelativePath);
 
-                if (!string.IsNullOrEmpty(checksum))
+                if (!string.IsNullOrEmpty(checksum) && !existingFile.Illustration.IsDeleted)
                 {
                     filesByChecksum[checksum] = existingFile;
                 }

@@ -424,19 +424,29 @@ public class IllustrationsController : ControllerBase
     }
 
     [HttpDelete("{id}/permanent")]
-    public async Task<IActionResult> HardDeleteIllustration(
+    public async Task<ActionResult<HardDeleteIllustrationSummaryDto>> HardDeleteIllustration(
         [FromRoute] Guid id,
+        [FromQuery] bool deletePhysicalFiles = false,
         CancellationToken cancellationToken = default)
     {
-        var result = await _illustrationCommandService.HardDeleteIllustrationAsync(id, cancellationToken);
+        var (result, summary) = await _illustrationCommandService.HardDeleteIllustrationAsync(id, deletePhysicalFiles, cancellationToken);
 
         return result switch
         {
             HardDeleteIllustrationResult.NotFound => NotFound(),
             HardDeleteIllustrationResult.Active => Conflict(new { error = "Illustration must be moved to trash before it can be permanently deleted." }),
-            HardDeleteIllustrationResult.Deleted => NoContent(),
+            HardDeleteIllustrationResult.Deleted => Ok(summary),
             _ => StatusCode(StatusCodes.Status500InternalServerError)
         };
+    }
+
+    [HttpPost("trash/permanent-delete")]
+    public async Task<ActionResult<HardDeleteIllustrationSummaryDto>> BulkHardDeleteIllustrations(
+        [FromBody] BulkHardDeleteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var summary = await _illustrationCommandService.BulkHardDeleteIllustrationsAsync(request, cancellationToken);
+        return Ok(summary);
     }
 
     [HttpPost("{id}/restore")]
