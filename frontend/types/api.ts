@@ -404,6 +404,25 @@ export interface DuplicateGroupDto {
   files: DuplicateIllustrationDto[]
 }
 
+export interface DuplicatePageResponseDto {
+  page: number
+  pageSize: number
+  totalPages: number
+  totalGroups: number
+  totalRedundantFiles: number
+  totalReclaimableBytes: number
+  lastScannedAt?: string | null
+  isScanning: boolean
+  items: DuplicateGroupDto[]
+}
+
+export interface DuplicateScanResultDto {
+  groupsFound: number
+  redundantFiles: number
+  reclaimableBytes: number
+  scannedAt: string
+}
+
 export type DuplicateKeepStrategy =
   | 'earliest'
   | 'latest'
@@ -592,7 +611,7 @@ export interface ImportJob {
 }
 
 // ---- Persistent Background Jobs ----
-export type BackgroundJobType = 'import' | 'missing-scan' | 'pixai-tag' | 'pixiv-sync'
+export type BackgroundJobType = 'import' | 'missing-scan' | 'duplicate-scan' | 'pixai-tag' | 'pixiv-sync'
 
 export type BackgroundJobStatus =
   | 'queued'

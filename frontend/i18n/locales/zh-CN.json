@@ -486,6 +486,17 @@
     "deleteUnusedDesc": "该作者当前没有关联任何插画。"
   },
   "duplicates": {
+    "scanBtn": "重新扫描重复项",
+    "scanningBadge": "后台扫描中...",
+    "scanningHint": "正在后台重建重复文件快照索引，完成后页面将自动刷新结果。",
+    "lastScanned": "上次扫描：{time}",
+    "neverScannedTitle": "尚未建立重复文件索引",
+    "neverScannedDesc": "点击下方按钮在后台扫描构建重复文件快照，不会阻塞页面与正常浏览。",
+    "sortCount": "按重复文件数",
+    "sortReclaimable": "按可释放空间",
+    "pageSummary": "第 {page} / {totalPages} 页",
+    "scanStartedToast": "已启动后台重复文件扫描。",
+    "scanCompletedToast": "重复文件快照扫描已完成。",
     "title": "重复文件清理",
     "eyebrow": "清理",
     "description": "选择保留策略、实时预览每组保留项，并一键清理多余的重复副本。",
@@ -864,6 +875,7 @@
     "jobTypes": {
       "import": "图库导入",
       "missing-scan": "缺失文件扫描",
+      "duplicate-scan": "重复文件扫描",
       "pixai-tag": "PixAI 自动打标",
       "pixiv-sync": "Pixiv 元数据同步"
     },

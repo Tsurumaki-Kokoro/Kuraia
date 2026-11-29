@@ -486,6 +486,17 @@
     "deleteUnusedDesc": "この作者に紐づくイラストはありません。"
   },
   "duplicates": {
+    "scanBtn": "重複を再スキャン",
+    "scanningBadge": "バックグラウンドスキャン中...",
+    "scanningHint": "重複ファイルのスナップショットをバックグラウンドで再構築しています。完了後に自動更新されます。",
+    "lastScanned": "最終スキャン: {time}",
+    "neverScannedTitle": "重複インデックスが未作成です",
+    "neverScannedDesc": "バックグラウンドスキャンを実行して重複スナップショットを作成します。",
+    "sortCount": "ファイル数順",
+    "sortReclaimable": "削減可能サイズ順",
+    "pageSummary": "{page} / {totalPages} ページ",
+    "scanStartedToast": "バックグラウンド重複スキャンを開始しました。",
+    "scanCompletedToast": "重複スナップショットスキャンが完了しました。",
     "title": "重複ファイル管理",
     "eyebrow": "クリーンアップ",
     "description": "保持ルールを選択して残すファイルをプレビューし、ワンクリックで重複コピーを削除します。",
@@ -864,6 +875,7 @@
     "jobTypes": {
       "import": "ライブラリインポート",
       "missing-scan": "欠損ファイルスキャン",
+      "duplicate-scan": "重複ファイルスキャン",
       "pixai-tag": "PixAI 自動タグ付け",
       "pixiv-sync": "Pixiv メタデータ同期"
     },

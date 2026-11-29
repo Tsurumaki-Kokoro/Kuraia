@@ -486,6 +486,17 @@
     "deleteUnusedDesc": "This author has no linked illustrations."
   },
   "duplicates": {
+    "scanBtn": "Rescan duplicates",
+    "scanningBadge": "Scanning in background...",
+    "scanningHint": "Duplicate snapshot scan is running in the background. Results will refresh automatically when finished.",
+    "lastScanned": "Last scanned: {time}",
+    "neverScannedTitle": "Duplicate index not built yet",
+    "neverScannedDesc": "Run a background duplicate scan to build the snapshot index without slowing down browsing.",
+    "sortCount": "Most files",
+    "sortReclaimable": "Most reclaimable space",
+    "pageSummary": "Page {page} / {totalPages}",
+    "scanStartedToast": "Background duplicate scan started.",
+    "scanCompletedToast": "Duplicate snapshot scan completed.",
     "title": "Duplicate Review",
     "eyebrow": "Cleanup",
     "description": "Choose a retention rule, preview which file is kept in each checksum group, and remove redundant copies in one click.",
@@ -864,6 +875,7 @@
     "jobTypes": {
       "import": "Library import",
       "missing-scan": "Missing-file scan",
+      "duplicate-scan": "Duplicate scan",
       "pixai-tag": "PixAI auto-tagging",
       "pixiv-sync": "Pixiv metadata sync"
     },

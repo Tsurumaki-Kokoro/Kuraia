@@ -6,12 +6,33 @@
       :description="t('duplicates.description')"
     >
       <template #meta>
-        <UBadge variant="soft" color="neutral" :label="t('duplicates.groupsBadge', { count: data?.length ?? 0 })" />
+        <UBadge variant="soft" color="neutral" :label="t('duplicates.groupsBadge', { count: totalGroups })" />
         <UBadge variant="soft" color="warning" :label="t('duplicates.redundantBadge', { count: totalRedundant })" />
         <UBadge v-if="totalReclaimableBytes > 0" variant="soft" color="success" :label="t('duplicates.reclaimableBadge', { size: formatFileSize(totalReclaimableBytes) })" />
+        <UBadge
+          v-if="data?.isScanning"
+          variant="soft"
+          color="primary"
+          :label="t('duplicates.scanningBadge')"
+        />
+        <UBadge
+          v-else-if="data?.lastScannedAt"
+          variant="outline"
+          color="neutral"
+          :label="t('duplicates.lastScanned', { time: formatDateShort(data.lastScannedAt) })"
+        />
       </template>
-      <template v-if="data?.length" #actions>
+      <template #actions>
         <UButton
+          icon="i-heroicons-arrow-path"
+          :label="t('duplicates.scanBtn')"
+          color="neutral"
+          variant="outline"
+          :loading="startingScan || Boolean(data?.isScanning)"
+          @click="triggerScan"
+        />
+        <UButton
+          v-if="totalGroups > 0"
           icon="i-heroicons-sparkles"
           :label="t('duplicates.resolveAll', { count: totalRedundant })"
           color="error"
@@ -21,8 +42,16 @@
       </template>
     </PageHeader>
 
+    <UAlert
+      v-if="data?.isScanning"
+      :title="t('duplicates.scanningBadge')"
+      :description="t('duplicates.scanningHint')"
+      color="info"
+      variant="soft"
+    />
+
     <Panel
-      v-if="data?.length"
+      v-if="items.length"
       :title="t('duplicates.policyTitle')"
       :eyebrow="t('duplicates.policyEyebrow')"
       :description="t('duplicates.policyDesc')"
@@ -63,7 +92,26 @@
     </Panel>
 
     <Panel :title="t('duplicates.groupsTitle')" :eyebrow="t('duplicates.groupsEyebrow')">
-      <div v-if="pending" class="space-y-3">
+      <template v-if="totalGroups > 0" #actions>
+        <div class="segmented-control">
+          <button
+            type="button"
+            :class="sortBy === 'count' ? 'segmented-control-on' : ''"
+            @click="changeSort('count')"
+          >
+            {{ t('duplicates.sortCount') }}
+          </button>
+          <button
+            type="button"
+            :class="sortBy === 'reclaimable' ? 'segmented-control-on' : ''"
+            @click="changeSort('reclaimable')"
+          >
+            {{ t('duplicates.sortReclaimable') }}
+          </button>
+        </div>
+      </template>
+
+      <div v-if="pending && !data" class="space-y-3">
         <USkeleton v-for="n in 4" :key="n" class="h-36 rounded-lg" />
       </div>
 
@@ -79,7 +127,28 @@
       </EmptyState>
 
       <EmptyState
-        v-else-if="!data?.length"
+        v-else-if="!items.length && !data?.lastScannedAt && !data?.isScanning"
+        icon="i-heroicons-magnifying-glass"
+        :title="t('duplicates.neverScannedTitle')"
+        :description="t('duplicates.neverScannedDesc')"
+      >
+        <template #actions>
+          <UButton
+            :label="t('duplicates.scanBtn')"
+            icon="i-heroicons-arrow-path"
+            color="primary"
+            :loading="startingScan"
+            @click="triggerScan"
+          />
+        </template>
+      </EmptyState>
+
+      <div v-else-if="!items.length && data?.isScanning" class="space-y-3">
+        <USkeleton v-for="n in 3" :key="n" class="h-28 rounded-lg" />
+      </div>
+
+      <EmptyState
+        v-else-if="!items.length"
         icon="i-heroicons-document-duplicate"
         :title="t('duplicates.emptyTitle')"
         :description="t('duplicates.emptyDesc')"
@@ -87,7 +156,7 @@
 
       <div v-else class="space-y-4">
         <article
-          v-for="group in data"
+          v-for="group in items"
           :key="group.checksum"
           class="overflow-hidden rounded-lg border"
           style="border-color: var(--app-border); background: var(--app-surface-raised);"
@@ -95,8 +164,8 @@
           <div class="flex flex-col gap-2 border-b px-4 py-3 md:flex-row md:items-start md:justify-between" style="border-color: var(--app-border); background: var(--app-surface-sub);">
             <div>
               <p class="font-mono text-sm font-medium" style="color: var(--app-ink);">{{ truncateChecksum(group.checksum, 28) }}</p>
-              <p class="mt-0.5 text-[12px]" style="color: var(--app-muted);">
-                {{ t('duplicates.groupStats', { count: group.count, total: formatFileSize(group.totalSizeBytes), saves: formatFileSize(groupReclaimableBytes(group)) }) }}
+              <p class="mt-0.5 text-[12px] tabular-nums" style="color: var(--app-muted);">
+                {{ t('duplicates.groupStats', { count: group.count, total: formatFileSize(group.totalSizeBytes), saves: formatFileSize(groupMetricsMap.get(group.checksum)?.reclaimableBytes ?? 0) }) }}
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -118,7 +187,7 @@
               v-for="file in group.files"
               :key="file.fileId"
               class="grid gap-3 px-4 py-3 md:grid-cols-[72px_1fr_auto]"
-              :style="pickKeptFileId(group) === file.fileId
+              :style="groupMetricsMap.get(group.checksum)?.keptFileId === file.fileId
                 ? 'background: color-mix(in srgb, var(--app-ok-sub) 45%, var(--app-surface));'
                 : 'background: var(--app-surface);'"
             >
@@ -138,7 +207,7 @@
                     {{ file.title || t('duplicates.untitled') }}
                   </NuxtLink>
                   <UBadge
-                    v-if="pickKeptFileId(group) === file.fileId"
+                    v-if="groupMetricsMap.get(group.checksum)?.keptFileId === file.fileId"
                     color="success"
                     variant="soft"
                     :label="t('duplicates.willKeep')"
@@ -197,6 +266,30 @@
             </div>
           </div>
         </article>
+
+        <div v-if="(data?.totalPages ?? 0) > 1" class="flex items-center justify-between gap-3 pt-2">
+          <span class="font-mono text-xs tabular-nums" style="color: var(--app-muted);">
+            {{ t('duplicates.pageSummary', { page, totalPages: data?.totalPages ?? 1 }) }}
+          </span>
+          <div class="flex items-center gap-1.5">
+            <UButton
+              icon="i-heroicons-chevron-left"
+              color="neutral"
+              variant="outline"
+              size="xs"
+              :disabled="page <= 1"
+              @click="page = Math.max(1, page - 1)"
+            />
+            <UButton
+              icon="i-heroicons-chevron-right"
+              color="neutral"
+              variant="outline"
+              size="xs"
+              :disabled="page >= (data?.totalPages ?? 1)"
+              @click="page = Math.min(data?.totalPages ?? 1, page + 1)"
+            />
+          </div>
+        </div>
       </div>
     </Panel>
 
@@ -215,7 +308,7 @@
               {{ pendingResolve.ruleLabel }}
             </strong>
           </p>
-          <div class="space-y-1 rounded-lg border px-4 py-3 text-xs" style="border-color: var(--app-border); background: var(--app-surface-sub);">
+          <div class="surface-inset space-y-1 px-4 py-3 text-xs">
             <p>{{ t('duplicates.filesToRemove') }} <strong style="color: var(--app-ink);">{{ pendingResolve.filesToRemove }}</strong></p>
             <p>{{ t('duplicates.estimatedReclaim') }} <strong style="color: var(--app-ink);">{{ formatFileSize(pendingResolve.reclaimableBytes) }}</strong></p>
             <p>{{ t('duplicates.mergeNote') }}</p>
@@ -266,6 +359,7 @@ import type {
   DuplicateGroupDto,
   DuplicateIllustrationDto,
   DuplicateKeepStrategy,
+  DuplicatePageResponseDto,
   ResolveDuplicatesRequest,
   ResolveDuplicatesResultDto,
 } from '~/types/api'
@@ -284,7 +378,19 @@ interface PendingResolveTarget {
 const { t } = useI18n()
 const { post } = useApi()
 const toast = useToast()
-const { data, pending, error, refresh } = useLazyFetch<DuplicateGroupDto[]>('/api/duplicates')
+
+const page = ref(1)
+const pageSize = 20
+const sortBy = ref<'count' | 'reclaimable'>('count')
+
+const { data, pending, error, refresh } = useLazyFetch<DuplicatePageResponseDto>('/api/duplicates', {
+  query: computed(() => ({ page: page.value, pageSize, sortBy: sortBy.value })),
+})
+
+const items = computed(() => data.value?.items ?? [])
+const totalGroups = computed(() => data.value?.totalGroups ?? 0)
+const totalRedundant = computed(() => data.value?.totalRedundantFiles ?? 0)
+const totalReclaimableBytes = computed(() => data.value?.totalReclaimableBytes ?? 0)
 
 const strategyOptions = computed<Array<{ value: AutoStrategy; label: string }>>(() => [
   { value: 'earliest', label: t('duplicates.strategies.earliest') },
@@ -297,8 +403,10 @@ const strategy = ref<AutoStrategy>('earliest')
 const preferredPathPrefix = ref('')
 const deletePhysicalFiles = ref(false)
 const resolving = ref(false)
+const startingScan = ref(false)
 const confirmResolveOpen = ref(false)
 const pendingResolve = ref<PendingResolveTarget | null>(null)
+let scanPollTimer: ReturnType<typeof setInterval> | null = null
 
 const previewFile = ref<DuplicateIllustrationDto | null>(null)
 const previewOpen = computed({
@@ -308,14 +416,7 @@ const previewOpen = computed({
   },
 })
 
-const totalRedundant = computed(() => (data.value ?? []).reduce((sum, group) => sum + Math.max(0, group.count - 1), 0))
-const totalReclaimableBytes = computed(() => (data.value ?? []).reduce((sum, group) => sum + groupReclaimableBytes(group), 0))
-
-function strategyLabel(value: AutoStrategy): string {
-  return strategyOptions.value.find(opt => opt.value === value)?.label || value
-}
-
-function pickKeptFileId(group: DuplicateGroupDto): string | undefined {
+function computeKeptFileId(group: DuplicateGroupDto): string | undefined {
   if (!group.files.length) return undefined
   const prefix = preferredPathPrefix.value.trim().replace(/\\/g, '/').toLowerCase()
 
@@ -349,23 +450,71 @@ function pickKeptFileId(group: DuplicateGroupDto): string | undefined {
   return sorted[0]?.fileId
 }
 
-function groupReclaimableBytes(group: DuplicateGroupDto): number {
-  const keptId = pickKeptFileId(group)
-  return group.files
-    .filter(f => f.fileId !== keptId)
-    .reduce((sum, f) => sum + f.fileSizeBytes, 0)
+// O(1) precomputed cache per visible page so template never sorts inside v-for
+const groupMetricsMap = computed(() => {
+  const map = new Map<string, { keptFileId?: string; reclaimableBytes: number }>()
+  for (const group of items.value) {
+    const keptFileId = computeKeptFileId(group)
+    const reclaimableBytes = group.files
+      .filter(f => f.fileId !== keptFileId)
+      .reduce((sum, f) => sum + f.fileSizeBytes, 0)
+    map.set(group.checksum, { keptFileId, reclaimableBytes })
+  }
+  return map
+})
+
+function strategyLabel(value: AutoStrategy): string {
+  return strategyOptions.value.find(opt => opt.value === value)?.label || value
+}
+
+function changeSort(next: 'count' | 'reclaimable') {
+  if (sortBy.value === next) return
+  sortBy.value = next
+  page.value = 1
+}
+
+function stopScanPoll() {
+  if (scanPollTimer) {
+    clearInterval(scanPollTimer)
+    scanPollTimer = null
+  }
+}
+
+watch(() => data.value?.isScanning, (scanningNow, prevScanning) => {
+  if (scanningNow && !scanPollTimer) {
+    scanPollTimer = setInterval(() => {
+      void refresh()
+    }, 2500)
+  } else if (!scanningNow) {
+    stopScanPoll()
+    if (prevScanning) {
+      toast.add({ title: t('duplicates.scanCompletedToast'), color: 'success' })
+    }
+  }
+}, { immediate: true })
+
+onUnmounted(stopScanPoll)
+
+async function triggerScan() {
+  startingScan.value = true
+  try {
+    await post('/api/duplicates/scan')
+    toast.add({ title: t('duplicates.scanStartedToast'), color: 'success' })
+    await refresh()
+  } finally {
+    startingScan.value = false
+  }
 }
 
 function openConfirmAll() {
-  const groups = data.value ?? []
-  if (!groups.length) return
+  if (!totalGroups.value) return
   const prefix = preferredPathPrefix.value.trim()
   pendingResolve.value = {
     request: {
       strategy: strategy.value,
       preferredPathPrefix: prefix || undefined,
     },
-    scopeLabel: t('duplicates.scopeAll', { count: groups.length }),
+    scopeLabel: t('duplicates.scopeAll', { count: totalGroups.value }),
     ruleLabel: prefix
       ? t('duplicates.rulePrefer', { rule: strategyLabel(strategy.value), prefix })
       : strategyLabel(strategy.value),
@@ -388,7 +537,7 @@ function openConfirmGroup(group: DuplicateGroupDto) {
       ? t('duplicates.rulePrefer', { rule: strategyLabel(strategy.value), prefix })
       : strategyLabel(strategy.value),
     filesToRemove: Math.max(0, group.count - 1),
-    reclaimableBytes: groupReclaimableBytes(group),
+    reclaimableBytes: groupMetricsMap.value.get(group.checksum)?.reclaimableBytes ?? 0,
   }
   confirmResolveOpen.value = true
 }
@@ -441,6 +590,9 @@ async function executeResolve() {
     confirmResolveOpen.value = false
     pendingResolve.value = null
     await refresh()
+    if (page.value > 1 && !items.value.length && (data.value?.totalPages ?? 0) > 0) {
+      page.value = data.value!.totalPages
+    }
   } finally {
     resolving.value = false
   }
