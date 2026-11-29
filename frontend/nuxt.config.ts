@@ -20,7 +20,7 @@ export default defineNuxtConfig({
     ],
     detectBrowserLanguage: {
       useCookie: true,
-      cookieKey: 'im_locale',
+      cookieKey: 'kuraia_locale',
       fallbackLocale: 'en',
       alwaysRedirect: false,
     },
@@ -58,7 +58,10 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      title: 'Illustration Manager',
+      title: 'Kuraia',
+      link: [
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+      ],
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       ],

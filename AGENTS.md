@@ -4,16 +4,16 @@ Guidelines for AI coding agents working in this repository.
 
 ## Repository Layout
 
-Split application: ASP.NET Core backend (`IllustrationManagerBackend/`) + client-rendered Nuxt 3 frontend (`frontend/`, `ssr: false`).
+Split application: ASP.NET Core backend (`backend/`) + client-rendered Nuxt 3 frontend (`frontend/`, `ssr: false`).
 
 ```
-IllustrationManagerBackend/
+backend/
   Controllers/        ← thin HTTP entry points, delegate to services
   Application/        ← DTOs, query params, import orchestration (IllustrationImportService lives here)
   Services/           ← interface + implementation pairs (business logic, inject AppDbContext directly)
   Infrastructure/Persistence/AppDbContext.cs  ← EF Core mappings and indexes
   Domain/             ← plain entity classes
-  Configuration/      ← IOptions<T> binding (StorageOptions, StorageRootOptions)
+  Configuration/      ← IOptions<T> binding (StorageOptions, StorageRoot)
 frontend/
   types/api.ts        ← canonical TypeScript contract types — keep in sync with backend DTOs
   composables/useApi.ts  ← all mutations use $fetch via this composable
@@ -24,13 +24,13 @@ frontend/
 
 ```bash
 # Backend
-dotnet build IllustrationManagerBackend.sln
-dotnet run --project IllustrationManagerBackend/IllustrationManagerBackend.csproj
+dotnet build Kuraia.sln
+dotnet run --project backend/Kuraia.Backend.csproj
 # Runs on http://localhost:5194 | OpenAPI at /openapi/v1.json | health at /health
 
 # EF Core migrations
-dotnet ef migrations add <Name> --project IllustrationManagerBackend
-dotnet ef database update --project IllustrationManagerBackend
+dotnet ef migrations add <Name> --project backend/Kuraia.Backend.csproj
+dotnet ef database update --project backend/Kuraia.Backend.csproj
 
 # Frontend
 cd frontend && npm run dev   # proxies /api and /health to :5194

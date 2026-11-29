@@ -25,7 +25,7 @@
     "unexpectedError": "An unexpected error occurred"
   },
   "nav": {
-    "brand": "Illustration Manager",
+    "brand": "Kuraia",
     "groups": {
       "library": "Library",
       "catalog": "Catalog",
@@ -581,7 +581,7 @@
     "namePlaceholder": "e.g. pixiv-archive",
     "nameHint": "Lowercase letters, digits, hyphens, or underscores only.",
     "readOnlyLabel": "Read-only mount (disable physical file deletion)",
-    "sentinelLabel": "Optional sentinel file (e.g. .im-root)",
+    "sentinelLabel": "Optional sentinel file (e.g. .kuraia-root)",
     "autoTagOnImportLabel": "Auto-tag new illustrations on incremental import",
     "autoPixivSyncOnImportLabel": "Auto-sync Pixiv metadata on incremental import",
     "createSubmitBtn": "Create library",
@@ -1024,7 +1024,7 @@
     },
     "about": {
       "title": "About",
-      "eyebrow": "Illustration Manager",
+      "eyebrow": "Kuraia",
       "tagline": "Personal illustration library manager with incremental import, ONNX auto-tagging, and Pixiv metadata sync.",
       "highlights": {
         "pipelineTitle": "Incremental Import & Multi-Root",

@@ -9,11 +9,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 dotnet build
 
 # Run the API (Development environment)
-dotnet run --project IllustrationManagerBackend/IllustrationManagerBackend.csproj
+dotnet run --project backend/Kuraia.Backend.csproj
 
 # EF Core migrations
-dotnet ef migrations add <Name> --project IllustrationManagerBackend
-dotnet ef database update --project IllustrationManagerBackend
+dotnet ef migrations add <Name> --project backend/Kuraia.Backend.csproj
+dotnet ef database update --project backend/Kuraia.Backend.csproj
 ```
 
 Dev server binds to `http://localhost:5194` and `https://localhost:7036`. Swagger UI is available at `/openapi/v1.json` in Development.

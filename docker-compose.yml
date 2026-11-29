@@ -3,13 +3,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-illustrationDatabase}
-      POSTGRES_USER: ${POSTGRES_USER:-yang}
+      POSTGRES_DB: ${POSTGRES_DB:-kuraia}
+      POSTGRES_USER: ${POSTGRES_USER:-kuraia}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-yang} -d ${POSTGRES_DB:-illustrationDatabase}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kuraia} -d ${POSTGRES_DB:-kuraia}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -17,14 +17,14 @@ services:
   backend:
     build:
       context: .
-      dockerfile: IllustrationManagerBackend/Dockerfile
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-illustrationDatabase};Username=${POSTGRES_USER:-yang};Password=${POSTGRES_PASSWORD:-change_me};
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-kuraia};Username=${POSTGRES_USER:-kuraia};Password=${POSTGRES_PASSWORD:-change_me};
       Database__AutoMigrate: "true"
       UseHttpsRedirection: "false"
       Storage__DataRoot: /data

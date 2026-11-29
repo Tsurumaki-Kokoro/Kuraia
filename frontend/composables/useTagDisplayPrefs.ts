@@ -17,7 +17,7 @@ export const TAG_SOURCE_META: Record<TagSourceKey, { icon: string; token: TagSou
   },
 }
 
-const STORAGE_KEY = 'im:tag-display-sources:v1'
+const STORAGE_KEY = 'kuraia:tag-display-sources:v1'
 
 const AI_CATEGORY_ORDER: Record<string, number> = {
   character: 0,

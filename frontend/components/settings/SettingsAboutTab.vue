@@ -10,7 +10,7 @@
             <UIcon name="i-heroicons-photo" class="h-6 w-6" />
           </div>
           <div>
-            <h2 class="text-lg font-bold tracking-tight" style="color: var(--app-ink);">Illustration Manager</h2>
+            <h2 class="text-lg font-bold tracking-tight" style="color: var(--app-ink);">Kuraia</h2>
             <p class="mt-0.5 text-sm" style="color: var(--app-muted);">{{ t('settings.about.tagline') }}</p>
             <div class="mt-2 flex flex-wrap gap-1.5">
               <UBadge :label="`v${settings?.system.appVersion || '1.0.0'}`" color="primary" variant="soft" size="xs" />

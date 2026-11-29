@@ -102,7 +102,7 @@
           </UFormField>
 
           <UFormField :label="t('storage.sentinelLabel')">
-            <UInput v-model="form.sentinelFile" placeholder=".im-root" class="font-mono" />
+            <UInput v-model="form.sentinelFile" placeholder=".kuraia-root" class="font-mono" />
           </UFormField>
         </div>
 

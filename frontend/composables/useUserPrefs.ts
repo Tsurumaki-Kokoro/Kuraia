@@ -12,7 +12,7 @@ export interface UserPrefs {
   hideExplicitByDefault: boolean
 }
 
-const STORAGE_KEY = 'im:user-prefs:v1'
+const STORAGE_KEY = 'kuraia:user-prefs:v1'
 
 export const DEFAULT_USER_PREFS: UserPrefs = {
   tagDisplayFormat: 'bilingual',

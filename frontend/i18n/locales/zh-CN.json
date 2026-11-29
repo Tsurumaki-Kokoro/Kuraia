@@ -25,7 +25,7 @@
     "unexpectedError": "发生未知错误"
   },
   "nav": {
-    "brand": "Illustration Manager",
+    "brand": "Kuraia",
     "groups": {
       "library": "图库",
       "catalog": "编目",
@@ -581,7 +581,7 @@
     "namePlaceholder": "例如：pixiv-main",
     "nameHint": "仅支持小写字母、数字、连字符 - 或下划线 _。",
     "readOnlyLabel": "只读模式（禁止通过 Web UI 物理删除原图）",
-    "sentinelLabel": "可选哨兵文件（如 .im-root，防止空挂载误判）",
+    "sentinelLabel": "可选哨兵文件（如 .kuraia-root，防止空挂载误判）",
     "autoTagOnImportLabel": "日常增量导入新图后自动 AI 打标",
     "autoPixivSyncOnImportLabel": "日常增量导入新图后自动同步 Pixiv 元数据",
     "createSubmitBtn": "仅创建图库",
@@ -1024,7 +1024,7 @@
     },
     "about": {
       "title": "关于项目",
-      "eyebrow": "Illustration Manager",
+      "eyebrow": "Kuraia",
       "tagline": "面向个人二次元插画收藏的本地图库管理、ONNX 自动打标与 Pixiv 元数据同步工作台。",
       "highlights": {
         "pipelineTitle": "增量入库与多源隔离",

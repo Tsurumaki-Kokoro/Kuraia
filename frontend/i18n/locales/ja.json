@@ -25,7 +25,7 @@
     "unexpectedError": "予期しないエラーが発生しました"
   },
   "nav": {
-    "brand": "Illustration Manager",
+    "brand": "Kuraia",
     "groups": {
       "library": "ライブラリ",
       "catalog": "カタログ",
@@ -581,7 +581,7 @@
     "namePlaceholder": "例: pixiv-main",
     "nameHint": "小文字英数字、ハイフン(-)、アンダースコア(_)のみ使用できます。",
     "readOnlyLabel": "読み取り専用マウント（物理削除を無効化）",
-    "sentinelLabel": "オプションのセンチネルファイル (例: .im-root)",
+    "sentinelLabel": "オプションのセンチネルファイル (例: .kuraia-root)",
     "autoTagOnImportLabel": "増分インポート時に自動タグ付けを実行",
     "autoPixivSyncOnImportLabel": "増分インポート時に Pixiv メタデータを自動同期",
     "createSubmitBtn": "ライブラリを作成",
@@ -1024,7 +1024,7 @@
     },
     "about": {
       "title": "このアプリについて",
-      "eyebrow": "Illustration Manager",
+      "eyebrow": "Kuraia",
       "tagline": "増分インポート・ONNX 自動タグ付け・Pixiv メタデータ同期を備えた個人向けイラストライブラリ管理ツール。",
       "highlights": {
         "pipelineTitle": "増分インポートと複数ルート",
