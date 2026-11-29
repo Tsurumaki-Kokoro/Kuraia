@@ -12,7 +12,7 @@
           color="neutral"
           variant="outline"
           :loading="startingMissingScan"
-          :disabled="hasActiveMissingScan || Boolean(initOverview?.blocksMissingScan)"
+          :disabled="hasActiveMissingScan || Boolean(initOverview?.blocksMissingScan) || !hasConfiguredRoots"
           @click="startJob('missing-scan')"
         />
         <UButton
@@ -20,14 +20,15 @@
           icon="i-heroicons-arrow-up-tray"
           color="primary"
           :loading="startingImport"
-          :disabled="hasActiveImport || Boolean(initOverview?.blocksManualImport)"
+          :disabled="hasActiveImport || Boolean(initOverview?.blocksManualImport) || !hasConfiguredRoots"
           @click="startJob('import')"
         />
       </template>
     </PageHeader>
 
-    <ImportInitializationPanel
+    <InitializationPanel
       :overview="initOverview"
+      :roots="storageRoots"
       :auto-tag-ready="Boolean(taggingStatus?.enabled && taggingStatus?.isReady)"
       :pixiv-ready="Boolean(pixivStatus?.enabled && pixivStatus?.isConfigured)"
       @changed="refreshAll"
@@ -429,6 +430,7 @@ import type {
   PixivStatusDto,
   PixivSyncJobResultDto,
   ScanMissingResultDto,
+  StorageRootStatDto,
 } from '~/types/api'
 import { formatDate } from '~/utils/format'
 
@@ -444,6 +446,8 @@ const loadingHistory = ref(false)
 const jobs = ref<BackgroundJobDto[]>([])
 const selectedJob = ref<BackgroundJobDto | null>(null)
 const initOverview = ref<InitializationOverviewDto | null>(null)
+const storageRoots = ref<StorageRootStatDto[]>([])
+const hasConfiguredRoots = computed(() => storageRoots.value.some(r => r.isConfigured))
 const taggingStatus = ref<AutoTaggingStatusDto | null>(null)
 const loadingTaggingStatus = ref(true)
 const taggingStatusError = ref(false)
@@ -550,8 +554,16 @@ async function loadInitOverview() {
   }
 }
 
+async function loadStorageRoots() {
+  try {
+    storageRoots.value = await get<StorageRootStatDto[]>('/api/storage-roots')
+  } catch {
+    // Non-fatal
+  }
+}
+
 async function refreshAll() {
-  await Promise.all([loadInitOverview(), loadJobs(), loadTaggingStatus(), loadPixivStatus(), refreshActiveJobs()])
+  await Promise.all([loadInitOverview(), loadStorageRoots(), loadJobs(), loadTaggingStatus(), loadPixivStatus(), refreshActiveJobs()])
 }
 
 async function loadTaggingStatus() {
@@ -682,7 +694,7 @@ function stopPolling() {
 }
 
 onMounted(() => {
-  void Promise.all([loadInitOverview(), loadJobs(), loadTaggingStatus(), loadPixivStatus()])
+  void Promise.all([loadInitOverview(), loadStorageRoots(), loadJobs(), loadTaggingStatus(), loadPixivStatus()])
 })
 
 onUnmounted(stopPolling)

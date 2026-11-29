@@ -6,7 +6,16 @@
       :description="t('storage.description')"
     >
       <template #actions>
-        <UButton :label="t('storage.scanMissing')" icon="i-heroicons-magnifying-glass" color="primary" :loading="scanning" @click="scanMissing" />
+        <UButton :label="t('storage.createLibraryBtn')" icon="i-heroicons-plus" color="primary" @click="openCreateModal" />
+        <UButton
+          :label="t('storage.scanMissing')"
+          icon="i-heroicons-magnifying-glass"
+          color="neutral"
+          variant="outline"
+          :loading="scanning"
+          :disabled="!configuredRoots.length"
+          @click="scanMissing"
+        />
       </template>
       <template #meta>
         <UBadge variant="soft" color="neutral" :label="t('storage.rootsBadge', { count: roots?.length ?? 0 })" />
@@ -28,64 +37,116 @@
       </template>
     </EmptyState>
 
+    <EmptyState
+      v-else-if="!roots?.length"
+      icon="i-heroicons-folder-plus"
+      :title="t('storage.emptyLibrariesTitle')"
+      :description="t('storage.emptyLibrariesDesc')"
+    >
+      <template #actions>
+        <UButton
+          :label="t('storage.createFirstLibraryBtn')"
+          icon="i-heroicons-plus"
+          color="primary"
+          @click="openCreateModal"
+        />
+      </template>
+    </EmptyState>
+
     <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <button
+      <div
         v-for="root in roots"
         :key="root.name"
-        type="button"
-        class="flat-stat w-full cursor-pointer text-left transition hover:-translate-y-px"
+        role="button"
+        tabindex="0"
+        class="flat-stat flex w-full cursor-pointer flex-col justify-between text-left transition hover:-translate-y-px"
         :aria-pressed="selectedRoot === root.name"
         :style="selectedRoot === root.name ? 'border-color: var(--app-accent); box-shadow: 0 0 0 1px var(--app-accent);' : ''"
         @click="selectRoot(root.name)"
+        @keydown.enter.prevent="selectRoot(root.name)"
       >
-        <div class="mb-3 flex items-start justify-between gap-3">
-          <div>
-            <h3 class="text-base font-semibold tracking-tight" style="color: var(--app-ink);">{{ root.name }}</h3>
+        <div>
+          <div class="mb-3 flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <h3 class="truncate text-base font-semibold tracking-tight" style="color: var(--app-ink);">
+                {{ root.displayName || root.name }}
+              </h3>
+              <p v-if="root.displayName && root.displayName !== root.name" class="mt-0.5 font-mono text-[11px]" style="color: var(--app-muted);">
+                {{ root.name }}
+              </p>
+            </div>
+            <div class="flex flex-wrap justify-end gap-1.5">
+              <UBadge
+                :label="root.isConfigured ? t('storage.configured') : t('storage.unconfigured')"
+                :color="root.isConfigured ? 'success' : 'warning'"
+                variant="soft"
+              />
+              <UBadge
+                v-if="root.isConfigured"
+                :label="root.isOnline === false ? t('storage.offline') : t('storage.online')"
+                :color="root.isOnline === false ? 'error' : 'neutral'"
+                variant="soft"
+              />
+              <UBadge
+                v-if="root.isReadOnly"
+                :label="t('storage.readOnly')"
+                color="neutral"
+                variant="outline"
+              />
+              <UBadge
+                v-if="root.autoTagOnImport"
+                :label="t('storage.autoTagOnImport')"
+                color="info"
+                variant="soft"
+              />
+              <UBadge
+                v-if="root.autoPixivSyncOnImport"
+                :label="t('storage.autoPixivSyncOnImport')"
+                color="primary"
+                variant="soft"
+              />
+            </div>
           </div>
-          <div class="flex flex-wrap justify-end gap-1.5">
-            <UBadge
-              :label="root.isConfigured ? t('storage.configured') : t('storage.unconfigured')"
-              :color="root.isConfigured ? 'success' : 'warning'"
-              variant="soft"
-            />
-            <UBadge
-              v-if="root.isConfigured"
-              :label="root.isOnline === false ? t('storage.offline') : t('storage.online')"
-              :color="root.isOnline === false ? 'error' : 'neutral'"
-              variant="soft"
-            />
-            <UBadge
-              v-if="root.isReadOnly"
-              :label="t('storage.readOnly')"
-              color="neutral"
-              variant="outline"
-            />
-            <UBadge
-              v-if="root.autoTagOnImport"
-              :label="t('storage.autoTagOnImport')"
-              color="info"
-              variant="soft"
-            />
-            <UBadge
-              v-if="root.autoPixivSyncOnImport"
-              :label="t('storage.autoPixivSyncOnImport')"
-              color="primary"
-              variant="soft"
-            />
+          <p class="mb-4 min-h-10 break-all font-mono text-xs" style="color: var(--app-muted);">{{ root.rootDirectory || t('storage.noDir') }}</p>
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div class="surface-inset px-3.5 py-2.5">
+              <p class="section-label">{{ t('storage.files') }}</p>
+              <p class="mt-1 font-semibold tabular-nums" style="color: var(--app-ink);">{{ root.fileCount }}</p>
+            </div>
+            <div class="surface-inset px-3.5 py-2.5">
+              <p class="section-label">{{ t('storage.missing') }}</p>
+              <p class="mt-1 font-semibold tabular-nums" style="color: var(--app-ink);">{{ root.missingFileCount }}</p>
+            </div>
           </div>
         </div>
-        <p class="mb-4 min-h-10 break-all font-mono text-xs" style="color: var(--app-muted);">{{ root.rootDirectory || t('storage.noDir') }}</p>
-        <div class="grid grid-cols-2 gap-3 text-sm">
-          <div class="surface-inset px-3.5 py-2.5">
-            <p class="section-label">{{ t('storage.files') }}</p>
-            <p class="mt-1 font-semibold tabular-nums" style="color: var(--app-ink);">{{ root.fileCount }}</p>
-          </div>
-          <div class="surface-inset px-3.5 py-2.5">
-            <p class="section-label">{{ t('storage.missing') }}</p>
-            <p class="mt-1 font-semibold tabular-nums" style="color: var(--app-ink);">{{ root.missingFileCount }}</p>
-          </div>
+
+        <div v-if="root.isConfigured" class="mt-4 flex flex-wrap items-center justify-end gap-1.5 border-t pt-3" style="border-color: var(--app-border);" @click.stop>
+          <UButton
+            :to="{ path: '/import', query: { initRoot: root.name } }"
+            :label="t('storage.initRootBtn')"
+            icon="i-heroicons-rocket-launch"
+            size="xs"
+            color="primary"
+            variant="soft"
+          />
+          <UButton
+            :label="t('storage.editBtn')"
+            icon="i-heroicons-pencil-square"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            @click="openEditModal(root)"
+          />
+          <UButton
+            :label="t('storage.removeBtn')"
+            icon="i-heroicons-trash"
+            size="xs"
+            color="error"
+            variant="ghost"
+            @click="openDeleteModal(root)"
+          />
         </div>
-      </button>
+      </div>
     </div>
 
     <UAlert
@@ -210,6 +271,36 @@
         </div>
       </div>
     </Panel>
+
+    <LibraryFormModal
+      v-model:open="formModalOpen"
+      :mode="formModalMode"
+      :editing-root="editingRoot"
+      @saved="handleLibrarySaved"
+    />
+
+    <UModal
+      v-model:open="deleteModalOpen"
+      :title="t('storage.deleteModalTitle')"
+      :description="t('storage.deleteModalDesc', { name: deletingRoot?.displayName || deletingRoot?.name || '' })"
+    >
+      <template #body>
+        <div class="surface-inset p-3.5">
+          <UCheckbox v-model="purgeDatabaseRecords" :label="t('storage.deletePurgeOption')" />
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <UButton :label="t('common.cancel')" color="neutral" variant="ghost" @click="deleteModalOpen = false" />
+          <UButton
+            :label="t('storage.deleteConfirmBtn')"
+            color="error"
+            :loading="deleting"
+            @click="confirmDeleteRoot"
+          />
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>
 
@@ -218,12 +309,20 @@ import type { StorageRootStatDto, ScanMissingResultDto, BrowseResultDto } from '
 import { formatFileSize } from '~/utils/format'
 
 const { t } = useI18n()
-const { post } = useApi()
+const { post, del } = useApi()
+const toast = useToast()
 const scanning = ref(false)
 const scanResult = ref<ScanMissingResultDto | null>(null)
 const selectedRoot = ref('')
 const browsePath = ref('')
 const entryFilter = ref<'all' | 'indexed' | 'unindexed'>('all')
+const formModalOpen = ref(false)
+const formModalMode = ref<'create' | 'edit'>('create')
+const editingRoot = ref<StorageRootStatDto | null>(null)
+const deleteModalOpen = ref(false)
+const deletingRoot = ref<StorageRootStatDto | null>(null)
+const purgeDatabaseRecords = ref(false)
+const deleting = ref(false)
 
 const entryFilters = computed(() => [
   { value: 'all' as const, label: t('storage.filters.all') },
@@ -233,7 +332,14 @@ const entryFilters = computed(() => [
 
 const { data: roots, pending: rootsPending, error: rootsError, refresh: refreshRoots } = useLazyFetch<StorageRootStatDto[]>('/api/storage-roots')
 
-const rootOptions = computed(() => (roots.value ?? []).map(root => ({ label: root.name, value: root.name })))
+const configuredRoots = computed(() => (roots.value ?? []).filter(r => r.isConfigured))
+
+const rootOptions = computed(() =>
+  configuredRoots.value.map(root => ({
+    label: root.displayName && root.displayName !== root.name ? `${root.displayName} (${root.name})` : root.name,
+    value: root.name,
+  })),
+)
 
 const { data: browseResult, pending: browsePending, error: browseError, refresh: refreshBrowse } = useLazyFetch<BrowseResultDto>(
   computed(() => selectedRoot.value ? `/api/storage-roots/${selectedRoot.value}/browse` : '/api/storage-roots//browse'),
@@ -296,5 +402,48 @@ function goUp() {
   parts.pop()
   browsePath.value = parts.join('/')
   nextTick(() => refreshBrowse())
+}
+
+function openCreateModal() {
+  formModalMode.value = 'create'
+  editingRoot.value = null
+  formModalOpen.value = true
+}
+
+function openEditModal(root: StorageRootStatDto) {
+  formModalMode.value = 'edit'
+  editingRoot.value = root
+  formModalOpen.value = true
+}
+
+function openDeleteModal(root: StorageRootStatDto) {
+  deletingRoot.value = root
+  purgeDatabaseRecords.value = false
+  deleteModalOpen.value = true
+}
+
+async function handleLibrarySaved(createdName?: string, goToInit?: boolean) {
+  await refreshRoots()
+  if (createdName && goToInit) {
+    await navigateTo({ path: '/import', query: { initRoot: createdName } })
+  }
+}
+
+async function confirmDeleteRoot() {
+  if (!deletingRoot.value) return
+  deleting.value = true
+  try {
+    await del(
+      `/api/storage-roots/${encodeURIComponent(deletingRoot.value.name)}?purgeDatabaseRecords=${purgeDatabaseRecords.value}`,
+    )
+    toast.add({ title: t('storage.deletedToast'), color: 'success' })
+    if (selectedRoot.value === deletingRoot.value.name) {
+      selectedRoot.value = ''
+    }
+    deleteModalOpen.value = false
+    await refreshRoots()
+  } finally {
+    deleting.value = false
+  }
 }
 </script>

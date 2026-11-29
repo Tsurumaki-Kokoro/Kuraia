@@ -18,6 +18,12 @@
           color="neutral"
           variant="outline"
         />
+        <UBadge
+          v-if="displayRun"
+          :label="displayRun.targetRoots?.length ? displayRun.targetRoots.join(', ') : t('import.init.targetRootsAll')"
+          color="neutral"
+          variant="soft"
+        />
 
         <template v-if="activeRun">
           <UButton
@@ -67,13 +73,30 @@
           icon="i-heroicons-rocket-launch"
           color="primary"
           size="sm"
-          @click="openStartModal"
+          :disabled="!availableRoots.length"
+          @click="openStartModal()"
         />
       </div>
     </template>
 
     <EmptyState
-      v-if="!displayRun"
+      v-if="!displayRun && !availableRoots.length"
+      icon="i-heroicons-folder-plus"
+      :title="t('import.init.noLibrariesTitle')"
+      :description="t('import.init.noLibrariesDesc')"
+    >
+      <template #actions>
+        <UButton
+          to="/storage"
+          :label="t('import.init.goToStorageBtn')"
+          icon="i-heroicons-folder-open"
+          color="primary"
+        />
+      </template>
+    </EmptyState>
+
+    <EmptyState
+      v-else-if="!displayRun"
       icon="i-heroicons-rocket-launch"
       :title="t('import.init.emptyTitle')"
       :description="t('import.init.emptyDesc')"
@@ -83,7 +106,7 @@
           :label="t('import.init.startBtn')"
           icon="i-heroicons-rocket-launch"
           color="primary"
-          @click="openStartModal"
+          @click="openStartModal()"
         />
       </template>
     </EmptyState>
@@ -394,6 +417,35 @@
 
           <div class="surface-inset space-y-3 p-3.5">
             <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-sm font-medium" style="color: var(--app-ink);">{{ t('import.init.targetRootsLabel') }}</p>
+                <p class="text-[11px]" style="color: var(--app-muted);">{{ t('import.init.targetRootsHint') }}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs" style="color: var(--app-muted);">{{ t('import.init.targetRootsAll') }}</span>
+                <USwitch v-model="form.allRoots" />
+              </div>
+            </div>
+
+            <div v-if="!form.allRoots && availableRoots.length" class="flex flex-wrap gap-1.5 pt-1">
+              <button
+                v-for="root in availableRoots"
+                :key="root.name"
+                type="button"
+                class="rounded-md border px-2.5 py-1.5 text-left text-xs transition"
+                :style="form.targetRoots.includes(root.name)
+                  ? 'border-color: var(--app-accent); background: var(--app-surface-raised); color: var(--app-ink);'
+                  : 'border-color: var(--app-border); background: var(--app-surface-sub); color: var(--app-muted);'"
+                @click="toggleTargetRoot(root.name)"
+              >
+                <span class="font-medium">{{ root.displayName || root.name }}</span>
+                <span class="ml-1.5 font-mono text-[10px]">({{ root.name }})</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="surface-inset space-y-3 p-3.5">
+            <div class="flex items-center justify-between gap-3">
               <span class="text-sm font-medium" style="color: var(--app-ink);">{{ t('import.init.runImportOption') }}</span>
               <USwitch v-model="form.runImport" />
             </div>
@@ -488,11 +540,13 @@ import type {
   InitializationTrack,
   PagedResult,
   StartInitializationRunRequest,
+  StorageRootStatDto,
 } from '~/types/api'
 import { formatDate } from '~/utils/format'
 
 const props = defineProps<{
   overview: InitializationOverviewDto | null
+  roots?: StorageRootStatDto[]
   autoTagReady: boolean
   pixivReady: boolean
 }>()
@@ -503,6 +557,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { get, post } = useApi()
+const route = useRoute()
 const toast = useToast()
 
 const startModalOpen = ref(false)
@@ -518,6 +573,8 @@ const loadingFailures = ref(false)
 
 const form = reactive({
   timeZoneId: 'UTC',
+  allRoots: true,
+  targetRoots: [] as string[],
   runImport: true,
   enableAutoTag: true,
   autoTagBatchSize: 150,
@@ -536,6 +593,25 @@ const form = reactive({
 
 const activeRun = computed<InitializationRunDto | null>(() => props.overview?.activeRun ?? null)
 const displayRun = computed<InitializationRunDto | null>(() => props.overview?.activeRun ?? props.overview?.latestRun ?? null)
+const availableRoots = computed(() => (props.roots ?? []).filter(r => r.isConfigured))
+
+function toggleTargetRoot(name: string) {
+  const idx = form.targetRoots.indexOf(name)
+  if (idx >= 0) {
+    form.targetRoots.splice(idx, 1)
+  } else {
+    form.targetRoots.push(name)
+  }
+}
+
+watch(
+  () => [route.query.initRoot, props.overview?.hasActiveRun, availableRoots.value.length] as const,
+  ([initRoot, hasActive]) => {
+    if (typeof initRoot !== 'string' || !initRoot || hasActive || startModalOpen.value) return
+    openStartModal(initRoot)
+  },
+  { immediate: true },
+)
 
 const hasTrackPauseOrCooldown = computed(() => {
   if (!activeRun.value) return false
@@ -630,13 +706,20 @@ function applyPreset(name: 'safe50k' | 'fastLocal') {
   }
 }
 
-function openStartModal() {
+function openStartModal(preselectRoot?: string) {
   try {
     form.timeZoneId = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   } catch {
     form.timeZoneId = 'UTC'
   }
   applyPreset(preset.value === 'fastLocal' ? 'fastLocal' : 'safe50k')
+  if (typeof preselectRoot === 'string' && preselectRoot.trim()) {
+    form.allRoots = false
+    form.targetRoots = [preselectRoot.trim()]
+  } else {
+    form.allRoots = true
+    form.targetRoots = []
+  }
   startModalOpen.value = true
 }
 
@@ -645,6 +728,7 @@ async function submitStartRun() {
   try {
     const payload: StartInitializationRunRequest = {
       timeZoneId: form.timeZoneId.trim() || 'UTC',
+      targetRoots: !form.allRoots && form.targetRoots.length > 0 ? [...form.targetRoots] : null,
       runImport: form.runImport,
       enableAutoTag: form.enableAutoTag,
       autoTagBatchSize: form.autoTagBatchSize,

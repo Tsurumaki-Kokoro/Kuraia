@@ -52,6 +52,14 @@
     <Panel :title="t('settings.system.pathsTitle')" :eyebrow="t('settings.system.pathsEyebrow')">
       <div class="space-y-2 text-xs">
         <div class="surface-inset px-4 py-3">
+          <p class="section-label">{{ t('settings.system.mediaRootLabel') }}</p>
+          <p class="mt-1 break-all font-mono" style="color: var(--app-ink);">{{ sys.mediaRoot || '—' }}</p>
+        </div>
+        <div class="surface-inset px-4 py-3">
+          <p class="section-label">{{ t('settings.system.dataRootLabel') }}</p>
+          <p class="mt-1 break-all font-mono" style="color: var(--app-ink);">{{ sys.dataRoot || '—' }}</p>
+        </div>
+        <div class="surface-inset px-4 py-3">
           <p class="section-label">{{ t('settings.system.thumbnailRootLabel') }}</p>
           <p class="mt-1 break-all font-mono" style="color: var(--app-ink);">{{ sys.thumbnailRoot || '—' }}</p>
         </div>

@@ -487,15 +487,59 @@ export interface StatsDto {
 
 // ---- Storage ----
 export interface StorageRootStatDto {
+  id?: string | null
   name: string
+  displayName?: string
   rootDirectory: string
   fileCount: number
   missingFileCount: number
   isConfigured: boolean
   isOnline?: boolean
   isReadOnly?: boolean
+  sentinelFile?: string | null
   autoTagOnImport?: boolean
   autoPixivSyncOnImport?: boolean
+}
+
+export interface MediaDirectoryEntryDto {
+  name: string
+  relativePath: string
+  fullPath: string
+  isUsedByRoot: boolean
+  usedByRootName?: string | null
+}
+
+export interface MediaBrowseResultDto {
+  mediaRootConfigured: boolean
+  mediaRootPath?: string | null
+  currentPath: string
+  parentPath?: string | null
+  entries: MediaDirectoryEntryDto[]
+}
+
+export interface CreateStorageRootRequest {
+  name: string
+  displayName: string
+  relativePath: string
+  readOnly: boolean
+  sentinelFile?: string | null
+  autoTagOnImport: boolean
+  autoPixivSyncOnImport: boolean
+}
+
+export interface UpdateStorageRootRequest {
+  displayName: string
+  readOnly: boolean
+  sentinelFile?: string | null
+  autoTagOnImport: boolean
+  autoPixivSyncOnImport: boolean
+}
+
+export interface DeleteStorageRootResultDto {
+  name: string
+  purgedIllustrations: number
+  purgedFiles: number
+  deletedThumbnails: number
 }
 
 export interface ScanMissingResultDto {
@@ -773,6 +817,8 @@ export interface SystemDiagnosticsDto {
   dotNetVersion: string
   osDescription: string
   environmentName: string
+  mediaRoot?: string
+  dataRoot?: string
   thumbnailRoot: string
   glossaryDirectory: string
   autoTaggingProvider: string
@@ -844,6 +890,7 @@ export interface InitializationRunDto {
   id: string
   status: InitializationRunStatus
   timeZoneId: string
+  targetRoots?: string[] | null
   runImport: boolean
   importJobId?: string | null
   importJobStatus?: BackgroundJobStatus | string | null
@@ -899,6 +946,7 @@ export interface InitializationOverviewDto {
 
 export interface StartInitializationRunRequest {
   timeZoneId?: string
+  targetRoots?: string[] | null
   runImport: boolean
   enableAutoTag: boolean
   autoTagBatchSize: number
