@@ -55,11 +55,13 @@ Producer/consumer `System.Threading.Channels` pattern:
 - **Consumer** — single-threaded; bulk-inserts in batches of 100 with `AutoDetectChangesEnabled = false`, calls `ChangeTracker.DetectChanges()` manually before each `SaveChangesAsync`.
 - Dedup logic: path match → skip or update; checksum match (new path) → attach to existing `Illustration`; neither → create new `Illustration`.
 
-### Content-Addressed Thumbnails
-Thumbnail path = `{ThumbnailRoot}/{rootName}/{2-char-prefix}/{sha256}.jpg`. Always resolve through `IThumbnailPathService`, never construct paths manually.
+### Persistent App Data & Content-Addressed Thumbnails
+- `Storage:DataRoot` holds persistent application data (`secrets/pixiv-token.json`, `dictionaries/`, `avatars/pixiv/`, and default `thumbnails/`).
+- Optional `Storage:ThumbnailRoot` overrides where derived thumbnails are stored (`{EffectiveThumbnailRoot}/{rootName}/{2-char-prefix}/{sha256}.jpg`). Always resolve thumbnail paths through `IThumbnailPathService.GetPhysicalPath(...)` and persistent app data paths through `IThumbnailPathService.GetDataPhysicalPath(...)`.
 
-### Storage Roots
-Config prefers `StorageRoots:Roots[]` (multi-root); falls back to `Storage:RootDirectory` (single). `Illustration.Source` stores the root name. `DirectoryScanner.ScanAllRootsAsync()` handles both transparently.
+### Storage Roots & Library Initialization
+- Unraid/Docker-style library management: `Storage:MediaRoot` mounts a single parent media directory (e.g., `/media`), and users create/edit/remove libraries (`ManagedStorageRoots` table) from `/storage` with an editable `DisplayName` and immutable path-safe `Name` (`^[a-z0-9][a-z0-9_-]{0,63}$`). `Illustration.Source` stores `Name`. `DirectoryScanner.ScanRootsAsync()` scans all online libraries or a `TargetRoots` subset.
+- Full-library import + ONNX tagging + Pixiv sync are unified under `LibraryInitializationService` / `LibraryInitializationHostedService` (`/api/initialization/*`) with per-item checklist reconciliation (`LibraryInitializationItems`) and optional `TargetRoots` scoping. Full-library `POST /api/tagging/jobs` and `POST /api/pixiv/jobs` without `illustrationIds` return `409 Conflict`.
 
 ### Main File Convention
 All list and detail projections pick the "main file" by ordering `Files` by `LastModified` ascending and taking the first — replicate this ordering in any new projection.

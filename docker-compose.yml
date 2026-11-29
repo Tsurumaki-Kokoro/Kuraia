@@ -27,14 +27,10 @@ services:
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-illustrationDatabase};Username=${POSTGRES_USER:-yang};Password=${POSTGRES_PASSWORD:-change_me};
       Database__AutoMigrate: "true"
       UseHttpsRedirection: "false"
-      Storage__ThumbnailRoot: /data/thumbnails
-      Storage__DefaultRootName: local-default
-      Storage__RootDirectory: /data/roots/local-default
-      StorageRoots__Roots__0__Name: local-default
-      StorageRoots__Roots__0__RootDirectory: /data/roots/local-default
-      StorageRoots__Roots__0__ReadOnly: ${STORAGE_READ_ONLY:-false}
-      StorageRoots__Roots__0__AutoTagOnImport: ${STORAGE_AUTO_TAG_ON_IMPORT:-false}
-      StorageRoots__Roots__0__AutoPixivSyncOnImport: ${STORAGE_AUTO_PIXIV_SYNC_ON_IMPORT:-false}
+      Storage__DataRoot: /data
+      # 可选：若需将衍生缩略图存放在独立高速盘，取消注释并单独挂载卷
+      # Storage__ThumbnailRoot: /thumbnails
+      Storage__MediaRoot: /media
       Automation__AutoImportEnabled: ${AUTO_IMPORT_ENABLED:-false}
       Automation__ImportIntervalMinutes: ${AUTO_IMPORT_INTERVAL_MINUTES:-30}
       AutoTagging__Enabled: "true"
@@ -53,8 +49,9 @@ services:
     ports:
       - "${BACKEND_PORT:-5194}:8080"
     volumes:
-      - ${ILLUSTRATIONS_ROOT:-./data/illustrations}:/data/roots/local-default
-      - ${THUMBNAILS_ROOT:-./data/thumbnails}:/data/thumbnails
+      # Unraid/Docker：将宿主总媒体目录映射到 /media，持久化应用数据（凭证/词典/头像/缩略图）映射到 /data
+      - ${MEDIA_ROOT:-./data/media}:/media
+      - ${APP_DATA_ROOT:-./data/appdata}:/data
 
   frontend:
     build:
