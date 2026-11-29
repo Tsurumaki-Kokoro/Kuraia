@@ -1,3 +1,5 @@
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import gc
 import io
 import json
@@ -17,6 +19,8 @@ MODEL_VERSION = os.getenv("TAGGER_MODEL_VERSION", "pixai-tagger-v1.0")
 DEVICE_PREF = os.getenv("TAGGER_DEVICE", "auto").strip().lower()
 GPU_MEM_LIMIT_MB = int(os.getenv("TAGGER_GPU_MEM_LIMIT_MB", "6144"))
 INTRA_OP_THREADS = int(os.getenv("TAGGER_INTRA_OP_THREADS", "0"))
+MAX_BATCH_SIZE = max(1, min(32, int(os.getenv("TAGGER_MAX_BATCH_SIZE", "8"))))
+PREPROCESS_WORKERS = max(2, min(32, int(os.getenv("TAGGER_PREPROCESS_WORKERS", str(max(4, min(16, os.cpu_count() or 4)))))))
 API_KEY = os.getenv("TAGGER_API_KEY", "").strip()
 
 DEFAULT_THRESHOLDS: Dict[str, float] = {
@@ -38,14 +42,17 @@ RATING_MAP: Dict[str, str] = {
     "explicit": "explicit",
 }
 
-app = FastAPI(title="PixAI ONNX Tagger Service", version="1.0.0")
+app = FastAPI(title="PixAI ONNX Tagger Service", version="1.0.1")
 
 _lock = threading.Lock()
+_preprocess_executor = ThreadPoolExecutor(max_workers=PREPROCESS_WORKERS)
 _session: Optional[ort.InferenceSession] = None
 _config: Optional[dict] = None
 _input_name: str = "pixel_values"
 _output_name: str = "logits"
 _input_size: int = 1008
+_input_dtype = np.float32
+_supports_dynamic_batch: bool = False
 _active_ep: str = "Lazy (Not loaded)"
 
 
@@ -73,15 +80,15 @@ def _check_ready() -> Tuple[bool, Optional[str]]:
     return True, None
 
 
-def _ensure_loaded() -> Tuple[ort.InferenceSession, dict]:
-    global _session, _config, _input_name, _output_name, _input_size, _active_ep
+def _ensure_loaded() -> Tuple[ort.InferenceSession, dict, int, object]:
+    global _session, _config, _input_name, _output_name, _input_size, _input_dtype, _supports_dynamic_batch, _active_ep
 
     if _session is not None and _config is not None:
-        return _session, _config
+        return _session, _config, _input_size, _input_dtype
 
     with _lock:
         if _session is not None and _config is not None:
-            return _session, _config
+            return _session, _config, _input_size, _input_dtype
 
         ready, reason = _check_ready()
         if not ready:
@@ -115,6 +122,11 @@ def _ensure_loaded() -> Tuple[ort.InferenceSession, dict]:
 
         input_meta = session.get_inputs()[0]
         _input_name = input_meta.name
+        _input_dtype = np.float16 if "float16" in (input_meta.type or "").lower() else np.float32
+        _supports_dynamic_batch = len(input_meta.shape) == 4 and (
+            not isinstance(input_meta.shape[0], int) or input_meta.shape[0] <= 0
+        )
+
         if len(input_meta.shape) == 4 and isinstance(input_meta.shape[2], int) and input_meta.shape[2] > 0:
             _input_size = int(input_meta.shape[2])
         else:
@@ -123,10 +135,10 @@ def _ensure_loaded() -> Tuple[ort.InferenceSession, dict]:
         _output_name = session.get_outputs()[0].name
         _session = session
         _config = cfg
-        return _session, _config
+        return _session, _config, _input_size, _input_dtype
 
 
-def _preprocess_image(raw_bytes: bytes, target_size: int) -> np.ndarray:
+def _preprocess_image(raw_bytes: bytes, target_size: int, input_dtype=np.float32) -> np.ndarray:
     with Image.open(io.BytesIO(raw_bytes)) as img:
         if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
             rgba = img.convert("RGBA")
@@ -151,7 +163,46 @@ def _preprocess_image(raw_bytes: bytes, target_size: int) -> np.ndarray:
         arr = np.asarray(padded, dtype=np.float32)
         arr = (arr / 255.0) * 2.0 - 1.0
         arr = np.transpose(arr, (2, 0, 1))
-        return np.expand_dims(arr, axis=0)
+        tensor = np.expand_dims(arr, axis=0)
+        if input_dtype == np.float16:
+            tensor = tensor.astype(np.float16)
+        return tensor
+
+
+def _run_inference_batch(tensors: List[np.ndarray]) -> List[np.ndarray]:
+    global _supports_dynamic_batch
+
+    if not tensors:
+        return []
+
+    with _lock:
+        session = _session
+        if session is None:
+            raise HTTPException(status_code=503, detail="Model not loaded")
+
+        results: List[np.ndarray] = []
+        if _supports_dynamic_batch and len(tensors) > 1:
+            idx = 0
+            while idx < len(tensors):
+                chunk = tensors[idx : idx + MAX_BATCH_SIZE]
+                try:
+                    batch_input = np.concatenate(chunk, axis=0)
+                    outputs = session.run([_output_name], {_input_name: batch_input})[0]
+                    for row in outputs:
+                        results.append(np.asarray(row, dtype=np.float32).reshape(-1))
+                except Exception:
+                    # Fall back to single-image inference if the ONNX graph rejects dynamic batching at runtime.
+                    _supports_dynamic_batch = False
+                    for single in chunk:
+                        out = session.run([_output_name], {_input_name: single})[0]
+                        results.append(np.asarray(out, dtype=np.float32).reshape(-1))
+                idx += len(chunk)
+        else:
+            for single in tensors:
+                out = session.run([_output_name], {_input_name: single})[0]
+                results.append(np.asarray(out, dtype=np.float32).reshape(-1))
+
+        return results
 
 
 def _postprocess(scores: np.ndarray, cfg: dict, thresholds: Dict[str, float], max_tags: int) -> dict:
@@ -209,6 +260,14 @@ def _postprocess(scores: np.ndarray, cfg: dict, thresholds: Dict[str, float], ma
     return {"tags": predicted, "rating": rating, "caption": None}
 
 
+def _parse_thresholds(category_thresholds: str) -> Dict[str, float]:
+    try:
+        parsed_thresholds = json.loads(category_thresholds) if category_thresholds else {}
+        return {str(k).lower(): float(v) for k, v in parsed_thresholds.items()}
+    except Exception as ex:
+        raise HTTPException(status_code=400, detail=f"Invalid category_thresholds: {ex}") from ex
+
+
 @app.get("/health")
 def health():
     ready, reason = _check_ready()
@@ -218,6 +277,10 @@ def health():
         "modelVersion": MODEL_VERSION,
         "executionProvider": _active_ep,
         "availableProviders": ort.get_available_providers(),
+        "maxBatchSize": MAX_BATCH_SIZE,
+        "supportsDynamicBatch": _supports_dynamic_batch,
+        "inputDtype": "float16" if _input_dtype == np.float16 else "float32",
+        "preprocessWorkers": PREPROCESS_WORKERS,
     }
 
 
@@ -231,20 +294,71 @@ async def predict(
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Empty image upload")
 
-    try:
-        parsed_thresholds = json.loads(category_thresholds) if category_thresholds else {}
-        thresholds = {str(k).lower(): float(v) for k, v in parsed_thresholds.items()}
-    except Exception as ex:
-        raise HTTPException(status_code=400, detail=f"Invalid category_thresholds: {ex}") from ex
+    thresholds = _parse_thresholds(category_thresholds)
+    loop = asyncio.get_running_loop()
 
-    session, cfg = _ensure_loaded()
-    tensor = _preprocess_image(raw_bytes, _input_size)
+    _, cfg, input_size, input_dtype = await asyncio.to_thread(_ensure_loaded)
+    tensor = await loop.run_in_executor(_preprocess_executor, _preprocess_image, raw_bytes, input_size, input_dtype)
+    scores_list = await asyncio.to_thread(_run_inference_batch, [tensor])
+    return await asyncio.to_thread(_postprocess, scores_list[0], cfg, thresholds, max_tags)
 
-    with _lock:
-        outputs = session.run([_output_name], {_input_name: tensor})
 
-    scores = np.asarray(outputs[0], dtype=np.float32).reshape(-1)
-    return _postprocess(scores, cfg, thresholds, max_tags)
+@app.post("/predict-batch", dependencies=[Depends(_verify_auth)])
+async def predict_batch(
+    files: List[UploadFile] = File(...),
+    category_thresholds: str = Form(default="{}"),
+    max_tags: int = Form(default=60),
+):
+    if not files:
+        raise HTTPException(status_code=400, detail="No image files uploaded")
+
+    thresholds = _parse_thresholds(category_thresholds)
+    raw_items = await asyncio.gather(*(f.read() for f in files))
+
+    loop = asyncio.get_running_loop()
+    _, cfg, input_size, input_dtype = await asyncio.to_thread(_ensure_loaded)
+
+    async def preprocess_one(raw_bytes: bytes) -> Tuple[Optional[np.ndarray], Optional[str]]:
+        if not raw_bytes:
+            return None, "Empty image upload"
+        try:
+            tensor = await loop.run_in_executor(
+                _preprocess_executor, _preprocess_image, raw_bytes, input_size, input_dtype
+            )
+            return tensor, None
+        except Exception as ex:
+            return None, str(ex)
+
+    preprocessed = await asyncio.gather(*(preprocess_one(raw) for raw in raw_items))
+
+    valid_indices: List[int] = []
+    valid_tensors: List[np.ndarray] = []
+    errors: Dict[int, str] = {}
+    for idx, (tensor, err) in enumerate(preprocessed):
+        if tensor is not None:
+            valid_indices.append(idx)
+            valid_tensors.append(tensor)
+        else:
+            errors[idx] = err or "Failed to preprocess image"
+
+    scores_list = await asyncio.to_thread(_run_inference_batch, valid_tensors) if valid_tensors else []
+
+    def build_results() -> List[dict]:
+        output_by_idx: Dict[int, dict] = {}
+        for pos, orig_idx in enumerate(valid_indices):
+            item_res = _postprocess(scores_list[pos], cfg, thresholds, max_tags)
+            output_by_idx[orig_idx] = {"ok": True, **item_res}
+
+        ordered: List[dict] = []
+        for idx in range(len(raw_items)):
+            if idx in output_by_idx:
+                ordered.append(output_by_idx[idx])
+            else:
+                ordered.append({"ok": False, "error": errors.get(idx, "Unknown error")})
+        return ordered
+
+    results = await asyncio.to_thread(build_results)
+    return {"results": results}
 
 
 @app.post("/unload", dependencies=[Depends(_verify_auth)])

@@ -67,6 +67,20 @@
           <UFormField :label="t('settings.tagging.timeoutLabel')">
             <UInput v-model.number="taggingForm.httpTagger!.timeoutSeconds" type="number" min="10" max="600" />
           </UFormField>
+          <UFormField :label="t('settings.tagging.concurrencyLabel')">
+            <UInput v-model.number="taggingForm.httpTagger!.concurrencyPerNode" type="number" min="1" max="16" />
+          </UFormField>
+          <UFormField :label="t('settings.tagging.batchSizeLabel')">
+            <UInput v-model.number="taggingForm.httpTagger!.batchSize" type="number" min="1" max="32" />
+          </UFormField>
+        </div>
+
+        <div class="surface-inset flex items-center justify-between gap-3 px-4 py-3 text-sm">
+          <div>
+            <p style="color: var(--app-ink);">{{ t('settings.tagging.preResizeLabel') }}</p>
+            <p class="text-xs" style="color: var(--app-muted);">{{ t('settings.tagging.preResizeHint') }}</p>
+          </div>
+          <USwitch v-model="taggingForm.httpTagger!.preResizeBeforeUpload" />
         </div>
 
         <div class="space-y-2">
@@ -213,6 +227,10 @@ function cloneAutoTagging(src: AutoTaggingSettingsDto): AutoTaggingSettingsDto {
       baseUrl: src.httpTagger?.baseUrl ?? 'http://tagger:8000',
       additionalEndpoints: [...(src.httpTagger?.additionalEndpoints ?? [])],
       timeoutSeconds: src.httpTagger?.timeoutSeconds ?? 120,
+      concurrencyPerNode: src.httpTagger?.concurrencyPerNode ?? 2,
+      batchSize: src.httpTagger?.batchSize ?? 4,
+      preResizeBeforeUpload: src.httpTagger?.preResizeBeforeUpload ?? true,
+      preResizeMaxEdge: src.httpTagger?.preResizeMaxEdge ?? 1008,
     },
     externalLlm: { ...src.externalLlm },
   }
@@ -264,6 +282,10 @@ async function saveSection() {
           baseUrl: taggingForm.value.httpTagger?.baseUrl.trim() ?? '',
           additionalEndpoints: [...(taggingForm.value.httpTagger?.additionalEndpoints ?? [])],
           timeoutSeconds: Number(taggingForm.value.httpTagger?.timeoutSeconds) || 120,
+          concurrencyPerNode: Number(taggingForm.value.httpTagger?.concurrencyPerNode) || 2,
+          batchSize: Number(taggingForm.value.httpTagger?.batchSize) || 4,
+          preResizeBeforeUpload: Boolean(taggingForm.value.httpTagger?.preResizeBeforeUpload ?? true),
+          preResizeMaxEdge: Number(taggingForm.value.httpTagger?.preResizeMaxEdge) || 1008,
         },
         externalLlm: {
           ...taggingForm.value.externalLlm,

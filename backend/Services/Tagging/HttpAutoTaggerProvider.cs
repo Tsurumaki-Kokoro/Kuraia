@@ -1,10 +1,13 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Kuraia.Backend.Application.Tagging;
 using Kuraia.Backend.Configuration;
 using Kuraia.Backend.Services.Settings;
 using Microsoft.Extensions.Logging;
+using NetVips;
 
 namespace Kuraia.Backend.Services.Tagging;
 
@@ -22,6 +25,7 @@ public sealed class HttpAutoTaggerProvider : IMultiNodeAutoTaggerProvider
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IRuntimeSettingsService _runtimeSettings;
     private readonly ILogger<HttpAutoTaggerProvider> _logger;
+    private readonly ConcurrentDictionary<string, bool> _batchUnsupportedNodes = new(StringComparer.OrdinalIgnoreCase);
 
     public HttpAutoTaggerProvider(
         IHttpClientFactory httpClientFactory,
@@ -218,13 +222,14 @@ public sealed class HttpAutoTaggerProvider : IMultiNodeAutoTaggerProvider
 
         var thresholds = input.CategoryThresholds ?? options.HttpTagger.CategoryThresholds;
         var maxTags = input.MaxTags ?? options.HttpTagger.MaxTagsPerIllustration;
+        var (bytes, fileName) = await Task.Run(
+            () => PrepareUploadPayload(input.PhysicalFilePath, options.HttpTagger.PreResizeBeforeUpload, options.HttpTagger.PreResizeMaxEdge),
+            cancellationToken);
 
         using var client = CreateClient(TimeSpan.FromSeconds(Math.Max(10, options.HttpTagger.TimeoutSeconds)));
         using var form = new MultipartFormDataContent();
-
-        await using var fileStream = File.OpenRead(input.PhysicalFilePath);
-        using var fileContent = new StreamContent(fileStream);
-        form.Add(fileContent, "file", Path.GetFileName(input.PhysicalFilePath));
+        using var fileContent = new ByteArrayContent(bytes);
+        form.Add(fileContent, "file", fileName);
         form.Add(new StringContent(JsonSerializer.Serialize(thresholds, JsonOptions)), "category_thresholds");
         form.Add(new StringContent(maxTags.ToString()), "max_tags");
 
@@ -243,6 +248,163 @@ public sealed class HttpAutoTaggerProvider : IMultiNodeAutoTaggerProvider
             .ToList();
 
         return new AutoTaggingOutput(tags, parsed.Rating, parsed.Caption);
+    }
+
+    public async Task<IReadOnlyList<AutoTaggingBatchItemResult>> PredictBatchOnNodeAsync(
+        string nodeBaseUrl,
+        IReadOnlyList<AutoTaggingInput> inputs,
+        CancellationToken cancellationToken = default)
+    {
+        if (inputs.Count == 0)
+        {
+            return Array.Empty<AutoTaggingBatchItemResult>();
+        }
+
+        var baseUrl = nodeBaseUrl.Trim().TrimEnd('/');
+        if (inputs.Count == 1 || _batchUnsupportedNodes.ContainsKey(baseUrl))
+        {
+            return await PredictSequentiallyFallbackAsync(baseUrl, inputs, cancellationToken);
+        }
+
+        var options = _options;
+        var first = inputs[0];
+        var thresholds = first.CategoryThresholds ?? options.HttpTagger.CategoryThresholds;
+        var maxTags = first.MaxTags ?? options.HttpTagger.MaxTagsPerIllustration;
+
+        var prepared = await Task.WhenAll(inputs.Select(input => Task.Run(
+            () => PrepareUploadPayload(input.PhysicalFilePath, options.HttpTagger.PreResizeBeforeUpload, options.HttpTagger.PreResizeMaxEdge),
+            cancellationToken)));
+
+        using var client = CreateClient(TimeSpan.FromSeconds(Math.Max(30, options.HttpTagger.TimeoutSeconds)));
+        using var form = new MultipartFormDataContent();
+        var contents = new List<ByteArrayContent>(prepared.Length);
+        try
+        {
+            foreach (var (bytes, fileName) in prepared)
+            {
+                var content = new ByteArrayContent(bytes);
+                contents.Add(content);
+                form.Add(content, "files", fileName);
+            }
+
+            form.Add(new StringContent(JsonSerializer.Serialize(thresholds, JsonOptions)), "category_thresholds");
+            form.Add(new StringContent(maxTags.ToString()), "max_tags");
+
+            using var response = await client.PostAsync($"{baseUrl}/predict-batch", form, cancellationToken);
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+            {
+                _batchUnsupportedNodes.TryAdd(baseUrl, true);
+                _logger.LogInformation("HTTP tagger node {BaseUrl} does not expose /predict-batch; falling back to /predict.", baseUrl);
+                return await PredictSequentiallyFallbackAsync(baseUrl, inputs, cancellationToken);
+            }
+
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException($"Tagger service predict-batch failed ({(int)response.StatusCode}): {body}");
+            }
+
+            var parsed = JsonSerializer.Deserialize<TaggerBatchPredictResponse>(body, JsonOptions)
+                ?? throw new InvalidOperationException("Empty response from tagger service /predict-batch.");
+
+            var items = parsed.Results ?? new List<TaggerBatchItemResponse>();
+            var output = new List<AutoTaggingBatchItemResult>(inputs.Count);
+            for (var i = 0; i < inputs.Count; i++)
+            {
+                if (i >= items.Count)
+                {
+                    output.Add(new AutoTaggingBatchItemResult(null, "Missing batch result entry from tagger service."));
+                    continue;
+                }
+
+                var entry = items[i];
+                if (!entry.Ok)
+                {
+                    output.Add(new AutoTaggingBatchItemResult(null, entry.Error ?? "Tagging failed."));
+                    continue;
+                }
+
+                var tags = (entry.Tags ?? new List<TaggerPredictedTag>())
+                    .Select(t => new PredictedTag(t.Name, t.Category, t.Confidence))
+                    .ToList();
+                output.Add(new AutoTaggingBatchItemResult(new AutoTaggingOutput(tags, entry.Rating, entry.Caption), null));
+            }
+
+            return output;
+        }
+        finally
+        {
+            foreach (var content in contents)
+            {
+                content.Dispose();
+            }
+        }
+    }
+
+    private async Task<IReadOnlyList<AutoTaggingBatchItemResult>> PredictSequentiallyFallbackAsync(
+        string baseUrl,
+        IReadOnlyList<AutoTaggingInput> inputs,
+        CancellationToken cancellationToken)
+    {
+        var results = new List<AutoTaggingBatchItemResult>(inputs.Count);
+        foreach (var input in inputs)
+        {
+            try
+            {
+                var output = await PredictOnNodeAsync(baseUrl, input, cancellationToken);
+                results.Add(new AutoTaggingBatchItemResult(output, null));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                results.Add(new AutoTaggingBatchItemResult(null, ex.Message));
+            }
+        }
+        return results;
+    }
+
+    private static (byte[] Bytes, string FileName) PrepareUploadPayload(string physicalFilePath, bool preResize, int maxEdge)
+    {
+        var originalFileName = Path.GetFileName(physicalFilePath);
+        if (!preResize)
+        {
+            return (File.ReadAllBytes(physicalFilePath), originalFileName);
+        }
+
+        try
+        {
+            var info = new FileInfo(physicalFilePath);
+            using (var probe = Image.NewFromFile(physicalFilePath, access: Enums.Access.Sequential))
+            {
+                if (probe.Width <= maxEdge && probe.Height <= maxEdge && info.Length <= 512 * 1024)
+                {
+                    return (File.ReadAllBytes(physicalFilePath), originalFileName);
+                }
+            }
+
+            using var thumb = Image.Thumbnail(physicalFilePath, maxEdge, size: Enums.Size.Down);
+            using var prepared = thumb.HasAlpha()
+                ? thumb.Flatten(background: new[] { 255.0, 255.0, 255.0 })
+                : thumb;
+
+            var jpegBytes = prepared.WriteToBuffer(".jpg", new VOption
+            {
+                { "Q", 95 }
+            });
+            var jpgName = Path.ChangeExtension(originalFileName, ".jpg");
+            return (jpegBytes, jpgName);
+        }
+        catch
+        {
+            return (File.ReadAllBytes(physicalFilePath), originalFileName);
+        }
     }
 
     public void ReleaseResources()
@@ -312,6 +474,20 @@ public sealed class HttpAutoTaggerProvider : IMultiNodeAutoTaggerProvider
 
     private sealed class TaggerPredictResponse
     {
+        public List<TaggerPredictedTag>? Tags { get; set; }
+        public string? Rating { get; set; }
+        public string? Caption { get; set; }
+    }
+
+    private sealed class TaggerBatchPredictResponse
+    {
+        public List<TaggerBatchItemResponse>? Results { get; set; }
+    }
+
+    private sealed class TaggerBatchItemResponse
+    {
+        public bool Ok { get; set; }
+        public string? Error { get; set; }
         public List<TaggerPredictedTag>? Tags { get; set; }
         public string? Rating { get; set; }
         public string? Caption { get; set; }

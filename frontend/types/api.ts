@@ -839,6 +839,10 @@ export interface HttpTaggerSettingsDto {
   baseUrl: string
   additionalEndpoints: string[]
   timeoutSeconds: number
+  concurrencyPerNode: number
+  batchSize: number
+  preResizeBeforeUpload: boolean
+  preResizeMaxEdge: number
 }
 
 export interface AutoTaggingSettingsDto {

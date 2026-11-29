@@ -56,11 +56,16 @@ public interface IAutoTaggerProvider
     }
 }
 
+public sealed record AutoTaggingBatchItemResult(
+    AutoTaggingOutput? Output,
+    string? ErrorMessage);
+
 public interface IMultiNodeAutoTaggerProvider : IAutoTaggerProvider
 {
     Task<IReadOnlyList<AutoTaggerNodeStatusDto>> GetNodeStatusesAsync(CancellationToken cancellationToken = default);
     AutoTaggerProviderStatus BuildAggregateStatus(IReadOnlyList<AutoTaggerNodeStatusDto> nodes);
     Task<AutoTaggingOutput> PredictOnNodeAsync(string nodeBaseUrl, AutoTaggingInput input, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AutoTaggingBatchItemResult>> PredictBatchOnNodeAsync(string nodeBaseUrl, IReadOnlyList<AutoTaggingInput> inputs, CancellationToken cancellationToken = default);
     Task ReleaseNodeResourcesAsync(string nodeBaseUrl, CancellationToken cancellationToken = default);
 }
 

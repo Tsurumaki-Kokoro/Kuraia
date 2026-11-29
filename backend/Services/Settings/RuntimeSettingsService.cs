@@ -157,6 +157,16 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
                 TimeoutSeconds = ov?.HttpTagger != null
                     ? Math.Clamp(ov.HttpTagger.TimeoutSeconds, 10, 600)
                     : baseHttp.TimeoutSeconds,
+                ConcurrencyPerNode = ov?.HttpTagger != null
+                    ? Math.Clamp(ov.HttpTagger.ConcurrencyPerNode, 1, 16)
+                    : baseHttp.ConcurrencyPerNode,
+                BatchSize = ov?.HttpTagger != null
+                    ? Math.Clamp(ov.HttpTagger.BatchSize, 1, 32)
+                    : baseHttp.BatchSize,
+                PreResizeBeforeUpload = ov?.HttpTagger?.PreResizeBeforeUpload ?? baseHttp.PreResizeBeforeUpload,
+                PreResizeMaxEdge = ov?.HttpTagger != null
+                    ? Math.Clamp(ov.HttpTagger.PreResizeMaxEdge, 448, 2048)
+                    : baseHttp.PreResizeMaxEdge,
                 UnloadAfterJob = unload,
                 MaxTagsPerIllustration = ov != null ? maxTags : baseHttp.MaxTagsPerIllustration,
                 ApiKey = baseHttp.ApiKey,
@@ -297,7 +307,11 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
                 {
                     BaseUrl = autoTagging.HttpTagger.BaseUrl,
                     AdditionalEndpoints = new List<string>(autoTagging.HttpTagger.AdditionalEndpoints),
-                    TimeoutSeconds = autoTagging.HttpTagger.TimeoutSeconds
+                    TimeoutSeconds = autoTagging.HttpTagger.TimeoutSeconds,
+                    ConcurrencyPerNode = autoTagging.HttpTagger.ConcurrencyPerNode,
+                    BatchSize = autoTagging.HttpTagger.BatchSize,
+                    PreResizeBeforeUpload = autoTagging.HttpTagger.PreResizeBeforeUpload,
+                    PreResizeMaxEdge = autoTagging.HttpTagger.PreResizeMaxEdge
                 },
                 ExternalLlm = new ExternalLlmSettingsDto
                 {
@@ -423,7 +437,11 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
                     {
                         BaseUrl = normalizedPrimary,
                         AdditionalEndpoints = normalizedExtras,
-                        TimeoutSeconds = Math.Clamp(request.AutoTagging.HttpTagger?.TimeoutSeconds ?? 120, 10, 600)
+                        TimeoutSeconds = Math.Clamp(request.AutoTagging.HttpTagger?.TimeoutSeconds ?? 120, 10, 600),
+                        ConcurrencyPerNode = Math.Clamp(request.AutoTagging.HttpTagger?.ConcurrencyPerNode ?? 2, 1, 16),
+                        BatchSize = Math.Clamp(request.AutoTagging.HttpTagger?.BatchSize ?? 4, 1, 32),
+                        PreResizeBeforeUpload = request.AutoTagging.HttpTagger?.PreResizeBeforeUpload ?? true,
+                        PreResizeMaxEdge = Math.Clamp(request.AutoTagging.HttpTagger?.PreResizeMaxEdge ?? 1008, 448, 2048)
                     },
                     ExternalLlm = new ExternalLlmSettingsDto
                     {

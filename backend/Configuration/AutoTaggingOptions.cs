@@ -17,6 +17,10 @@ public sealed class HttpTaggerOptions
     public List<string> AdditionalEndpoints { get; set; } = new();
     public string ModelVersion { get; set; } = "pixai-tagger-v1.0";
     public int TimeoutSeconds { get; set; } = 120;
+    public int ConcurrencyPerNode { get; set; } = 2;
+    public int BatchSize { get; set; } = 4;
+    public bool PreResizeBeforeUpload { get; set; } = true;
+    public int PreResizeMaxEdge { get; set; } = 1008;
     public bool UnloadAfterJob { get; set; } = true;
     public int MaxTagsPerIllustration { get; set; } = 60;
     public string? ApiKey { get; set; }

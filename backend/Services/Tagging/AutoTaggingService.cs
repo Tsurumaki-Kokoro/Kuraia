@@ -627,80 +627,155 @@ public sealed class AutoTaggingService : IAutoTaggingService
             return;
         }
 
+        var httpOpts = _runtimeSettings.GetEffectiveAutoTagging().HttpTagger;
+        var concurrencyPerNode = Math.Clamp(httpOpts.ConcurrencyPerNode, 1, 16);
+        var batchSize = Math.Clamp(httpOpts.BatchSize, 1, 32);
+
         var resultsChannel = Channel.CreateBounded<TaggingWorkResult>(
-            new BoundedChannelOptions(Math.Max(8, healthyNodes.Count * 2))
+            new BoundedChannelOptions(Math.Max(16, healthyNodes.Count * concurrencyPerNode * batchSize * 2))
             {
                 FullMode = BoundedChannelFullMode.Wait,
                 SingleReader = true,
                 SingleWriter = false
             });
 
-        int aliveWorkers = healthyNodes.Count;
+        var deadNodes = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        int aliveNodes = healthyNodes.Count;
         int inFlight = 0;
 
         async Task RunWorkerAsync(string nodeUrl)
         {
-            while (!cancellationToken.IsCancellationRequested)
+            while (!cancellationToken.IsCancellationRequested && !deadNodes.ContainsKey(nodeUrl))
             {
-                if (workQueue.TryDequeue(out var item))
+                var batch = new List<TaggingWorkItem>(batchSize);
+                while (batch.Count < batchSize && workQueue.TryDequeue(out var item))
                 {
-                    Interlocked.Increment(ref inFlight);
+                    batch.Add(item);
+                }
+
+                if (batch.Count > 0)
+                {
+                    Interlocked.Add(ref inFlight, batch.Count);
                     try
                     {
-                        var prediction = await provider.PredictOnNodeAsync(
-                            nodeUrl,
-                            new AutoTaggingInput(
-                                item.IllustrationId,
-                                item.PhysicalPath,
-                                0.30f,
-                                request.CategoryThresholds,
-                                request.MaxTagsPerIllustration),
-                            cancellationToken);
+                        if (batch.Count == 1)
+                        {
+                            var single = batch[0];
+                            var prediction = await provider.PredictOnNodeAsync(
+                                nodeUrl,
+                                new AutoTaggingInput(
+                                    single.IllustrationId,
+                                    single.PhysicalPath,
+                                    0.30f,
+                                    request.CategoryThresholds,
+                                    request.MaxTagsPerIllustration),
+                                cancellationToken);
 
-                        await resultsChannel.Writer.WriteAsync(
-                            new TaggingWorkResult(item.IllustrationId, item.FileLabel, prediction, null),
-                            cancellationToken);
-                        Interlocked.Decrement(ref inFlight);
+                            await resultsChannel.Writer.WriteAsync(
+                                new TaggingWorkResult(single.IllustrationId, single.FileLabel, prediction, null),
+                                cancellationToken);
+                        }
+                        else
+                        {
+                            var batchInputs = batch
+                                .Select(b => new AutoTaggingInput(
+                                    b.IllustrationId,
+                                    b.PhysicalPath,
+                                    0.30f,
+                                    request.CategoryThresholds,
+                                    request.MaxTagsPerIllustration))
+                                .ToList();
+
+                            var batchResults = await provider.PredictBatchOnNodeAsync(nodeUrl, batchInputs, cancellationToken);
+                            for (var i = 0; i < batch.Count; i++)
+                            {
+                                var workItem = batch[i];
+                                if (i < batchResults.Count && batchResults[i].Output != null)
+                                {
+                                    await resultsChannel.Writer.WriteAsync(
+                                        new TaggingWorkResult(workItem.IllustrationId, workItem.FileLabel, batchResults[i].Output, null),
+                                        cancellationToken);
+                                }
+                                else
+                                {
+                                    var err = i < batchResults.Count ? batchResults[i].ErrorMessage : "Missing batch result.";
+                                    await resultsChannel.Writer.WriteAsync(
+                                        new TaggingWorkResult(workItem.IllustrationId, workItem.FileLabel, null, err ?? "Tagging failed."),
+                                        cancellationToken);
+                                }
+                            }
+                        }
+
+                        Interlocked.Add(ref inFlight, -batch.Count);
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
-                        Interlocked.Decrement(ref inFlight);
+                        Interlocked.Add(ref inFlight, -batch.Count);
                         throw;
                     }
                     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
                     {
-                        var remainingAlive = Interlocked.Decrement(ref aliveWorkers);
-                        if (remainingAlive > 0 && item.Attempt < 1)
+                        if (deadNodes.TryAdd(nodeUrl, true))
                         {
-                            _logger.LogWarning(ex, "Tagger worker node {NodeUrl} became unreachable; re-queueing {FileLabel} to remaining {Remaining} node(s).", nodeUrl, item.FileLabel, remainingAlive);
-                            workQueue.Enqueue(item with { Attempt = item.Attempt + 1 });
-                            Interlocked.Decrement(ref inFlight);
+                            Interlocked.Decrement(ref aliveNodes);
+                        }
+
+                        var remainingAlive = Volatile.Read(ref aliveNodes);
+                        if (remainingAlive > 0)
+                        {
+                            var requeuedCount = 0;
+                            foreach (var item in batch)
+                            {
+                                if (item.Attempt < 1)
+                                {
+                                    workQueue.Enqueue(item with { Attempt = item.Attempt + 1 });
+                                    requeuedCount++;
+                                }
+                                else
+                                {
+                                    await resultsChannel.Writer.WriteAsync(
+                                        new TaggingWorkResult(item.IllustrationId, item.FileLabel, null, ex.Message),
+                                        cancellationToken);
+                                }
+                            }
+
+                            _logger.LogWarning(
+                                ex,
+                                "Tagger worker node {NodeUrl} became unreachable; re-queued {RequeuedCount} item(s) to remaining {Remaining} node(s).",
+                                nodeUrl,
+                                requeuedCount,
+                                remainingAlive);
+
+                            Interlocked.Add(ref inFlight, -batch.Count);
                             break;
                         }
 
-                        await resultsChannel.Writer.WriteAsync(
-                            new TaggingWorkResult(item.IllustrationId, item.FileLabel, null, ex.Message),
-                            cancellationToken);
-
-                        if (remainingAlive <= 0)
+                        foreach (var item in batch)
                         {
-                            while (workQueue.TryDequeue(out var orphan))
-                            {
-                                await resultsChannel.Writer.WriteAsync(
-                                    new TaggingWorkResult(orphan.IllustrationId, orphan.FileLabel, null, "All tagger worker nodes became unreachable."),
-                                    cancellationToken);
-                            }
+                            await resultsChannel.Writer.WriteAsync(
+                                new TaggingWorkResult(item.IllustrationId, item.FileLabel, null, ex.Message),
+                                cancellationToken);
                         }
 
-                        Interlocked.Decrement(ref inFlight);
+                        while (workQueue.TryDequeue(out var orphan))
+                        {
+                            await resultsChannel.Writer.WriteAsync(
+                                new TaggingWorkResult(orphan.IllustrationId, orphan.FileLabel, null, "All tagger worker nodes became unreachable."),
+                                cancellationToken);
+                        }
+
+                        Interlocked.Add(ref inFlight, -batch.Count);
                         break;
                     }
                     catch (Exception ex)
                     {
-                        await resultsChannel.Writer.WriteAsync(
-                            new TaggingWorkResult(item.IllustrationId, item.FileLabel, null, ex.Message),
-                            cancellationToken);
-                        Interlocked.Decrement(ref inFlight);
+                        foreach (var item in batch)
+                        {
+                            await resultsChannel.Writer.WriteAsync(
+                                new TaggingWorkResult(item.IllustrationId, item.FileLabel, null, ex.Message),
+                                cancellationToken);
+                        }
+                        Interlocked.Add(ref inFlight, -batch.Count);
                     }
                 }
                 else
@@ -718,7 +793,9 @@ public sealed class AutoTaggingService : IAutoTaggingService
         {
             try
             {
-                var workerTasks = healthyNodes.Select(n => RunWorkerAsync(n.BaseUrl)).ToList();
+                var workerTasks = healthyNodes
+                    .SelectMany(n => Enumerable.Range(0, concurrencyPerNode).Select(_ => RunWorkerAsync(n.BaseUrl)))
+                    .ToList();
                 await Task.WhenAll(workerTasks);
             }
             finally
