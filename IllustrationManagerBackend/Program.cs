@@ -43,7 +43,8 @@ public class Program
         {
             // PostgreSQL Connection
             var connectionString = builder.Configuration.GetConnectionString("Default");
-            options.UseNpgsql(connectionString);
+            options.UseNpgsql(connectionString, npgsql =>
+                npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
         });
 
         // 存储配置（MediaRoot + ThumbnailRoot）
@@ -142,7 +143,7 @@ public class Program
         }
 
         app.UseCors();
-        if (app.Configuration.GetValue("UseHttpsRedirection", app.Environment.IsDevelopment()))
+        if (app.Configuration.GetValue("UseHttpsRedirection", false))
         {
             app.UseHttpsRedirection();
         }

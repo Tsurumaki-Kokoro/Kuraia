@@ -76,10 +76,11 @@ public class NetVipsImageMetadataService : IImageMetadataService
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        // 写入 JPEG（只写入 GeneratedDataRoot 下的路径），显式设置 JPEG 质量
+        // 写入 JPEG（只写入 DataRoot/ThumbnailRoot 下的路径），保留 ICC 色彩配置并剥离大体积 XMP/EXIF
         thumb.WriteToFile(thumbPhysical, new VOption
         {
-            { "Q", JpegQuality }
+            { "Q", JpegQuality },
+            { "keep", Enums.ForeignKeep.Icc }
         });
 
         var resultMetadata = new ImageMetadata(
