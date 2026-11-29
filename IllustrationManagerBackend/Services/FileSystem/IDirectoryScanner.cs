@@ -8,6 +8,9 @@ namespace IllustrationManagerBackend.Services.FileSystem;
 public interface IDirectoryScanner
 {
     IAsyncEnumerable<FileInfoModel> ScanAllRootsAsync(CancellationToken cancellationToken = default);
+    IAsyncEnumerable<FileInfoModel> ScanRootsAsync(
+        IReadOnlyCollection<string>? targetRoots,
+        CancellationToken cancellationToken = default);
 }
 
 public class DirectoryScanner : IDirectoryScanner
@@ -28,10 +31,26 @@ public class DirectoryScanner : IDirectoryScanner
         _storagePathResolver = storagePathResolver;
     }
 
-    public async IAsyncEnumerable<FileInfoModel> ScanAllRootsAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    public IAsyncEnumerable<FileInfoModel> ScanAllRootsAsync(CancellationToken cancellationToken = default)
+        => ScanRootsAsync(null, cancellationToken);
+
+    public async IAsyncEnumerable<FileInfoModel> ScanRootsAsync(
+        IReadOnlyCollection<string>? targetRoots,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        HashSet<string>? filter = targetRoots is { Count: > 0 }
+            ? targetRoots.Where(r => !string.IsNullOrWhiteSpace(r))
+                .Select(r => r.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : null;
+
         foreach (var root in _storagePathResolver.GetConfiguredRoots())
         {
+            if (filter != null && !filter.Contains(root.Name))
+            {
+                continue;
+            }
+
             if (!_storagePathResolver.IsRootOnline(root))
             {
                 _logger.LogWarning("Skipping offline storage root {RootName} at {RootDirectory}.", root.Name, root.RootDirectory);

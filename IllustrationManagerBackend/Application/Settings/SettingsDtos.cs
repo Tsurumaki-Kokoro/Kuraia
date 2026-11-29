@@ -72,6 +72,8 @@ public class SystemDiagnosticsDto
     public string DotNetVersion { get; set; } = string.Empty;
     public string OsDescription { get; set; } = string.Empty;
     public string EnvironmentName { get; set; } = string.Empty;
+    public string MediaRoot { get; set; } = string.Empty;
+    public string DataRoot { get; set; } = string.Empty;
     public string ThumbnailRoot { get; set; } = string.Empty;
     public string GlossaryDirectory { get; set; } = string.Empty;
     public string AutoTaggingProvider { get; set; } = string.Empty;

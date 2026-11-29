@@ -8,10 +8,6 @@ public interface IRuntimeSettingsService
     Task InitializeAsync(CancellationToken cancellationToken = default);
 
     AutomationOptions GetEffectiveAutomation();
-    (bool AutoTagOnImport, bool AutoPixivSyncOnImport) GetEffectiveStorageRootPolicy(
-        string rootName,
-        bool defaultAutoTag,
-        bool defaultAutoPixiv);
     AutoTaggingOptions GetEffectiveAutoTagging();
     PixivOptions GetEffectivePixiv();
 

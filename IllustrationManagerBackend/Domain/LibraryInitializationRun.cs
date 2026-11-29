@@ -21,6 +21,11 @@ public class LibraryInitializationRun
     /// </summary>
     public string TimeZoneId { get; set; } = "UTC";
 
+    /// <summary>
+    /// Optional JSON array of target storage root names; null or empty means all online roots.
+    /// </summary>
+    public string? TargetRootsJson { get; set; }
+
     public bool RunImport { get; set; } = true;
 
     public bool EnableAutoTag { get; set; } = true;

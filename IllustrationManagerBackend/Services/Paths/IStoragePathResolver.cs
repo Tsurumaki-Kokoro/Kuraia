@@ -46,4 +46,19 @@ public interface IStoragePathResolver
     /// 安全解析目录浏览的目标物理目录与对应根目录，越界或根未配置时返回 null。
     /// </summary>
     string? ResolveBrowseDirectory(string rootName, string? relativePath, out string? resolvedRootDirectory);
+
+    /// <summary>
+    /// 获取统一媒体根目录（Storage:MediaRoot）。
+    /// </summary>
+    string? GetMediaRoot();
+
+    /// <summary>
+    /// 从数据库重新加载动态图库根目录缓存。
+    /// </summary>
+    Task ReloadManagedRootsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 在 Storage:MediaRoot 内安全解析相对子目录，防止路径穿越。
+    /// </summary>
+    bool TryResolveWithinMediaRoot(string? relativePath, out string fullPath);
 }

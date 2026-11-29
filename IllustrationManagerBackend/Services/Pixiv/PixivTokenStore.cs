@@ -250,7 +250,7 @@ public sealed class PixivTokenStore : IPixivTokenStore, IDisposable
         var storePath = ResolveStorePath();
         if (string.IsNullOrWhiteSpace(storePath))
         {
-            throw new InvalidOperationException("Cannot determine Pixiv token store path because Storage:ThumbnailRoot is not configured.");
+            throw new InvalidOperationException("Cannot determine Pixiv token store path because Storage:DataRoot is not configured.");
         }
 
         var dir = Path.GetDirectoryName(storePath);
@@ -287,9 +287,10 @@ public sealed class PixivTokenStore : IPixivTokenStore, IDisposable
             return Path.GetFullPath(_pixivOptions.TokenStorePath.Trim());
         }
 
-        if (!string.IsNullOrWhiteSpace(_storageOptions.ThumbnailRoot))
+        var dataRoot = _storageOptions.ResolveDataRoot();
+        if (!string.IsNullOrWhiteSpace(dataRoot))
         {
-            return Path.Combine(_storageOptions.ThumbnailRoot, "secrets", "pixiv-token.json");
+            return Path.Combine(dataRoot, "secrets", "pixiv-token.json");
         }
 
         return null;

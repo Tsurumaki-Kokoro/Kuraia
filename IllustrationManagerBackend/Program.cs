@@ -46,13 +46,9 @@ public class Program
             options.UseNpgsql(connectionString);
         });
 
-        // 单根配置（当前使用）
+        // 存储配置（MediaRoot + ThumbnailRoot）
         builder.Services.Configure<StorageOptions>(
             builder.Configuration.GetSection(StorageOptions.SectionName));
-
-        // 多根配置（预留，后续可用于多目录支持）
-        builder.Services.Configure<StorageRootOptions>(
-            builder.Configuration.GetSection(StorageRootOptions.SectionName));
 
         // 自动打标配置（PixAI ONNX + 预留外部 LLM 容器配置）
         builder.Services.Configure<AutoTaggingOptions>(
@@ -132,10 +128,11 @@ public class Program
         try
         {
             await app.Services.GetRequiredService<IRuntimeSettingsService>().InitializeAsync();
+            await app.Services.GetRequiredService<IStoragePathResolver>().ReloadManagedRootsAsync();
         }
         catch (Exception ex)
         {
-            app.Logger.LogWarning(ex, "Failed to preload runtime settings from database on startup.");
+            app.Logger.LogWarning(ex, "Failed to preload runtime settings or managed storage roots from database on startup.");
         }
 
         // Configure the HTTP request pipeline.

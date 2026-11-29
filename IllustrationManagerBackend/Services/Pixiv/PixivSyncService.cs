@@ -823,7 +823,7 @@ public sealed class PixivSyncService : IPixivSyncService
 
         if (string.IsNullOrWhiteSpace(avatarUrl) ||
             avatarUrl.Contains("no_profile", StringComparison.OrdinalIgnoreCase) ||
-            string.IsNullOrWhiteSpace(_storageOptions.ThumbnailRoot))
+            string.IsNullOrWhiteSpace(_storageOptions.ResolveDataRoot()))
         {
             avatarCache[externalUserId] = null;
             return null;
@@ -831,7 +831,7 @@ public sealed class PixivSyncService : IPixivSyncService
 
         var ext = InferImageExtension(avatarUrl);
         var relPath = $"avatars/pixiv/{externalUserId}{ext}";
-        var physicalPath = _thumbnailPathService.GetPhysicalPath(relPath);
+        var physicalPath = _thumbnailPathService.GetDataPhysicalPath(relPath);
 
         if (File.Exists(physicalPath))
         {
@@ -864,7 +864,7 @@ public sealed class PixivSyncService : IPixivSyncService
                 if (contentExt != ext)
                 {
                     relPath = $"avatars/pixiv/{externalUserId}{contentExt}";
-                    physicalPath = _thumbnailPathService.GetPhysicalPath(relPath);
+                    physicalPath = _thumbnailPathService.GetDataPhysicalPath(relPath);
                 }
             }
 

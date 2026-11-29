@@ -136,7 +136,10 @@ public sealed class BackgroundJobWorkerService : BackgroundService
                 case BackgroundJobTypes.Import:
                 {
                     var importService = scope.ServiceProvider.GetRequiredService<IllustrationImportService>();
-                    var result = await importService.ImportAllAsync(reporter, jobCts.Token);
+                    var importReq = string.IsNullOrWhiteSpace(job.PayloadJson)
+                        ? null
+                        : JsonSerializer.Deserialize<RunImportJobRequest>(job.PayloadJson, JsonOptions);
+                    var result = await importService.ImportAllAsync(importReq?.TargetRoots, reporter, jobCts.Token);
 
                     await EnqueuePostImportJobsAsync(scope.ServiceProvider, result, jobCts.Token);
 

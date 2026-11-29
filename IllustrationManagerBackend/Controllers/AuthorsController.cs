@@ -117,7 +117,8 @@ public class AuthorsController : ControllerBase
             .Select(a => a.AvatarPath)
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(avatarPath) || string.IsNullOrWhiteSpace(_storageOptions.ThumbnailRoot))
+        var dataRoot = _storageOptions.ResolveDataRoot();
+        if (string.IsNullOrWhiteSpace(avatarPath) || string.IsNullOrWhiteSpace(dataRoot))
         {
             return NotFound();
         }
@@ -125,14 +126,14 @@ public class AuthorsController : ControllerBase
         string physicalPath;
         try
         {
-            physicalPath = Path.GetFullPath(_thumbnailPathService.GetPhysicalPath(avatarPath));
+            physicalPath = Path.GetFullPath(_thumbnailPathService.GetDataPhysicalPath(avatarPath));
         }
         catch
         {
             return NotFound();
         }
 
-        var rootFull = Path.GetFullPath(_storageOptions.ThumbnailRoot)
+        var rootFull = Path.GetFullPath(dataRoot)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
 

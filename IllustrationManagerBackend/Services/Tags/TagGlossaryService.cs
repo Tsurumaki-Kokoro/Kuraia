@@ -99,7 +99,7 @@ public sealed class TagGlossaryService : ITagGlossaryService
         }
 
         var directory = ResolveGlossaryDirectory()
-            ?? throw new InvalidOperationException("Storage:ThumbnailRoot is not configured.");
+            ?? throw new InvalidOperationException("Storage:DataRoot is not configured.");
         Directory.CreateDirectory(directory);
 
         var normalizedLocale = TagDisplayNameCodec.NormalizeLocaleKey(defaultLocale);
@@ -854,12 +854,13 @@ public sealed class TagGlossaryService : ITagGlossaryService
 
     private string? ResolveGlossaryDirectory()
     {
-        if (string.IsNullOrWhiteSpace(_storageOptions.ThumbnailRoot))
+        var dataRoot = _storageOptions.ResolveDataRoot();
+        if (string.IsNullOrWhiteSpace(dataRoot))
         {
             return null;
         }
 
-        return Path.Combine(_storageOptions.ThumbnailRoot, "dictionaries");
+        return Path.Combine(dataRoot, "dictionaries");
     }
 
     private static string EscapeCsv(string value)

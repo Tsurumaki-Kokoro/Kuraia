@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using IllustrationManagerBackend.Application.Settings;
+using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Settings;
 using Microsoft.AspNetCore.Mvc;
 using PixivApi;
@@ -11,10 +12,14 @@ namespace IllustrationManagerBackend.Controllers;
 public class SettingsController : ControllerBase
 {
     private readonly IRuntimeSettingsService _runtimeSettingsService;
+    private readonly IStoragePathResolver _storagePathResolver;
 
-    public SettingsController(IRuntimeSettingsService runtimeSettingsService)
+    public SettingsController(
+        IRuntimeSettingsService runtimeSettingsService,
+        IStoragePathResolver storagePathResolver)
     {
         _runtimeSettingsService = runtimeSettingsService;
+        _storagePathResolver = storagePathResolver;
     }
 
     [HttpGet]
@@ -30,6 +35,11 @@ public class SettingsController : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var dto = await _runtimeSettingsService.UpdateAsync(request, cancellationToken);
+        if (request.StorageRoots != null)
+        {
+            await _storagePathResolver.ReloadManagedRootsAsync(cancellationToken);
+            dto = await _runtimeSettingsService.GetSettingsDtoAsync(cancellationToken);
+        }
         return Ok(dto);
     }
 
@@ -40,6 +50,11 @@ public class SettingsController : ControllerBase
     {
         var section = request?.Section ?? "all";
         var dto = await _runtimeSettingsService.ResetAsync(section, cancellationToken);
+        if (section.Trim().ToLowerInvariant() is "storage-roots" or "all")
+        {
+            await _storagePathResolver.ReloadManagedRootsAsync(cancellationToken);
+            dto = await _runtimeSettingsService.GetSettingsDtoAsync(cancellationToken);
+        }
         return Ok(dto);
     }
 

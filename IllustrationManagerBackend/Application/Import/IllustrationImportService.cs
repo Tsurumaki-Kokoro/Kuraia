@@ -12,6 +12,11 @@ using Microsoft.Extensions.Logging;
 
 namespace IllustrationManagerBackend.Application.Import;
 
+public sealed class RunImportJobRequest
+{
+    public List<string>? TargetRoots { get; set; }
+}
+
 public class ImportFileError
 {
     public string FilePath { get; set; } = string.Empty;
@@ -79,9 +84,15 @@ public class IllustrationImportService
     }
 
     public Task<ImportResult> ImportAllAsync(CancellationToken cancellationToken = default)
-        => ImportAllAsync(null, cancellationToken);
+        => ImportAllAsync(null, null, cancellationToken);
+
+    public Task<ImportResult> ImportAllAsync(
+        IJobProgressReporter? progressReporter,
+        CancellationToken cancellationToken = default)
+        => ImportAllAsync(null, progressReporter, cancellationToken);
 
     public async Task<ImportResult> ImportAllAsync(
+        IReadOnlyCollection<string>? targetRoots,
         IJobProgressReporter? progressReporter,
         CancellationToken cancellationToken = default)
     {
@@ -161,6 +172,7 @@ public class IllustrationImportService
 
             // 生产者：并行扫描目录、快速增量跳过、计算 checksum、生成缩略图与元数据，然后写入 Channel
             var producerTask = ProduceImportItemsAsync(
+                targetRoots,
                 channel.Writer,
                 existingSnapshots,
                 count =>
@@ -219,6 +231,7 @@ public class IllustrationImportService
     }
 
     private async Task ProduceImportItemsAsync(
+        IReadOnlyCollection<string>? targetRoots,
         ChannelWriter<ImportItem> writer,
         IReadOnlyDictionary<string, ExistingFileSnapshot> existingSnapshots,
         Action<int> onDiscovered,
@@ -236,7 +249,7 @@ public class IllustrationImportService
 
             // 收集所有文件项，再并行处理 I/O 和图像处理部分
             var files = new List<FileInfoModel>();
-            await foreach (var file in _directoryScanner.ScanAllRootsAsync(cancellationToken))
+            await foreach (var file in _directoryScanner.ScanRootsAsync(targetRoots, cancellationToken))
             {
                 files.Add(file);
             }

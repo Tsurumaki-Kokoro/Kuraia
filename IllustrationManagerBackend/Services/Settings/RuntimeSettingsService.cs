@@ -16,7 +16,6 @@ namespace IllustrationManagerBackend.Services.Settings;
 public sealed class RuntimeSettingsService : IRuntimeSettingsService
 {
     public const string AutomationKey = "automation";
-    public const string StorageRootsKey = "storage-roots";
     public const string AutoTaggingKey = "auto-tagging";
     public const string PixivKey = "pixiv";
 
@@ -98,21 +97,6 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
             ImportIntervalMinutes = Math.Clamp(ov.ImportIntervalMinutes, 1, 1440),
             InitialDelaySeconds = Math.Clamp(ov.InitialDelaySeconds, 5, 3600)
         };
-    }
-
-    public (bool AutoTagOnImport, bool AutoPixivSyncOnImport) GetEffectiveStorageRootPolicy(
-        string rootName,
-        bool defaultAutoTag,
-        bool defaultAutoPixiv)
-    {
-        EnsureInitializedSync();
-        if (!string.IsNullOrWhiteSpace(rootName) &&
-            _snapshot.StorageRoots.TryGetValue(rootName.Trim(), out var item))
-        {
-            return (item.AutoTagOnImport, item.AutoPixivSyncOnImport);
-        }
-
-        return (defaultAutoTag, defaultAutoPixiv);
     }
 
     public AutoTaggingOptions GetEffectiveAutoTagging()
@@ -270,12 +254,14 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
             j => j.Status == BackgroundJobStatuses.Queued || j.Status == BackgroundJobStatuses.Running,
             cancellationToken);
 
-        var thumbnailRoot = string.IsNullOrWhiteSpace(_defaultStorage.ThumbnailRoot)
+        var mediaRoot = string.IsNullOrWhiteSpace(_defaultStorage.MediaRoot)
             ? string.Empty
-            : _defaultStorage.ThumbnailRoot;
-        var glossaryDir = string.IsNullOrWhiteSpace(thumbnailRoot)
+            : _defaultStorage.MediaRoot.Trim();
+        var dataRoot = _defaultStorage.ResolveDataRoot() ?? string.Empty;
+        var thumbnailRoot = _defaultStorage.ResolveThumbnailRoot() ?? string.Empty;
+        var glossaryDir = string.IsNullOrWhiteSpace(dataRoot)
             ? "dictionaries"
-            : Path.Combine(thumbnailRoot, "dictionaries");
+            : Path.Combine(dataRoot, "dictionaries");
         var appVersion = Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "1.0.0";
 
         return new RuntimeSettingsDto
@@ -330,6 +316,8 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
                 DotNetVersion = RuntimeInformation.FrameworkDescription,
                 OsDescription = RuntimeInformation.OSDescription,
                 EnvironmentName = env.EnvironmentName,
+                MediaRoot = mediaRoot,
+                DataRoot = dataRoot,
                 ThumbnailRoot = thumbnailRoot,
                 GlossaryDirectory = glossaryDir,
                 AutoTaggingProvider = providerStatus.ProviderName,
@@ -369,16 +357,19 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
 
             if (request.StorageRoots != null)
             {
-                var normalized = request.StorageRoots
-                    .Where(r => !string.IsNullOrWhiteSpace(r.Name))
-                    .Select(r => new UpdateStorageRootPolicyItem
+                var managedRoots = await db.ManagedStorageRoots.ToListAsync(cancellationToken);
+                foreach (var item in request.StorageRoots.Where(r => !string.IsNullOrWhiteSpace(r.Name)))
+                {
+                    var name = item.Name.Trim();
+                    var matchedManaged = managedRoots.FirstOrDefault(m =>
+                        string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+                    if (matchedManaged != null)
                     {
-                        Name = r.Name.Trim(),
-                        AutoTagOnImport = r.AutoTagOnImport,
-                        AutoPixivSyncOnImport = r.AutoPixivSyncOnImport
-                    })
-                    .ToList();
-                await UpsertSettingAsync(db, StorageRootsKey, normalized, now, cancellationToken);
+                        matchedManaged.AutoTagOnImport = item.AutoTagOnImport;
+                        matchedManaged.AutoPixivSyncOnImport = item.AutoPixivSyncOnImport;
+                        matchedManaged.UpdatedAt = now;
+                    }
+                }
             }
 
             if (request.AutoTagging != null)
@@ -452,13 +443,13 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
     public async Task<RuntimeSettingsDto> ResetAsync(string section, CancellationToken cancellationToken = default)
     {
         var normalizedSection = section?.Trim().ToLowerInvariant() ?? "all";
-        var keysToDelete = normalizedSection switch
+        List<string> keysToDelete = normalizedSection switch
         {
-            AutomationKey => new[] { AutomationKey },
-            StorageRootsKey => new[] { StorageRootsKey },
-            AutoTaggingKey => new[] { AutoTaggingKey },
-            PixivKey => new[] { PixivKey },
-            _ => new[] { AutomationKey, StorageRootsKey, AutoTaggingKey, PixivKey }
+            AutomationKey => [AutomationKey],
+            "storage-roots" => [],
+            AutoTaggingKey => [AutoTaggingKey],
+            PixivKey => [PixivKey],
+            _ => [AutomationKey, AutoTaggingKey, PixivKey]
         };
 
         await _writeLock.WaitAsync(cancellationToken);
@@ -466,13 +457,39 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
         {
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var existing = await db.AppSettings
-                .Where(s => keysToDelete.Contains(s.Key))
-                .ToListAsync(cancellationToken);
+            var hasChanges = false;
 
-            if (existing.Count > 0)
+            if (keysToDelete.Count > 0)
             {
-                db.AppSettings.RemoveRange(existing);
+                var existing = await db.AppSettings
+                    .Where(s => keysToDelete.Contains(s.Key))
+                    .ToListAsync(cancellationToken);
+
+                if (existing.Count > 0)
+                {
+                    db.AppSettings.RemoveRange(existing);
+                    hasChanges = true;
+                }
+            }
+
+            if (normalizedSection is "storage-roots" or "all")
+            {
+                var now = DateTimeOffset.UtcNow;
+                var managedRoots = await db.ManagedStorageRoots.ToListAsync(cancellationToken);
+                foreach (var root in managedRoots)
+                {
+                    if (root.AutoTagOnImport || root.AutoPixivSyncOnImport)
+                    {
+                        root.AutoTagOnImport = false;
+                        root.AutoPixivSyncOnImport = false;
+                        root.UpdatedAt = now;
+                        hasChanges = true;
+                    }
+                }
+            }
+
+            if (hasChanges)
+            {
                 await db.SaveChangesAsync(cancellationToken);
             }
         }
@@ -514,7 +531,6 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
                 .ToListAsync(cancellationToken);
 
             AutomationSettingsDto? automation = null;
-            var storageRoots = new Dictionary<string, UpdateStorageRootPolicyItem>(StringComparer.OrdinalIgnoreCase);
             AutoTaggingSettingsDto? autoTagging = null;
             PixivSettingsDto? pixiv = null;
 
@@ -527,21 +543,6 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
                         case AutomationKey:
                             automation = JsonSerializer.Deserialize<AutomationSettingsDto>(row.ValueJson, JsonOptions);
                             break;
-                        case StorageRootsKey:
-                        {
-                            var list = JsonSerializer.Deserialize<List<UpdateStorageRootPolicyItem>>(row.ValueJson, JsonOptions);
-                            if (list != null)
-                            {
-                                foreach (var item in list)
-                                {
-                                    if (!string.IsNullOrWhiteSpace(item.Name))
-                                    {
-                                        storageRoots[item.Name.Trim()] = item;
-                                    }
-                                }
-                            }
-                            break;
-                        }
                         case AutoTaggingKey:
                             autoTagging = JsonSerializer.Deserialize<AutoTaggingSettingsDto>(row.ValueJson, JsonOptions);
                             break;
@@ -556,7 +557,7 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
                 }
             }
 
-            _snapshot = new SettingsSnapshot(automation, storageRoots, autoTagging, pixiv);
+            _snapshot = new SettingsSnapshot(automation, autoTagging, pixiv);
             _initialized = true;
         }
         catch (Exception ex)
@@ -611,14 +612,9 @@ public sealed class RuntimeSettingsService : IRuntimeSettingsService
 
     private sealed record SettingsSnapshot(
         AutomationSettingsDto? Automation,
-        Dictionary<string, UpdateStorageRootPolicyItem> StorageRoots,
         AutoTaggingSettingsDto? AutoTagging,
         PixivSettingsDto? Pixiv)
     {
-        public static readonly SettingsSnapshot Empty = new(
-            null,
-            new Dictionary<string, UpdateStorageRootPolicyItem>(StringComparer.OrdinalIgnoreCase),
-            null,
-            null);
+        public static readonly SettingsSnapshot Empty = new(null, null, null);
     }
 }

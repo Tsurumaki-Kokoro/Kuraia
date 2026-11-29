@@ -24,6 +24,7 @@ public class AppDbContext : DbContext
     public DbSet<AppSetting> AppSettings => Set<AppSetting>();
     public DbSet<LibraryInitializationRun> LibraryInitializationRuns => Set<LibraryInitializationRun>();
     public DbSet<LibraryInitializationItem> LibraryInitializationItems => Set<LibraryInitializationItem>();
+    public DbSet<ManagedStorageRoot> ManagedStorageRoots => Set<ManagedStorageRoot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -226,7 +227,34 @@ public class AppDbContext : DbContext
             .HasMaxLength(500);
 
         modelBuilder.Entity<LibraryInitializationRun>()
+            .Property(r => r.TargetRootsJson)
+            .HasColumnType("jsonb");
+
+        modelBuilder.Entity<LibraryInitializationRun>()
             .HasIndex(r => new { r.Status, r.CreatedAt });
+
+        modelBuilder.Entity<ManagedStorageRoot>()
+            .Property(r => r.Name)
+            .HasMaxLength(64);
+
+        modelBuilder.Entity<ManagedStorageRoot>()
+            .Property(r => r.DisplayName)
+            .HasMaxLength(128);
+
+        modelBuilder.Entity<ManagedStorageRoot>()
+            .Property(r => r.RootDirectory)
+            .HasMaxLength(1024);
+
+        modelBuilder.Entity<ManagedStorageRoot>()
+            .Property(r => r.SentinelFile)
+            .HasMaxLength(128);
+
+        modelBuilder.Entity<ManagedStorageRoot>()
+            .HasIndex(r => r.Name)
+            .IsUnique();
+
+        modelBuilder.Entity<ManagedStorageRoot>()
+            .HasIndex(r => r.CreatedAt);
 
         modelBuilder.Entity<LibraryInitializationItem>()
             .Property(i => i.Track)

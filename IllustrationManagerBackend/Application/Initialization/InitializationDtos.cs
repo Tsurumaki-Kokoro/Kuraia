@@ -33,6 +33,7 @@ public static class InitializationItemStatuses
 public class StartInitializationRunRequest
 {
     public string? TimeZoneId { get; set; }
+    public List<string>? TargetRoots { get; set; }
     public bool RunImport { get; set; } = true;
 
     public bool EnableAutoTag { get; set; } = true;
@@ -84,6 +85,7 @@ public class InitializationRunDto
     public Guid Id { get; set; }
     public string Status { get; set; } = string.Empty;
     public string TimeZoneId { get; set; } = "UTC";
+    public List<string>? TargetRoots { get; set; }
 
     public bool RunImport { get; set; }
     public Guid? ImportJobId { get; set; }

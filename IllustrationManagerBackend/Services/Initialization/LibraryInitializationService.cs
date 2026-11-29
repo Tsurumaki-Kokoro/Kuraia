@@ -1,9 +1,11 @@
+using System.Text.Json;
 using IllustrationManagerBackend.Application.Illustrations;
 using IllustrationManagerBackend.Application.Initialization;
 using IllustrationManagerBackend.Application.Jobs;
 using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Jobs;
+using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Pixiv;
 using IllustrationManagerBackend.Services.Tagging;
 using Microsoft.EntityFrameworkCore;
@@ -12,10 +14,13 @@ namespace IllustrationManagerBackend.Services.Initialization;
 
 public sealed class LibraryInitializationService : ILibraryInitializationService
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     private readonly AppDbContext _dbContext;
     private readonly IBackgroundJobService _jobService;
     private readonly IAutoTaggingService _autoTaggingService;
     private readonly IPixivSyncService _pixivSyncService;
+    private readonly IStoragePathResolver _storagePathResolver;
     private readonly InitializationSignal _signal;
 
     public LibraryInitializationService(
@@ -23,12 +28,14 @@ public sealed class LibraryInitializationService : ILibraryInitializationService
         IBackgroundJobService jobService,
         IAutoTaggingService autoTaggingService,
         IPixivSyncService pixivSyncService,
+        IStoragePathResolver storagePathResolver,
         InitializationSignal signal)
     {
         _dbContext = dbContext;
         _jobService = jobService;
         _autoTaggingService = autoTaggingService;
         _pixivSyncService = pixivSyncService;
+        _storagePathResolver = storagePathResolver;
         _signal = signal;
     }
 
@@ -180,6 +187,31 @@ public sealed class LibraryInitializationService : ILibraryInitializationService
             }
         }
 
+        List<string>? normalizedTargetRoots = null;
+        if (request.TargetRoots is { Count: > 0 })
+        {
+            var configuredRoots = _storagePathResolver.GetConfiguredRoots();
+            normalizedTargetRoots = new List<string>();
+            foreach (var rawName in request.TargetRoots.Where(r => !string.IsNullOrWhiteSpace(r)))
+            {
+                var matched = configuredRoots.FirstOrDefault(r =>
+                    string.Equals(r.Name, rawName.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (matched == null)
+                {
+                    throw new ArgumentException($"Target library '{rawName.Trim()}' does not exist.");
+                }
+                if (!normalizedTargetRoots.Contains(matched.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    normalizedTargetRoots.Add(matched.Name);
+                }
+            }
+
+            if (normalizedTargetRoots.Count == 0)
+            {
+                normalizedTargetRoots = null;
+            }
+        }
+
         var now = DateTimeOffset.UtcNow;
         var tz = ResolveTimeZone(request.TimeZoneId, out var resolvedTimeZoneId);
         var localDate = TimeZoneInfo.ConvertTime(now, tz).ToString("yyyy-MM-dd");
@@ -189,6 +221,7 @@ public sealed class LibraryInitializationService : ILibraryInitializationService
             Id = Guid.NewGuid(),
             Status = request.RunImport ? InitializationRunStatuses.Importing : InitializationRunStatuses.Preparing,
             TimeZoneId = resolvedTimeZoneId,
+            TargetRootsJson = normalizedTargetRoots == null ? null : JsonSerializer.Serialize(normalizedTargetRoots, JsonOptions),
             RunImport = request.RunImport,
             ImportCompleted = !request.RunImport,
             PrecheckCompleted = false,
@@ -471,6 +504,7 @@ public sealed class LibraryInitializationService : ILibraryInitializationService
             Id = run.Id,
             Status = run.Status,
             TimeZoneId = run.TimeZoneId,
+            TargetRoots = DeserializeTargetRoots(run.TargetRootsJson),
             RunImport = run.RunImport,
             ImportJobId = run.ImportJobId,
             ImportJobStatus = importJobStatus,
@@ -566,6 +600,24 @@ public sealed class LibraryInitializationService : ILibraryInitializationService
             NextRunAt = nextRunAt,
             PausedReason = pausedReason
         };
+    }
+
+    internal static List<string>? DeserializeTargetRoots(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            var list = JsonSerializer.Deserialize<List<string>>(json, JsonOptions);
+            return list is { Count: > 0 } ? list : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     internal static string ResolveActivePhase(LibraryInitializationRun run)

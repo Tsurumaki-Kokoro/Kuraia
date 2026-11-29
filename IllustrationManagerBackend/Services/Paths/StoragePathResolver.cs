@@ -1,5 +1,6 @@
 using IllustrationManagerBackend.Configuration;
-using IllustrationManagerBackend.Services.Settings;
+using IllustrationManagerBackend.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace IllustrationManagerBackend.Services.Paths;
@@ -15,66 +16,80 @@ public class StoragePathResolver : IStoragePathResolver
         : StringComparer.OrdinalIgnoreCase;
 
     private readonly StorageOptions _storageOptions;
-    private readonly StorageRootOptions _storageRootOptions;
-    private readonly IRuntimeSettingsService _runtimeSettings;
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly object _loadLock = new();
+    private volatile IReadOnlyList<StorageRoot> _managedRoots = Array.Empty<StorageRoot>();
+    private volatile bool _managedRootsLoaded;
 
     public StoragePathResolver(
         IOptions<StorageOptions> storageOptions,
-        IOptions<StorageRootOptions> storageRootOptions,
-        IRuntimeSettingsService runtimeSettings)
+        IServiceScopeFactory scopeFactory)
     {
         _storageOptions = storageOptions.Value;
-        _storageRootOptions = storageRootOptions.Value;
-        _runtimeSettings = runtimeSettings;
+        _scopeFactory = scopeFactory;
+    }
+
+    public string? GetMediaRoot()
+    {
+        return string.IsNullOrWhiteSpace(_storageOptions.MediaRoot)
+            ? null
+            : _storageOptions.MediaRoot.Trim();
+    }
+
+    public async Task ReloadManagedRootsAsync(CancellationToken cancellationToken = default)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var rows = await db.ManagedStorageRoots
+            .AsNoTracking()
+            .OrderBy(r => r.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        _managedRoots = rows.Select(r => new StorageRoot
+        {
+            Id = r.Id,
+            Name = r.Name,
+            DisplayName = r.DisplayName,
+            RootDirectory = r.RootDirectory,
+            ReadOnly = r.ReadOnly,
+            SentinelFile = r.SentinelFile,
+            AutoTagOnImport = r.AutoTagOnImport,
+            AutoPixivSyncOnImport = r.AutoPixivSyncOnImport
+        }).ToList();
+
+        _managedRootsLoaded = true;
+    }
+
+    private void EnsureManagedRootsLoadedSync()
+    {
+        if (_managedRootsLoaded)
+        {
+            return;
+        }
+
+        lock (_loadLock)
+        {
+            if (_managedRootsLoaded)
+            {
+                return;
+            }
+
+            try
+            {
+                ReloadManagedRootsAsync(CancellationToken.None).GetAwaiter().GetResult();
+            }
+            catch
+            {
+                _managedRootsLoaded = true;
+            }
+        }
     }
 
     public IReadOnlyList<StorageRoot> GetConfiguredRoots()
     {
-        var configured = _storageRootOptions.Roots
-            .Where(r => !string.IsNullOrWhiteSpace(r.Name) && !string.IsNullOrWhiteSpace(r.RootDirectory))
-            .Select(r =>
-            {
-                var (autoTag, autoPixiv) = _runtimeSettings.GetEffectiveStorageRootPolicy(
-                    r.Name,
-                    r.AutoTagOnImport,
-                    r.AutoPixivSyncOnImport);
-                return new StorageRoot
-                {
-                    Name = r.Name,
-                    RootDirectory = r.RootDirectory,
-                    ThumbnailsDirectory = r.ThumbnailsDirectory,
-                    ReadOnly = r.ReadOnly,
-                    SentinelFile = r.SentinelFile,
-                    AutoTagOnImport = autoTag,
-                    AutoPixivSyncOnImport = autoPixiv
-                };
-            })
-            .ToList();
-
-        if (configured.Count > 0)
-        {
-            return configured;
-        }
-
-        if (!string.IsNullOrWhiteSpace(_storageOptions.RootDirectory))
-        {
-            var rootName = string.IsNullOrWhiteSpace(_storageOptions.DefaultRootName)
-                ? "default"
-                : _storageOptions.DefaultRootName;
-            var (autoTag, autoPixiv) = _runtimeSettings.GetEffectiveStorageRootPolicy(rootName, false, false);
-            return new List<StorageRoot>
-            {
-                new()
-                {
-                    Name = rootName,
-                    RootDirectory = _storageOptions.RootDirectory,
-                    AutoTagOnImport = autoTag,
-                    AutoPixivSyncOnImport = autoPixiv
-                }
-            };
-        }
-
-        return Array.Empty<StorageRoot>();
+        EnsureManagedRootsLoadedSync();
+        return _managedRoots;
     }
 
     public bool IsRootOnline(StorageRoot root)
@@ -107,14 +122,7 @@ public class StoragePathResolver : IStoragePathResolver
 
         if (string.IsNullOrWhiteSpace(rootName))
         {
-            var fallbackDir = ResolveRootDirectory(null);
-            if (string.IsNullOrWhiteSpace(fallbackDir))
-            {
-                return false;
-            }
-
-            var matched = roots.FirstOrDefault(r => string.Equals(r.RootDirectory, fallbackDir, PathComparison));
-            return matched != null ? IsRootOnline(matched) : Directory.Exists(fallbackDir);
+            return roots.Count == 1 && IsRootOnline(roots[0]);
         }
 
         var root = roots.FirstOrDefault(r => string.Equals(r.Name, rootName, StringComparison.OrdinalIgnoreCase));
@@ -123,12 +131,7 @@ public class StoragePathResolver : IStoragePathResolver
             return IsRootOnline(root);
         }
 
-        if (_storageRootOptions.Roots.Count == 0)
-        {
-            return IsRootOnline(roots[0]);
-        }
-
-        return false;
+        return roots.Count == 1 && IsRootOnline(roots[0]);
     }
 
     public bool IsRootReadOnly(string? rootName)
@@ -148,11 +151,15 @@ public class StoragePathResolver : IStoragePathResolver
 
     public string? ResolveRootDirectory(string? rootName)
     {
-        var hasMultiRoots = _storageRootOptions.Roots.Count > 0;
-
-        if (!string.IsNullOrWhiteSpace(rootName) && hasMultiRoots)
+        var roots = GetConfiguredRoots();
+        if (roots.Count == 0)
         {
-            var matched = _storageRootOptions.Roots.FirstOrDefault(r =>
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(rootName))
+        {
+            var matched = roots.FirstOrDefault(r =>
                 string.Equals(r.Name, rootName, StringComparison.OrdinalIgnoreCase) &&
                 !string.IsNullOrWhiteSpace(r.RootDirectory));
 
@@ -162,21 +169,9 @@ public class StoragePathResolver : IStoragePathResolver
             }
         }
 
-        if (!hasMultiRoots)
-        {
-            return string.IsNullOrWhiteSpace(_storageOptions.RootDirectory)
-                ? null
-                : _storageOptions.RootDirectory;
-        }
-
         if (string.IsNullOrWhiteSpace(rootName))
         {
-            if (!string.IsNullOrWhiteSpace(_storageOptions.RootDirectory))
-            {
-                return _storageOptions.RootDirectory;
-            }
-
-            return _storageRootOptions.Roots
+            return roots
                 .FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.RootDirectory))
                 ?.RootDirectory;
         }
@@ -277,12 +272,6 @@ public class StoragePathResolver : IStoragePathResolver
                     candidateRoots.Add(root.RootDirectory);
                 }
             }
-
-            if (!string.IsNullOrWhiteSpace(_storageOptions.RootDirectory) &&
-                !candidateRoots.Contains(_storageOptions.RootDirectory, PathComparer))
-            {
-                candidateRoots.Add(_storageOptions.RootDirectory);
-            }
         }
 
         string? firstSafeCandidate = null;
@@ -308,17 +297,10 @@ public class StoragePathResolver : IStoragePathResolver
     {
         resolvedRootDirectory = null;
 
-        string? rootDir = null;
-        if (_storageRootOptions.Roots.Count > 0)
-        {
-            rootDir = _storageRootOptions.Roots.FirstOrDefault(r =>
-                string.Equals(r.Name, rootName, StringComparison.OrdinalIgnoreCase) &&
-                !string.IsNullOrWhiteSpace(r.RootDirectory))?.RootDirectory;
-        }
-        else if (!string.IsNullOrWhiteSpace(_storageOptions.RootDirectory))
-        {
-            rootDir = _storageOptions.RootDirectory;
-        }
+        var roots = GetConfiguredRoots();
+        var rootDir = roots.FirstOrDefault(r =>
+            string.Equals(r.Name, rootName, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(r.RootDirectory))?.RootDirectory;
 
         if (string.IsNullOrWhiteSpace(rootDir))
         {
@@ -346,6 +328,35 @@ public class StoragePathResolver : IStoragePathResolver
         return TryResolveWithinRoot(fullRoot, relativePath, out var targetDir)
             ? targetDir
             : null;
+    }
+
+    public bool TryResolveWithinMediaRoot(string? relativePath, out string fullPath)
+    {
+        fullPath = string.Empty;
+        var mediaRoot = GetMediaRoot();
+        if (string.IsNullOrWhiteSpace(mediaRoot) || !Directory.Exists(mediaRoot))
+        {
+            return false;
+        }
+
+        string fullMediaRoot;
+        try
+        {
+            fullMediaRoot = Path.GetFullPath(mediaRoot)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Trim() is "/" or ".")
+        {
+            fullPath = fullMediaRoot;
+            return true;
+        }
+
+        return TryResolveWithinRoot(fullMediaRoot, relativePath, out fullPath);
     }
 
     private static string NormalizeRelativePath(string relativePath)

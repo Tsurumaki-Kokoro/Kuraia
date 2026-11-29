@@ -1,4 +1,5 @@
 using System.Text.Json;
+using IllustrationManagerBackend.Application.Import;
 using IllustrationManagerBackend.Application.Initialization;
 using IllustrationManagerBackend.Application.Jobs;
 using IllustrationManagerBackend.Application.Pixiv;
@@ -7,6 +8,7 @@ using IllustrationManagerBackend.Application.Tagging;
 using IllustrationManagerBackend.Domain;
 using IllustrationManagerBackend.Infrastructure.Persistence;
 using IllustrationManagerBackend.Services.Jobs;
+using IllustrationManagerBackend.Services.Paths;
 using IllustrationManagerBackend.Services.Pixiv;
 using IllustrationManagerBackend.Services.Settings;
 using IllustrationManagerBackend.Services.Tagging;
@@ -116,9 +118,13 @@ public sealed class LibraryInitializationHostedService : BackgroundService
         if (!run.ImportJobId.HasValue)
         {
             var jobService = serviceProvider.GetRequiredService<IBackgroundJobService>();
+            var targetRoots = LibraryInitializationService.DeserializeTargetRoots(run.TargetRootsJson);
+            var payload = targetRoots is { Count: > 0 }
+                ? JsonSerializer.Serialize(new RunImportJobRequest { TargetRoots = targetRoots }, JsonOptions)
+                : null;
             try
             {
-                var job = await jobService.EnqueueAsync(BackgroundJobTypes.Import, null, cancellationToken);
+                var job = await jobService.EnqueueAsync(BackgroundJobTypes.Import, payload, cancellationToken);
                 run.ImportJobId = job.Id;
                 run.UpdatedAt = now;
                 await db.SaveChangesAsync(cancellationToken);
@@ -202,10 +208,20 @@ public sealed class LibraryInitializationHostedService : BackgroundService
         var status = await taggingService.GetStatusAsync(cancellationToken);
         var providerName = status.ProviderName;
         var modelVersion = status.ModelVersion;
+        var targetRoots = LibraryInitializationService.DeserializeTargetRoots(run.TargetRootsJson);
 
-        var candidates = await db.Illustrations
+        var baseQuery = db.Illustrations
             .AsNoTracking()
-            .Where(i => !i.IsDeleted)
+            .Where(i => !i.IsDeleted);
+
+        if (targetRoots is { Count: > 0 })
+        {
+            baseQuery = baseQuery.Where(i =>
+                (i.Source != null && targetRoots.Contains(i.Source)) ||
+                i.Files.Any(f => targetRoots.Contains(f.RootName)));
+        }
+
+        var candidates = await baseQuery
             .Where(i => !i.InferenceLogs.Any(l =>
                 l.Provider == providerName &&
                 l.ModelVersion == modelVersion &&
@@ -291,10 +307,20 @@ public sealed class LibraryInitializationHostedService : BackgroundService
     {
         var runtimeSettings = serviceProvider.GetRequiredService<IRuntimeSettingsService>();
         var customPatterns = runtimeSettings.GetEffectivePixiv().CustomFilenamePatterns;
+        var targetRoots = LibraryInitializationService.DeserializeTargetRoots(run.TargetRootsJson);
 
-        var candidates = await db.Illustrations
+        var baseQuery = db.Illustrations
             .AsNoTracking()
-            .Where(i => !i.IsDeleted)
+            .Where(i => !i.IsDeleted);
+
+        if (targetRoots is { Count: > 0 })
+        {
+            baseQuery = baseQuery.Where(i =>
+                (i.Source != null && targetRoots.Contains(i.Source)) ||
+                i.Files.Any(f => targetRoots.Contains(f.RootName)));
+        }
+
+        var candidates = await baseQuery
             .Where(i => !i.ExternalSources.Any(s =>
                 s.Platform == PixivPlatform &&
                 (s.SyncStatus == "synced" || s.SyncStatus == "deleted_on_source")))
@@ -705,7 +731,12 @@ public sealed class LibraryInitializationHostedService : BackgroundService
         try
         {
             var runtimeSettings = serviceProvider.GetRequiredService<IRuntimeSettingsService>();
+            var pathResolver = serviceProvider.GetRequiredService<IStoragePathResolver>();
             var current = await runtimeSettings.GetSettingsDtoAsync(cancellationToken);
+            var targetRoots = LibraryInitializationService.DeserializeTargetRoots(run.TargetRootsJson);
+            var targetSet = targetRoots is { Count: > 0 }
+                ? targetRoots.ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : null;
 
             await runtimeSettings.UpdateAsync(new UpdateRuntimeSettingsRequest
             {
@@ -715,13 +746,19 @@ public sealed class LibraryInitializationHostedService : BackgroundService
                     ImportIntervalMinutes = current.Automation.ImportIntervalMinutes,
                     InitialDelaySeconds = current.Automation.InitialDelaySeconds
                 },
-                StorageRoots = current.StorageRoots.Select(r => new UpdateStorageRootPolicyItem
+                StorageRoots = current.StorageRoots.Select(r =>
                 {
-                    Name = r.Name,
-                    AutoTagOnImport = run.EnableAutoTag,
-                    AutoPixivSyncOnImport = run.EnablePixivSync
+                    var isTarget = targetSet == null || targetSet.Contains(r.Name);
+                    return new UpdateStorageRootPolicyItem
+                    {
+                        Name = r.Name,
+                        AutoTagOnImport = isTarget ? run.EnableAutoTag : r.AutoTagOnImport,
+                        AutoPixivSyncOnImport = isTarget ? run.EnablePixivSync : r.AutoPixivSyncOnImport
+                    };
                 }).ToList()
             }, cancellationToken);
+
+            await pathResolver.ReloadManagedRootsAsync(cancellationToken);
 
             _logger.LogInformation("Enabled daily incremental automation after completing initialization run {RunId}.", run.Id);
         }

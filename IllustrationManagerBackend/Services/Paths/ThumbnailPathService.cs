@@ -12,18 +12,21 @@ namespace IllustrationManagerBackend.Services.Paths;
 public interface IThumbnailPathService
 {
     /// <summary>
-    /// 根据根名称和原始文件的相对路径，生成缩略图的相对路径（相对于 GeneratedDataRoot）。
+    /// 根据根名称和原始文件的相对路径，生成缩略图的相对路径。
     /// 例如：rootName = "local-default", relativeFilePath = "sub/dir/image.jpg"
-    /// 返回："thumbnails/local-default/ab/0123abcd....ef.jpg"。
-    /// 其中 "ab" 为根据相对路径计算出的哈希分区目录，文件名也使用完整哈希，
-    /// 这样内部目录结构与文件名都不暴露原始路径，仅依赖哈希。
+    /// 返回："local-default/ab/0123abcd....ef.jpg"。
     /// </summary>
     string GetThumbnailRelativePath(string rootName, string relativeFilePath, string? extensionOverride = null);
 
     /// <summary>
-    /// 将相对路径转换为绝对磁盘路径（基于 StorageOptions.GeneratedDataRoot）。
+    /// 将缩略图相对路径转换为绝对磁盘路径（基于有效的 ThumbnailRoot）。
     /// </summary>
     string GetPhysicalPath(string thumbnailRelativePath);
+
+    /// <summary>
+    /// 将持久化应用数据相对路径（如 avatars/...）转换为绝对磁盘路径（基于 Storage:DataRoot）。
+    /// </summary>
+    string GetDataPhysicalPath(string dataRelativePath);
 }
 
 public class ThumbnailPathService : IThumbnailPathService
@@ -61,16 +64,17 @@ public class ThumbnailPathService : IThumbnailPathService
         // 分区目录：当前仅使用哈希前 1 个字节（2 位十六进制），例如 "0e"
         var partition = ComputePartitionSegment(fullHash);
 
-        // 目录结构：thumbnails/{rootName}/{partition}/{fullHash}.{ext}
-        var thumbRelative = $"thumbnails/{rootName}/{partition}/{fullHash}.{ext}";
+        // 目录结构：{rootName}/{partition}/{fullHash}.{ext}
+        var thumbRelative = $"{rootName}/{partition}/{fullHash}.{ext}";
         return thumbRelative;
     }
 
     public string GetPhysicalPath(string thumbnailRelativePath)
     {
-        if (string.IsNullOrWhiteSpace(_options.ThumbnailRoot))
+        var thumbnailRoot = _options.ResolveThumbnailRoot();
+        if (string.IsNullOrWhiteSpace(thumbnailRoot))
         {
-            throw new InvalidOperationException("StorageOptions.ThumbnailRoot is not configured.");
+            throw new InvalidOperationException("Storage:DataRoot or Storage:ThumbnailRoot is not configured.");
         }
 
         if (string.IsNullOrWhiteSpace(thumbnailRelativePath))
@@ -78,11 +82,27 @@ public class ThumbnailPathService : IThumbnailPathService
             throw new ArgumentException("Thumbnail relative path is required", nameof(thumbnailRelativePath));
         }
 
-        var combined = Path.Combine(_options.ThumbnailRoot, thumbnailRelativePath
+        return Path.Combine(thumbnailRoot, thumbnailRelativePath
             .Replace('\\', Path.DirectorySeparatorChar)
             .Replace('/', Path.DirectorySeparatorChar));
+    }
 
-        return combined;
+    public string GetDataPhysicalPath(string dataRelativePath)
+    {
+        var dataRoot = _options.ResolveDataRoot();
+        if (string.IsNullOrWhiteSpace(dataRoot))
+        {
+            throw new InvalidOperationException("Storage:DataRoot is not configured.");
+        }
+
+        if (string.IsNullOrWhiteSpace(dataRelativePath))
+        {
+            throw new ArgumentException("Data relative path is required", nameof(dataRelativePath));
+        }
+
+        return Path.Combine(dataRoot, dataRelativePath
+            .Replace('\\', Path.DirectorySeparatorChar)
+            .Replace('/', Path.DirectorySeparatorChar));
     }
 
     /// <summary>
