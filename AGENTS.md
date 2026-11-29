@@ -78,7 +78,7 @@ Tags (`Tag.Name`) and Authors (`Author.Name`) have unique DB indexes. Services c
 
 ## Constraints & Docker Compose Architecture
 - `NetVips.Native.osx-arm64` (OSX) and `NetVips.Native.linux-x64` (Linux) are conditioned by OS in `.csproj` so local Apple Silicon dev and Linux Docker builds both work.
-- Production deployment uses `docker-compose.yml` (`postgres` + lightweight CPU `backend` + `frontend` nginx + standalone `tagger` container + optional `ollama` profile):
+- Production deployment uses `docker-compose.yml` (`postgres` + lightweight CPU `backend` + `frontend` nginx + standalone `tagger` container + optional `docker-compose.ollama.yml` overlay):
   - **Inference separation (Option B)**: `backend` stays a pure CPU container and calls the standalone `tagger` container over HTTP (`AutoTagging__DefaultProvider=pixai-http`, `AutoTagging__HttpTagger__BaseUrl=http://tagger:8000`) via `HttpAutoTaggerProvider`, uploading image bytes so `tagger` does not require matching host storage mounts.
   - **Tesla P4 (`sm_61`) compatibility**: `tagger/Dockerfile` targets `nvidia/cuda:11.8.0-cudnn8-runtime-ubuntu22.04` + `onnxruntime-gpu==1.18.1` with FP32 weights, `gpu_mem_limit` capped below 8GB, and `/unload` after jobs to share VRAM with `ollama`.
   - **Linux container paths & mounts**: Path comparisons use OS-appropriate case sensitivity (`Ordinal` on Linux). Multi-root configs support optional `ReadOnly` and `SentinelFile` to protect against empty Docker bind mounts and `:ro` physical deletions.

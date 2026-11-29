@@ -1,0 +1,29 @@
+# 可选叠加编排：按需启用内嵌 Ollama 服务
+# 本地构建：docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d
+# GHCR 镜像：docker compose -f docker-compose.ghcr.yml -f docker-compose.ollama.yml up -d
+services:
+  backend:
+    environment:
+      AutoTagging__ExternalLlm__Enabled: ${OLLAMA_ENABLED:-true}
+      AutoTagging__ExternalLlm__Protocol: ollama
+      AutoTagging__ExternalLlm__BaseUrl: http://ollama:11434
+      AutoTagging__ExternalLlm__Model: ${OLLAMA_MODEL:-}
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 2m
+    volumes:
+      - ollama_data:/root/.ollama
+    # 与 tagger 共用 Tesla P4 (8GB) 时取消下方注释，并通过 UNLOAD_AFTER_JOB + KEEP_ALIVE=2m 分时复用显存：
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  ollama_data:
