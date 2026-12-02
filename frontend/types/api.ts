@@ -132,6 +132,10 @@ export interface IllustrationQueryParams {
   cursorYear?: number
   cursorMonth?: number
   takeMonths?: number
+  direction?: 'older' | 'newer'
+  cursorCreatedAt?: string
+  cursorId?: string
+  limit?: number
 }
 
 export interface UpdateIllustrationRequest {
@@ -190,6 +194,8 @@ export interface AddAuthorRequest {
 export interface IllustrationTimelineItemDto {
   id: string
   isFavorite: boolean
+  createdAt?: string
+  totalTagCount?: number
   mainFile?: IllustrationTimelineFileDto
   tags: IllustrationTimelineTagDto[]
 }
@@ -206,6 +212,7 @@ export interface IllustrationTimelineTagDto {
   name: string
   category?: string
   source?: string
+  confidence?: number
   displayNamesJson?: string
 }
 
@@ -243,6 +250,12 @@ export interface IllustrationTimelineWindowDto {
   nextCursorYear?: number
   nextCursorMonth?: number
   hasMore: boolean
+  hasOlder?: boolean
+  olderCursorCreatedAt?: string
+  olderCursorId?: string
+  hasNewer?: boolean
+  newerCursorCreatedAt?: string
+  newerCursorId?: string
 }
 
 export interface IllustrationTimelineWindowMonthDto {

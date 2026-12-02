@@ -24,6 +24,7 @@
         class="h-full w-full object-cover transition-opacity duration-200"
         :class="imageLoaded ? 'opacity-100' : 'opacity-0'"
         loading="lazy"
+        decoding="async"
         @load="imageLoaded = true"
         @error="imageError = true"
       >
@@ -48,13 +49,13 @@
           class="pointer-events-auto timeline-tile-badge inline-flex cursor-pointer items-center gap-1 transition hover:bg-black/80"
           :class="`timeline-tile-badge-${normalizeTagSource(tag.source)}`"
           :title="`${formatTagDisplayName(tag, locale, prefs.tagDisplayFormat)} · ${t(`tagSources.${normalizeTagSource(tag.source)}Full`)} · ${t('gallery.tile.filterByTag')}`"
-          @click.stop="$emit('filterTag', tag.id)"
+          @click.stop="$emit('filterTag', tag.id, tag)"
         >
           <span class="timeline-tile-source-dot" :class="`timeline-tile-source-dot-${normalizeTagSource(tag.source)}`" />
           <span class="truncate">{{ formatTagDisplayName(tag, locale, prefs.tagDisplayFormat) }}</span>
         </button>
-        <span v-if="visibleTags.length > maxTileTags" class="timeline-tile-badge">
-          +{{ visibleTags.length - maxTileTags }}
+        <span v-if="overflowTagCount > 0" class="timeline-tile-badge">
+          +{{ overflowTagCount }}
         </span>
       </div>
       <UIcon
@@ -94,7 +95,7 @@
 
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
-import type { IllustrationTimelineItemDto } from '~/types/api'
+import type { IllustrationTimelineItemDto, IllustrationTimelineTagDto } from '~/types/api'
 import { normalizeTagSource } from '~/composables/useTagDisplayPrefs'
 import { formatTagDisplayName } from '~/utils/tagDisplay'
 
@@ -112,11 +113,11 @@ const emit = defineEmits<{
   open: [item: IllustrationTimelineItemDto]
   toggleSelect: [item: IllustrationTimelineItemDto, event?: MouseEvent]
   toggleFavorite: [item: IllustrationTimelineItemDto]
-  filterTag: [tagId: string]
+  filterTag: [tagId: string, tag?: IllustrationTimelineTagDto]
 }>()
 
 const { t, locale } = useI18n()
-const { filterVisibleTags } = useTagDisplayPrefs()
+const { allSourcesVisible, filterVisibleTags } = useTagDisplayPrefs()
 const { prefs } = useUserPrefs()
 
 const maxTileTags = computed(() =>
@@ -128,6 +129,13 @@ const suppressOpen = ref(false)
 const imageLoaded = ref(false)
 const imageError = ref(false)
 const visibleTags = computed(() => filterVisibleTags(props.item.tags))
+const overflowTagCount = computed(() => {
+  const shown = Math.min(visibleTags.value.length, maxTileTags.value)
+  if (allSourcesVisible.value && typeof props.item.totalTagCount === 'number') {
+    return Math.max(0, props.item.totalTagCount - shown)
+  }
+  return Math.max(0, visibleTags.value.length - shown)
+})
 const hasBottomOverlay = computed(() =>
   !props.cleanMode && (Boolean(props.isDuplicate) || visibleTags.value.length > 0 || props.item.isFavorite),
 )

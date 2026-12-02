@@ -100,7 +100,7 @@
           variant="ghost"
           :aria-label="t('common.refresh')"
           :title="t('common.refresh')"
-          :loading="initialPending || loadingMore || indexPending"
+          :loading="initialPending || loadingOlder || loadingNewer || indexPending"
           @click="refreshAll"
         />
       </div>
@@ -243,6 +243,32 @@
           </button>
         </div>
 
+        <div v-if="hasNewerTimeline && !initialPending" class="gallery-history-bar">
+          <div class="flex items-center gap-2 text-xs" style="color: var(--app-muted);">
+            <UIcon name="i-heroicons-clock" class="h-4 w-4 shrink-0" />
+            <span>{{ t('gallery.viewingHistoryNotice') }}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="outline"
+              icon="i-heroicons-arrow-up"
+              :loading="loadingNewer"
+              :label="loadingNewer ? t('gallery.loadingNewer') : t('gallery.loadNewer')"
+              @click="loadNewerTimeline"
+            />
+            <UButton
+              size="xs"
+              color="primary"
+              variant="soft"
+              icon="i-heroicons-arrow-uturn-up"
+              :label="t('gallery.backToLatest')"
+              @click="backToLatest"
+            />
+          </div>
+        </div>
+
         <div v-if="initialPending" class="space-y-5">
           <USkeleton v-for="n in 4" :key="n" class="h-52 rounded-lg" />
         </div>
@@ -270,66 +296,37 @@
           </template>
         </EmptyState>
 
-        <div v-else-if="viewMode === 'timeline'" class="space-y-10">
-          <section
-            v-for="monthGroup in timelineMonthGroups"
-            :key="monthGroup.key"
-            class="gallery-month-section"
-            :data-timeline-month="monthGroup.key"
-          >
-            <div class="gallery-month-header">
-              <h2>{{ monthGroup.label }}</h2>
-            </div>
+        <VirtualGalleryGrid
+          v-else
+          ref="virtualGridRef"
+          :view-mode="viewMode"
+          :month-groups="timelineMonthGroups"
+          :all-items="allItems"
+          :density="density"
+          :clean-mode="cleanMode"
+          :selected-ids="selectedSet"
+          :duplicate-ids="duplicateIds"
+          @open="openQuickView"
+          @toggle-select="(item: IllustrationTimelineItemDto, event?: MouseEvent) => toggleSelected(item.id, event)"
+          @toggle-favorite="toggleFavorite"
+          @filter-tag="addTagFilter"
+          @active-month-change="onActiveMonthChange"
+          @near-top="onGridNearTop"
+          @near-bottom="onGridNearBottom"
+        />
 
-            <div class="space-y-7">
-              <section v-for="day in monthGroup.days" :key="day.day" class="gallery-day">
-                <div class="gallery-day-header">
-                  <h3>{{ formatTimelineDay(day.day) }}</h3>
-                  <span class="gallery-day-count">{{ day.list.length }}</span>
-                </div>
-
-                <JustifiedTimelineGrid
-                  :items="day.list"
-                  :density="density"
-                  :clean-mode="cleanMode"
-                  :selected-ids="selectedSet"
-                  :duplicate-ids="duplicateIds"
-                  @open="openQuickView"
-                  @toggle-select="(item, event) => toggleSelected(item.id, event)"
-                  @toggle-favorite="toggleFavorite"
-                  @filter-tag="addTagFilter"
-                />
-              </section>
-            </div>
-          </section>
-        </div>
-
-        <section v-else class="gallery-day">
-          <JustifiedTimelineGrid
-            :items="allItems"
-            :density="density"
-            :clean-mode="cleanMode"
-            :selected-ids="selectedSet"
-            :duplicate-ids="duplicateIds"
-            @open="openQuickView"
-            @toggle-select="(item, event) => toggleSelected(item.id, event)"
-            @toggle-favorite="toggleFavorite"
-            @filter-tag="addTagFilter"
-          />
-        </section>
-
-        <div ref="loadMoreTrigger" class="gallery-load-sentinel">
-          <div v-if="loadingMore" class="flex items-center justify-center gap-2 text-sm" style="color: var(--app-muted);">
+        <div class="gallery-load-sentinel">
+          <div v-if="loadingOlder" class="flex items-center justify-center gap-2 text-sm" style="color: var(--app-muted);">
             <UIcon name="i-heroicons-arrow-path" class="h-4 w-4 animate-spin" />
             {{ t('gallery.loadingEarlier') }}
           </div>
           <UButton
-            v-else-if="hasMoreTimeline"
+            v-else-if="hasOlderTimeline"
             :label="t('gallery.loadEarlier')"
             color="neutral"
             variant="outline"
             icon="i-heroicons-arrow-down"
-            @click="loadMoreTimeline"
+            @click="loadOlderTimeline"
           />
           <p v-else-if="timelineDays.length" class="text-center text-xs font-semibold uppercase tracking-[0.18em]" style="color: var(--app-muted);">
             {{ t('gallery.endOfLibrary') }}
@@ -376,7 +373,8 @@
       v-model:tag-match-mode="tagMatchMode"
       v-model:selected-category="selectedCategory"
       v-model:selected-authors="selectedAuthors"
-      v-model:tag-search="tagSearch"
+      v-model:include-tag-search="includeTagSearch"
+      v-model:exclude-tag-search="excludeTagSearch"
       v-model:author-search="authorSearch"
       v-model:show-favorites="showFavorites"
       v-model:show-untagged="showUntagged"
@@ -392,8 +390,14 @@
       :tag-source-options="tagSourceOptions"
       :extension-options="extensionOptions"
       :category-options="categoryOptions"
-      :tag-options="tagOptions"
-      :author-options="authorOptions"
+      :include-tag-options="includeTagOptions"
+      :exclude-tag-options="excludeTagOptions"
+      :author-picker-options="authorPickerOptions"
+      :resolve-tag-option="resolveTagPickerOption"
+      :resolve-author-option="resolveAuthorPickerOption"
+      :include-tag-loading="includeTagPending"
+      :exclude-tag-loading="excludeTagPending"
+      :author-loading="authorPending"
       :selected-extensions="selectedExtensions"
       @toggle-orientation="toggleOrientation"
       @toggle-resolution="toggleResolution"
@@ -426,7 +430,6 @@
 </template>
 
 <script setup lang="ts">
-import { useIntersectionObserver } from '@vueuse/core'
 import type {
   BulkIllustrationAction,
   BulkIllustrationRequest,
@@ -436,9 +439,9 @@ import type {
   IllustrationTimelineItemDto,
   IllustrationTimelineMemoryDto,
   IllustrationTimelineWindowDto,
-  IllustrationTimelineWindowMonthDto,
 } from '~/types/api'
-import { formatDateShort, getIntlLocale } from '~/utils/format'
+import type VirtualGalleryGrid from '~/components/illustration/VirtualGalleryGrid.vue'
+import { getIntlLocale } from '~/utils/format'
 import { buildQuery } from '~/utils/query'
 
 interface TimelineMonthGroup {
@@ -448,6 +451,13 @@ interface TimelineMonthGroup {
   label: string
   days: IllustrationTimelineDayDto[]
 }
+
+interface TimelineKeysetCursor {
+  createdAt: string
+  id: string
+}
+
+const TIMELINE_BATCH_LIMIT = 120
 
 const toast = useToast()
 const { t, locale } = useI18n()
@@ -464,16 +474,21 @@ const bulkAuthorIds = ref<string[]>([])
 const bulkBusy = ref(false)
 const quickViewOpen = ref(false)
 const quickViewIndex = ref(0)
-const timelineWindows = ref<IllustrationTimelineWindowDto[]>([])
+const timelineDays = ref<IllustrationTimelineDayDto[]>([])
+const duplicateGroupsMap = ref<Record<string, string[]>>({})
 const initialPending = ref(false)
-const loadingMore = ref(false)
+const loadingOlder = ref(false)
+const loadingNewer = ref(false)
 const timelineError = ref<string | null>(null)
-const hasMoreTimeline = ref(false)
-const nextCursor = ref<{ year: number; month: number } | null>(null)
+const hasOlderTimeline = ref(false)
+const hasNewerTimeline = ref(false)
+const olderCursor = ref<TimelineKeysetCursor | null>(null)
+const newerCursor = ref<TimelineKeysetCursor | null>(null)
 const activeTimelineMonth = ref('')
-const loadMoreTrigger = ref<HTMLElement | null>(null)
+const virtualGridRef = ref<InstanceType<typeof VirtualGalleryGrid> | null>(null)
 let timelineLoadGeneration = 0
-let monthObserver: IntersectionObserver | undefined
+let isAnchoringScroll = false
+let resetCooldownUntil = 0
 
 const {
   allSourcesValue,
@@ -511,8 +526,12 @@ const {
   selectedRating,
   selectedPixivSyncStatus,
   selectedTagSource,
-  tagSearch,
+  includeTagSearch,
+  excludeTagSearch,
   authorSearch,
+  includeTagPending,
+  excludeTagPending,
+  authorPending,
   orientationOptions,
   resolutionPresets,
   ratingOptions,
@@ -520,8 +539,13 @@ const {
   tagSourceOptions,
   sourceOptions,
   categoryOptions,
+  includeTagOptions,
+  excludeTagOptions,
+  authorPickerOptions,
   tagOptions,
   authorOptions,
+  resolveTagPickerOption,
+  resolveAuthorPickerOption,
   activeFilterCount,
   filterParams,
   tagLabel,
@@ -549,7 +573,7 @@ const {
     void resetTimelineWindow({ year: cursorYear.value, month: cursorMonth.value })
   },
   onCursorResetNeeded: (cursorTarget) => {
-    if (timelineWindows.value.length) {
+    if (timelineDays.value.length) {
       void resetTimelineWindow(cursorTarget)
     }
   },
@@ -561,29 +585,14 @@ const { data: timelineIndex, pending: indexPending, refresh: refreshIndex } = us
   watch: [timelineIndexUrl],
 })
 
-const timelineDays = computed(() => timelineWindows.value.flatMap(window => window.result))
 const allItems = computed(() => timelineDays.value.flatMap(day => day.list))
 const allItemIds = computed(() => allItems.value.map(item => item.id))
 const selectedSet = computed(() => new Set(selectedIds.value))
 const memoryCards = computed(() => timelineIndex.value?.memories.filter(memory => memory.coverFileIds.length) ?? [])
 const duplicateIds = computed(() => {
-  const groups = timelineWindows.value.flatMap(window => Object.values(window.duplicateFiles.duplicateFiles))
+  const groups = Object.values(duplicateGroupsMap.value)
   return new Set(groups.filter(ids => ids.length > 1).flat())
 })
-const loadedMonths = computed(() => {
-  const seen = new Set<string>()
-  const months: IllustrationTimelineWindowMonthDto[] = []
-  for (const window of timelineWindows.value) {
-    for (const month of window.months) {
-      const key = monthKey(month.year, month.month)
-      if (seen.has(key)) continue
-      seen.add(key)
-      months.push(month)
-    }
-  }
-  return months
-})
-const loadedMonthKeys = computed(() => new Set(loadedMonths.value.map(month => monthKey(month.year, month.month))))
 const timelineMonthGroups = computed<TimelineMonthGroup[]>(() => {
   const groups = new Map<string, TimelineMonthGroup>()
   for (const day of timelineDays.value) {
@@ -602,6 +611,7 @@ const timelineMonthGroups = computed<TimelineMonthGroup[]>(() => {
   }
   return Array.from(groups.values())
 })
+const loadedMonthKeys = computed(() => new Set(timelineMonthGroups.value.map(group => group.key)))
 const activeTimelineYear = computed(() => parseMonthKey(activeTimelineMonth.value)?.year)
 
 const currentMonthLabel = computed(() =>
@@ -630,13 +640,25 @@ async function jumpToMonth(year: number, month: number) {
 
   if (loadedMonthKeys.value.has(key)) {
     await nextTick()
-    scrollToMonth(key)
+    virtualGridRef.value?.scrollToMonth(key)
     return
   }
 
   await resetTimelineWindow({ year, month })
   await nextTick()
-  scrollToMonth(key)
+  const scrollEl = virtualGridRef.value?.getScrollContainer() ?? document.getElementById('app-scroll-container')
+  if (scrollEl) {
+    scrollEl.scrollTo({ top: 0, behavior: 'auto' })
+  }
+}
+
+async function backToLatest() {
+  await resetTimelineWindow(undefined)
+  await nextTick()
+  const scrollEl = virtualGridRef.value?.getScrollContainer() ?? document.getElementById('app-scroll-container')
+  if (scrollEl) {
+    scrollEl.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 }
 
 function jumpToMemory(memory: IllustrationTimelineMemoryDto) {
@@ -787,59 +809,116 @@ function handleTrashed(id: string) {
   void refreshAll()
 }
 
-function buildTimelineWindowUrl(cursorTarget?: { year: number; month: number }) {
+function buildTimelineWindowUrl(options?: {
+  cursorTarget?: { year: number; month: number }
+  direction?: 'older' | 'newer'
+  cursor?: TimelineKeysetCursor
+}) {
   return `/api/illustrations/timeline/window${buildQuery({
     ...filterParams.value,
-    cursorYear: cursorTarget?.year,
-    cursorMonth: cursorTarget?.month,
-    takeMonths: 3,
+    cursorYear: options?.cursorTarget?.year,
+    cursorMonth: options?.cursorTarget?.month,
+    direction: options?.direction,
+    cursorCreatedAt: options?.cursor?.createdAt,
+    cursorId: options?.cursor?.id,
+    limit: TIMELINE_BATCH_LIMIT,
   })}`
 }
 
-async function fetchTimelineWindow(cursorTarget?: { year: number; month: number }) {
-  return await $fetch<IllustrationTimelineWindowDto>(buildTimelineWindowUrl(cursorTarget))
+async function fetchTimelineWindow(options?: {
+  cursorTarget?: { year: number; month: number }
+  direction?: 'older' | 'newer'
+  cursor?: TimelineKeysetCursor
+}) {
+  return await $fetch<IllustrationTimelineWindowDto>(buildTimelineWindowUrl(options))
 }
 
-function mergeTimelineWindow(window: IllustrationTimelineWindowDto) {
-  const existingKeys = new Set(loadedMonths.value.map(month => monthKey(month.year, month.month)))
-  const acceptedKeys = new Set(
-    window.months
-      .map(month => monthKey(month.year, month.month))
-      .filter(key => !existingKeys.has(key)),
-  )
-  const nextWindow = {
-    ...window,
-    months: window.months.filter(month => acceptedKeys.has(monthKey(month.year, month.month))),
-    result: window.result.filter(day => acceptedKeys.has(monthKey(parseDayParts(day.day).year, parseDayParts(day.day).month))),
+function mergeDuplicateFiles(window: IllustrationTimelineWindowDto) {
+  const next = { ...duplicateGroupsMap.value }
+  for (const [checksum, ids] of Object.entries(window.duplicateFiles?.duplicateFiles ?? {})) {
+    const existing = next[checksum] ?? []
+    next[checksum] = Array.from(new Set([...existing, ...ids]))
+  }
+  duplicateGroupsMap.value = next
+}
+
+function mergeTimelineDays(incomingDays: IllustrationTimelineDayDto[]) {
+  const byDay = new Map<string, IllustrationTimelineDayDto>()
+  for (const day of timelineDays.value) {
+    byDay.set(day.day, { day: day.day, list: [...day.list] })
   }
 
-  if (nextWindow.months.length || nextWindow.result.length) {
-    timelineWindows.value = [...timelineWindows.value, nextWindow]
+  for (const incoming of incomingDays) {
+    const existing = byDay.get(incoming.day)
+    if (!existing) {
+      byDay.set(incoming.day, { day: incoming.day, list: [...incoming.list] })
+      continue
+    }
+
+    const itemMap = new Map<string, IllustrationTimelineItemDto>()
+    for (const item of existing.list) itemMap.set(item.id, item)
+    for (const item of incoming.list) itemMap.set(item.id, item)
+
+    const mergedList = Array.from(itemMap.values()).sort((a, b) => {
+      const timeA = a.createdAt ? Date.parse(a.createdAt) : 0
+      const timeB = b.createdAt ? Date.parse(b.createdAt) : 0
+      if (timeA !== timeB) return timeB - timeA
+      return b.id.localeCompare(a.id)
+    })
+
+    byDay.set(incoming.day, { day: incoming.day, list: mergedList })
   }
 
-  hasMoreTimeline.value = window.hasMore
-  nextCursor.value = window.nextCursorYear && window.nextCursorMonth
-    ? { year: window.nextCursorYear, month: window.nextCursorMonth }
+  timelineDays.value = Array.from(byDay.values()).sort((a, b) => b.day.localeCompare(a.day))
+}
+
+function applyWindowCursors(window: IllustrationTimelineWindowDto, mode: 'reset' | 'older' | 'newer') {
+  if (mode === 'reset') {
+    hasOlderTimeline.value = Boolean(window.hasOlder ?? window.hasMore)
+    olderCursor.value = window.olderCursorCreatedAt && window.olderCursorId
+      ? { createdAt: window.olderCursorCreatedAt, id: window.olderCursorId }
+      : null
+    hasNewerTimeline.value = Boolean(window.hasNewer)
+    newerCursor.value = window.newerCursorCreatedAt && window.newerCursorId
+      ? { createdAt: window.newerCursorCreatedAt, id: window.newerCursorId }
+      : null
+    return
+  }
+
+  if (mode === 'older') {
+    hasOlderTimeline.value = Boolean(window.hasOlder ?? window.hasMore)
+    olderCursor.value = window.olderCursorCreatedAt && window.olderCursorId
+      ? { createdAt: window.olderCursorCreatedAt, id: window.olderCursorId }
+      : null
+    return
+  }
+
+  hasNewerTimeline.value = Boolean(window.hasNewer)
+  newerCursor.value = window.newerCursorCreatedAt && window.newerCursorId
+    ? { createdAt: window.newerCursorCreatedAt, id: window.newerCursorId }
     : null
 }
 
 async function resetTimelineWindow(cursorTarget?: { year: number; month: number }) {
   const generation = ++timelineLoadGeneration
   initialPending.value = true
-  loadingMore.value = false
+  loadingOlder.value = false
+  loadingNewer.value = false
   timelineError.value = null
-  timelineWindows.value = []
-  nextCursor.value = null
-  hasMoreTimeline.value = false
+  timelineDays.value = []
+  duplicateGroupsMap.value = {}
+  olderCursor.value = null
+  newerCursor.value = null
+  hasOlderTimeline.value = false
+  hasNewerTimeline.value = false
+  resetCooldownUntil = Date.now() + 650
 
   try {
-    const window = await fetchTimelineWindow(cursorTarget)
+    const window = await fetchTimelineWindow({ cursorTarget })
     if (generation !== timelineLoadGeneration) return
-    timelineWindows.value = [window]
-    hasMoreTimeline.value = window.hasMore
-    nextCursor.value = window.nextCursorYear && window.nextCursorMonth
-      ? { year: window.nextCursorYear, month: window.nextCursorMonth }
-      : null
+    mergeTimelineDays(window.result)
+    mergeDuplicateFiles(window)
+    applyWindowCursors(window, 'reset')
 
     const firstMonth = window.months[0] ?? cursorTarget
     if (firstMonth) {
@@ -855,26 +934,86 @@ async function resetTimelineWindow(cursorTarget?: { year: number; month: number 
   }
 }
 
-async function loadMoreTimeline() {
-  if (initialPending.value || loadingMore.value || !hasMoreTimeline.value || !nextCursor.value) return
-  loadingMore.value = true
+async function loadOlderTimeline() {
+  if (initialPending.value || loadingOlder.value || !hasOlderTimeline.value || !olderCursor.value) return
+  const generation = timelineLoadGeneration
+  loadingOlder.value = true
   timelineError.value = null
 
   try {
-    const window = await fetchTimelineWindow(nextCursor.value)
-    mergeTimelineWindow(window)
+    const window = await fetchTimelineWindow({
+      direction: 'older',
+      cursor: olderCursor.value,
+    })
+    if (generation !== timelineLoadGeneration) return
+    mergeTimelineDays(window.result)
+    mergeDuplicateFiles(window)
+    applyWindowCursors(window, 'older')
   } catch (error) {
+    if (generation !== timelineLoadGeneration) return
     timelineError.value = error instanceof Error ? error.message : 'Failed to load more'
   } finally {
-    loadingMore.value = false
+    if (generation === timelineLoadGeneration) {
+      loadingOlder.value = false
+    }
   }
 }
 
-function scrollToMonth(key: string) {
-  document.querySelector(`[data-timeline-month="${key}"]`)?.scrollIntoView({
-    behavior: 'smooth',
-    block: 'start',
-  })
+async function loadNewerTimeline() {
+  if (initialPending.value || loadingNewer.value || isAnchoringScroll || !hasNewerTimeline.value || !newerCursor.value) return
+  const generation = timelineLoadGeneration
+  loadingNewer.value = true
+  isAnchoringScroll = true
+  timelineError.value = null
+
+  const scrollEl = virtualGridRef.value?.getScrollContainer() ?? document.getElementById('app-scroll-container')
+  const prevTotalHeight = virtualGridRef.value?.getTotalHeight() ?? 0
+  const prevScrollTop = scrollEl?.scrollTop ?? 0
+
+  try {
+    const window = await fetchTimelineWindow({
+      direction: 'newer',
+      cursor: newerCursor.value,
+    })
+    if (generation !== timelineLoadGeneration) return
+    mergeTimelineDays(window.result)
+    mergeDuplicateFiles(window)
+    applyWindowCursors(window, 'newer')
+
+    await nextTick()
+    if (scrollEl && virtualGridRef.value) {
+      const nextTotalHeight = virtualGridRef.value.getTotalHeight()
+      const delta = nextTotalHeight - prevTotalHeight
+      if (delta > 0) {
+        scrollEl.scrollTop = prevScrollTop + delta
+      }
+    }
+  } catch (error) {
+    if (generation !== timelineLoadGeneration) return
+    timelineError.value = error instanceof Error ? error.message : 'Failed to load newer'
+  } finally {
+    if (generation === timelineLoadGeneration) {
+      loadingNewer.value = false
+    }
+    setTimeout(() => {
+      isAnchoringScroll = false
+    }, 150)
+  }
+}
+
+function onActiveMonthChange(key: string) {
+  if (key && key !== activeTimelineMonth.value && !isAnchoringScroll) {
+    setActiveTimelineMonth(key)
+  }
+}
+
+function onGridNearTop(direction: 'up' | 'down') {
+  if (direction !== 'up' || Date.now() < resetCooldownUntil) return
+  void loadNewerTimeline()
+}
+
+function onGridNearBottom() {
+  void loadOlderTimeline()
 }
 
 function setActiveTimelineMonth(key: string) {
@@ -885,61 +1024,14 @@ function setActiveTimelineMonth(key: string) {
   scheduleRouteReplace()
 }
 
-function observeTimelineMonths() {
-  monthObserver?.disconnect()
-  if (!import.meta.client) return
-
-  const visibility = new Map<string, number>()
-  monthObserver = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      const key = (entry.target as HTMLElement).dataset.timelineMonth
-      if (!key) continue
-
-      if (entry.isIntersecting) {
-        visibility.set(key, Math.abs(entry.boundingClientRect.top - 128))
-      } else {
-        visibility.delete(key)
-      }
-    }
-
-    const nextKey = Array.from(visibility.entries()).sort((left, right) => left[1] - right[1])[0]?.[0]
-    if (nextKey && nextKey !== activeTimelineMonth.value) {
-      setActiveTimelineMonth(nextKey)
-    }
-  }, {
-    rootMargin: '-18% 0px -62% 0px',
-    threshold: [0, 0.1, 0.35],
-  })
-
-  document.querySelectorAll<HTMLElement>('[data-timeline-month]').forEach((element) => {
-    monthObserver?.observe(element)
-  })
-}
-
-watch(timelineMonthGroups, () => {
-  void nextTick(observeTimelineMonths)
-}, { deep: true })
-
 watch(allItemIds, () => {
   const currentIds = new Set(allItemIds.value)
   selectedIds.value = selectedIds.value.filter(id => currentIds.has(id))
-})
-
-useIntersectionObserver(loadMoreTrigger, ([entry]) => {
-  if (entry?.isIntersecting) {
-    void loadMoreTimeline()
-  }
-}, {
-  rootMargin: '900px 0px',
 })
 
 onMounted(() => {
   void resetTimelineWindow(routeHasCursor.value
     ? { year: cursorYear.value, month: cursorMonth.value }
     : undefined)
-})
-
-onBeforeUnmount(() => {
-  monthObserver?.disconnect()
 })
 </script>

@@ -119,14 +119,14 @@
 
           <UFormField :label="t('gallery.filterDrawer.includeTags')">
             <div class="space-y-2">
-              <USelectMenu
+              <FilterEntityPicker
                 v-model="selectedTags"
-                v-model:search-term="tagSearch"
-                :items="tagOptions"
-                value-key="value"
-                multiple
-                :search-input="{ placeholder: t('gallery.selection.searchTags') }"
-                :placeholder="t('gallery.filterDrawer.filterTags')"
+                v-model:search-term="includeTagSearch"
+                :options="includeTagOptions"
+                :resolve-option="resolveTagOption"
+                :loading="includeTagLoading"
+                :placeholder="t('gallery.selection.searchTags')"
+                variant="include"
               />
               <div class="segmented-control w-full">
                 <button
@@ -152,14 +152,14 @@
           </UFormField>
 
           <UFormField :label="t('gallery.filterDrawer.excludeTags')">
-            <USelectMenu
+            <FilterEntityPicker
               v-model="excludedTags"
-              v-model:search-term="tagSearch"
-              :items="tagOptions"
-              value-key="value"
-              multiple
-              :search-input="{ placeholder: t('gallery.filterDrawer.searchExcludeTags') }"
-              :placeholder="t('gallery.filterDrawer.excludeTags')"
+              v-model:search-term="excludeTagSearch"
+              :options="excludeTagOptions"
+              :resolve-option="resolveTagOption"
+              :loading="excludeTagLoading"
+              :placeholder="t('gallery.filterDrawer.searchExcludeTags')"
+              variant="exclude"
             />
           </UFormField>
 
@@ -193,14 +193,14 @@
           </UFormField>
 
           <UFormField :label="t('gallery.filterDrawer.authors')">
-            <USelectMenu
+            <FilterEntityPicker
               v-model="selectedAuthors"
               v-model:search-term="authorSearch"
-              :items="authorOptions"
-              value-key="value"
-              multiple
-              :search-input="{ placeholder: t('gallery.selection.searchAuthors') }"
-              :placeholder="t('gallery.filterDrawer.filterAuthors')"
+              :options="authorPickerOptions"
+              :resolve-option="resolveAuthorOption"
+              :loading="authorLoading"
+              :placeholder="t('gallery.selection.searchAuthors')"
+              variant="author"
             />
           </UFormField>
         </section>
@@ -276,6 +276,7 @@
 </template>
 
 <script setup lang="ts">
+import type { FilterPickerOption } from '~/components/illustration/FilterEntityPicker.vue'
 import type { GalleryOrientation, GalleryPixivSyncStatus, GalleryRating, GalleryResolutionPreset, GalleryTagSource } from '~/composables/useGalleryFilters'
 
 interface SelectOption {
@@ -317,8 +318,14 @@ defineProps<{
   tagSourceOptions: TagSourceOption[]
   extensionOptions: string[]
   categoryOptions: SelectOption[]
-  tagOptions: SelectOption[]
-  authorOptions: SelectOption[]
+  includeTagOptions: FilterPickerOption[]
+  excludeTagOptions: FilterPickerOption[]
+  authorPickerOptions: FilterPickerOption[]
+  resolveTagOption: (id: string) => FilterPickerOption
+  resolveAuthorOption: (id: string) => FilterPickerOption
+  includeTagLoading?: boolean
+  excludeTagLoading?: boolean
+  authorLoading?: boolean
   selectedExtensions: string[]
 }>()
 
@@ -347,7 +354,8 @@ const excludedTags = defineModel<string[]>('excludedTags', { required: true })
 const tagMatchMode = defineModel<'all' | 'any'>('tagMatchMode', { required: true })
 const selectedCategory = defineModel<string>('selectedCategory', { required: true })
 const selectedAuthors = defineModel<string[]>('selectedAuthors', { required: true })
-const tagSearch = defineModel<string>('tagSearch', { required: true })
+const includeTagSearch = defineModel<string>('includeTagSearch', { required: true })
+const excludeTagSearch = defineModel<string>('excludeTagSearch', { required: true })
 const authorSearch = defineModel<string>('authorSearch', { required: true })
 const showFavorites = defineModel<boolean>('showFavorites', { required: true })
 const showUntagged = defineModel<boolean>('showUntagged', { required: true })

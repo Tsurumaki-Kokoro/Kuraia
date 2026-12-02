@@ -67,10 +67,17 @@ export function useGalleryFilters(options: {
   const selectedPixivSyncStatus = ref<GalleryPixivSyncStatus>('')
   const selectedTagSource = ref<GalleryTagSource>('')
 
-  const tagSearch = ref('')
-  const debouncedTagSearch = ref('')
+  const includeTagSearch = ref('')
+  const debouncedIncludeTagSearch = ref('')
+  const excludeTagSearch = ref('')
+  const debouncedExcludeTagSearch = ref('')
   const authorSearch = ref('')
   const debouncedAuthorSearch = ref('')
+
+  const tagRegistry = ref<Record<string, TagListItemDto>>({})
+  const authorRegistry = ref<Record<string, AuthorListItemDto>>({})
+  const requestedTagIds = new Set<string>()
+  const requestedAuthorIds = new Set<string>()
 
   let isApplyingRouteQuery = false
   let isReplacingRoute = false
@@ -117,17 +124,27 @@ export function useGalleryFilters(options: {
 
   const { data: roots } = useLazyFetch<StorageRootStatDto[]>('/api/storage-roots')
   const { data: categoriesData } = useLazyFetch<string[]>('/api/tags/categories')
-  const { data: tagData } = useLazyFetch<PagedResult<TagListItemDto>>('/api/tags', {
+  const { data: includeTagData, pending: includeTagPending } = useLazyFetch<PagedResult<TagListItemDto>>('/api/tags', {
     query: computed(() => ({
       page: 1,
       pageSize: 100,
-      search: debouncedTagSearch.value || undefined,
+      search: debouncedIncludeTagSearch.value || undefined,
       source: selectedTagSource.value || undefined,
       sortBy: 'usageCount',
       sortDirection: 'desc',
     })),
   })
-  const { data: authorData } = useLazyFetch<PagedResult<AuthorListItemDto>>('/api/authors', {
+  const { data: excludeTagData, pending: excludeTagPending } = useLazyFetch<PagedResult<TagListItemDto>>('/api/tags', {
+    query: computed(() => ({
+      page: 1,
+      pageSize: 100,
+      search: debouncedExcludeTagSearch.value || undefined,
+      source: selectedTagSource.value || undefined,
+      sortBy: 'usageCount',
+      sortDirection: 'desc',
+    })),
+  })
+  const { data: authorData, pending: authorPending } = useLazyFetch<PagedResult<AuthorListItemDto>>('/api/authors', {
     query: computed(() => ({
       page: 1,
       pageSize: 100,
@@ -136,6 +153,86 @@ export function useGalleryFilters(options: {
       sortDirection: 'desc',
     })),
   })
+
+  function mergeTagsIntoRegistry(items?: TagListItemDto[] | null) {
+    if (!items?.length) return
+    const next = { ...tagRegistry.value }
+    let changed = false
+    for (const tag of items) {
+      const existing = next[tag.id]
+      if (!existing || existing.name !== tag.name || existing.displayNamesJson !== tag.displayNamesJson) {
+        next[tag.id] = tag
+        changed = true
+      }
+    }
+    if (changed) {
+      tagRegistry.value = next
+    }
+  }
+
+  function mergeAuthorsIntoRegistry(items?: AuthorListItemDto[] | null) {
+    if (!items?.length) return
+    const next = { ...authorRegistry.value }
+    let changed = false
+    for (const author of items) {
+      const existing = next[author.id]
+      if (!existing || existing.name !== author.name) {
+        next[author.id] = author
+        changed = true
+      }
+    }
+    if (changed) {
+      authorRegistry.value = next
+    }
+  }
+
+  watch(() => includeTagData.value?.items, items => mergeTagsIntoRegistry(items), { immediate: true })
+  watch(() => excludeTagData.value?.items, items => mergeTagsIntoRegistry(items), { immediate: true })
+  watch(() => authorData.value?.items, items => mergeAuthorsIntoRegistry(items), { immediate: true })
+
+  async function hydrateMissingTags(ids: string[]) {
+    const missing = ids.filter(id => id && !tagRegistry.value[id] && !requestedTagIds.has(id))
+    if (!missing.length) return
+    missing.forEach(id => requestedTagIds.add(id))
+    try {
+      const res = await $fetch<PagedResult<TagListItemDto>>('/api/tags', {
+        query: {
+          ids: missing,
+          page: 1,
+          pageSize: Math.max(missing.length, 20),
+        },
+      })
+      mergeTagsIntoRegistry(res?.items)
+    } catch {
+      missing.forEach(id => requestedTagIds.delete(id))
+    }
+  }
+
+  async function hydrateMissingAuthors(ids: string[]) {
+    const missing = ids.filter(id => id && !authorRegistry.value[id] && !requestedAuthorIds.has(id))
+    if (!missing.length) return
+    missing.forEach(id => requestedAuthorIds.add(id))
+    try {
+      const res = await $fetch<PagedResult<AuthorListItemDto>>('/api/authors', {
+        query: {
+          ids: missing,
+          page: 1,
+          pageSize: Math.max(missing.length, 20),
+        },
+      })
+      mergeAuthorsIntoRegistry(res?.items)
+    } catch {
+      missing.forEach(id => requestedAuthorIds.delete(id))
+    }
+  }
+
+  watch([selectedTags, excludedTags], ([inc, exc]) => {
+    void hydrateMissingTags([...inc, ...exc])
+  }, { immediate: true, deep: true })
+
+  watch(selectedAuthors, (ids) => {
+    void hydrateMissingAuthors(ids)
+  }, { immediate: true, deep: true })
 
   const sourceOptions = computed(() => [
     { label: t('gallery.allLibraries'), value: allSourcesValue },
@@ -153,18 +250,60 @@ export function useGalleryFilters(options: {
     }))),
   ])
 
-  const tagOptions = computed(() => (tagData.value?.items ?? []).map(tag => {
+  function toTagPickerOption(tag: TagListItemDto) {
     const displayName = formatTagDisplayName(tag, locale.value, prefs.value.tagDisplayFormat)
     return {
-      label: tag.category ? `${displayName} · ${tag.category}` : displayName,
       value: tag.id,
+      label: displayName,
+      badge: tag.category || undefined,
+      meta: typeof tag.usageCount === 'number' ? String(tag.usageCount) : undefined,
     }
-  }))
+  }
 
-  const authorOptions = computed(() => (authorData.value?.items ?? []).map(author => ({
-    label: author.name,
+  const includeTagOptions = computed(() => (includeTagData.value?.items ?? []).map(toTagPickerOption))
+  const excludeTagOptions = computed(() => (excludeTagData.value?.items ?? []).map(toTagPickerOption))
+
+  const tagOptions = computed(() => {
+    const seen = new Set<string>()
+    const merged: Array<{ label: string; value: string }> = []
+    for (const tag of includeTagData.value?.items ?? []) {
+      seen.add(tag.id)
+      const displayName = formatTagDisplayName(tag, locale.value, prefs.value.tagDisplayFormat)
+      merged.push({
+        label: tag.category ? `${displayName} · ${tag.category}` : displayName,
+        value: tag.id,
+      })
+    }
+    for (const tag of Object.values(tagRegistry.value)) {
+      if (seen.has(tag.id)) continue
+      const displayName = formatTagDisplayName(tag, locale.value, prefs.value.tagDisplayFormat)
+      merged.push({
+        label: tag.category ? `${displayName} · ${tag.category}` : displayName,
+        value: tag.id,
+      })
+    }
+    return merged
+  })
+
+  const authorPickerOptions = computed(() => (authorData.value?.items ?? []).map(author => ({
     value: author.id,
+    label: author.name,
+    meta: typeof author.illustrationCount === 'number' ? String(author.illustrationCount) : undefined,
   })))
+
+  const authorOptions = computed(() => {
+    const seen = new Set<string>()
+    const merged: Array<{ label: string; value: string }> = []
+    for (const author of authorData.value?.items ?? []) {
+      seen.add(author.id)
+      merged.push({ label: author.name, value: author.id })
+    }
+    for (const author of Object.values(authorRegistry.value)) {
+      if (seen.has(author.id)) continue
+      merged.push({ label: author.name, value: author.id })
+    }
+    return merged
+  })
 
   const activeResolutionPreset = computed(() =>
     resolutionPresets.value.find(preset => preset.value === selectedResolution.value),
@@ -223,12 +362,35 @@ export function useGalleryFilters(options: {
     hasDuplicates: showDuplicates.value || undefined,
   }))
 
+  function resolveTagPickerOption(id: string) {
+    const tag = tagRegistry.value[id]
+    if (!tag) {
+      return { value: id, label: id }
+    }
+    return toTagPickerOption(tag)
+  }
+
+  function resolveAuthorPickerOption(id: string) {
+    const author = authorRegistry.value[id]
+    if (!author) {
+      return { value: id, label: id }
+    }
+    return {
+      value: author.id,
+      label: author.name,
+      meta: typeof author.illustrationCount === 'number' ? String(author.illustrationCount) : undefined,
+    }
+  }
+
   function tagLabel(id: string) {
-    return tagOptions.value.find(tag => tag.value === id)?.label || id
+    const tag = tagRegistry.value[id]
+    if (!tag) return id
+    const displayName = formatTagDisplayName(tag, locale.value, prefs.value.tagDisplayFormat)
+    return tag.category ? `${displayName} · ${tag.category}` : displayName
   }
 
   function authorLabel(id: string) {
-    return authorOptions.value.find(author => author.value === id)?.label || id
+    return authorRegistry.value[id]?.name || id
   }
 
   function orientationLabel(value: GalleryOrientation) {
@@ -277,7 +439,22 @@ export function useGalleryFilters(options: {
       : [...selectedExtensions.value, ext]
   }
 
-  function addTagFilter(tagId: string) {
+  function addTagFilter(tagId: string, tagMeta?: { id?: string; name: string; category?: string; displayNamesJson?: string }) {
+    if (tagMeta && !tagRegistry.value[tagId]) {
+      tagRegistry.value = {
+        ...tagRegistry.value,
+        [tagId]: {
+          id: tagId,
+          name: tagMeta.name,
+          category: tagMeta.category,
+          displayNamesJson: tagMeta.displayNamesJson,
+          usageCount: 0,
+          aiUsageCount: 0,
+          pixivUsageCount: 0,
+          manualUsageCount: 0,
+        },
+      }
+    }
     if (!selectedTags.value.includes(tagId)) {
       selectedTags.value = [...selectedTags.value, tagId]
     }
@@ -453,8 +630,12 @@ export function useGalleryFilters(options: {
     search.value = value.trim()
   }, { debounce: 300 })
 
-  watchDebounced(tagSearch, (value) => {
-    debouncedTagSearch.value = value.trim()
+  watchDebounced(includeTagSearch, (value) => {
+    debouncedIncludeTagSearch.value = value.trim()
+  }, { debounce: 250 })
+
+  watchDebounced(excludeTagSearch, (value) => {
+    debouncedExcludeTagSearch.value = value.trim()
   }, { debounce: 250 })
 
   watchDebounced(authorSearch, (value) => {
@@ -548,8 +729,12 @@ export function useGalleryFilters(options: {
     selectedRating,
     selectedPixivSyncStatus,
     selectedTagSource,
-    tagSearch,
+    includeTagSearch,
+    excludeTagSearch,
     authorSearch,
+    includeTagPending,
+    excludeTagPending,
+    authorPending,
     orientationOptions,
     resolutionPresets,
     ratingOptions,
@@ -557,8 +742,13 @@ export function useGalleryFilters(options: {
     tagSourceOptions,
     sourceOptions,
     categoryOptions,
+    includeTagOptions,
+    excludeTagOptions,
+    authorPickerOptions,
     tagOptions,
     authorOptions,
+    resolveTagPickerOption,
+    resolveAuthorPickerOption,
     activeFilterCount,
     filterParams,
     tagLabel,
