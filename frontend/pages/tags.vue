@@ -255,7 +255,12 @@ const sourceTabs = computed<Array<{ value: '' | TagSourceKey; label: string; ico
 ])
 
 const query = computed(() => {
-  const q: Record<string, unknown> = { page: page.value, pageSize }
+  const q: Record<string, unknown> = {
+    page: page.value,
+    pageSize,
+    sortBy: 'usageCount',
+    sortDirection: 'desc',
+  }
   if (search.value) q.search = search.value
   if (selectedSourceTab.value) q.source = selectedSourceTab.value
   if (untranslatedOnly.value) q.untranslatedOnly = true

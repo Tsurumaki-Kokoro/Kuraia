@@ -24,10 +24,19 @@ public class TagService : ITagService
         TagQueryParameters query,
         CancellationToken cancellationToken = default)
     {
+        var hasIds = query.Ids is { Count: > 0 };
         var page = query.Page <= 0 ? 1 : query.Page;
-        var pageSize = query.PageSize <= 0 ? DefaultPageSize : Math.Min(query.PageSize, MaxPageSize);
+        var pageSize = hasIds
+            ? Math.Min(Math.Max(query.PageSize <= 0 ? DefaultPageSize : query.PageSize, query.Ids!.Count), 500)
+            : (query.PageSize <= 0 ? DefaultPageSize : Math.Min(query.PageSize, MaxPageSize));
 
         var tags = _dbContext.Tags.AsQueryable();
+
+        if (hasIds)
+        {
+            var idSet = query.Ids!;
+            tags = tags.Where(t => idSet.Contains(t.Id));
+        }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -69,13 +78,33 @@ public class TagService : ITagService
         var sortDirection = (query.SortDirection ?? "asc").ToLowerInvariant();
         tags = (query.SortBy ?? "name").ToLowerInvariant() switch
         {
-            "usagecount" => sourceFilter != null
+            "usagecount" or "priority" => sourceFilter != null
                 ? (sortDirection == "asc"
-                    ? tags.OrderBy(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == sourceFilter))
-                    : tags.OrderByDescending(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == sourceFilter)))
+                    ? tags
+                        .OrderBy(t => t.Category != null && t.Category.ToLower() == "character"
+                            ? 0
+                            : (t.Category != null && t.Category.ToLower() == "copyright" ? 1 : 2))
+                        .ThenBy(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == sourceFilter))
+                        .ThenBy(t => t.Name)
+                    : tags
+                        .OrderBy(t => t.Category != null && t.Category.ToLower() == "character"
+                            ? 0
+                            : (t.Category != null && t.Category.ToLower() == "copyright" ? 1 : 2))
+                        .ThenByDescending(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == sourceFilter))
+                        .ThenBy(t => t.Name))
                 : (sortDirection == "asc"
-                    ? tags.OrderBy(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted))
-                    : tags.OrderByDescending(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted))),
+                    ? tags
+                        .OrderBy(t => t.Category != null && t.Category.ToLower() == "character"
+                            ? 0
+                            : (t.Category != null && t.Category.ToLower() == "copyright" ? 1 : 2))
+                        .ThenBy(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted))
+                        .ThenBy(t => t.Name)
+                    : tags
+                        .OrderBy(t => t.Category != null && t.Category.ToLower() == "character"
+                            ? 0
+                            : (t.Category != null && t.Category.ToLower() == "copyright" ? 1 : 2))
+                        .ThenByDescending(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted))
+                        .ThenBy(t => t.Name)),
             "category" => sortDirection == "asc"
                 ? tags.OrderBy(t => t.Category).ThenBy(t => t.Name)
                 : tags.OrderByDescending(t => t.Category).ThenBy(t => t.Name),

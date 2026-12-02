@@ -28,6 +28,7 @@ public class TagsController : ControllerBase
         [FromQuery] bool? untranslatedOnly = null,
         [FromQuery] string? sortBy = null,
         [FromQuery] string? sortDirection = null,
+        [FromQuery] List<Guid>? ids = null,
         CancellationToken cancellationToken = default)
     {
         var query = new TagQueryParameters
@@ -39,7 +40,8 @@ public class TagsController : ControllerBase
             Source = source,
             UntranslatedOnly = untranslatedOnly,
             SortBy = sortBy,
-            SortDirection = sortDirection
+            SortDirection = sortDirection,
+            Ids = ids
         };
 
         var result = await _tagService.GetTagsAsync(query, cancellationToken);

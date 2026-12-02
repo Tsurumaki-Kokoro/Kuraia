@@ -37,6 +37,7 @@ public class AuthorsController : ControllerBase
         [FromQuery] string? search = null,
         [FromQuery] string? sortBy = null,
         [FromQuery] string? sortDirection = null,
+        [FromQuery] List<Guid>? ids = null,
         CancellationToken cancellationToken = default)
     {
         var query = new AuthorQueryParameters
@@ -45,7 +46,8 @@ public class AuthorsController : ControllerBase
             PageSize = pageSize,
             Search = search,
             SortBy = sortBy,
-            SortDirection = sortDirection
+            SortDirection = sortDirection,
+            Ids = ids
         };
 
         var result = await _authorService.GetAuthorsAsync(query, cancellationToken);

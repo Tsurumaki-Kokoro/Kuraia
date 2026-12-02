@@ -19,12 +19,30 @@ export const TAG_SOURCE_META: Record<TagSourceKey, { icon: string; token: TagSou
 
 const STORAGE_KEY = 'kuraia:tag-display-sources:v1'
 
-const AI_CATEGORY_ORDER: Record<string, number> = {
+const TAG_CATEGORY_ORDER: Record<string, number> = {
   character: 0,
   copyright: 1,
   style: 2,
   general: 3,
   meta: 4,
+}
+
+export function getTagCategoryRank(category?: string | null): number {
+  return TAG_CATEGORY_ORDER[category?.trim().toLowerCase() ?? ''] ?? 99
+}
+
+export function sortTagsByPriority<T extends { category?: string | null; confidence?: number | null; name: string }>(
+  tags: readonly T[],
+): T[] {
+  return [...tags].sort((a, b) => {
+    const catA = getTagCategoryRank(a.category)
+    const catB = getTagCategoryRank(b.category)
+    if (catA !== catB) return catA - catB
+    const confA = typeof a.confidence === 'number' ? a.confidence : -1
+    const confB = typeof b.confidence === 'number' ? b.confidence : -1
+    if (confA !== confB) return confB - confA
+    return a.name.localeCompare(b.name)
+  })
 }
 
 export function normalizeTagSource(source?: string | null): TagSourceKey {
@@ -111,19 +129,41 @@ export function useTagDisplayPrefs() {
     persistPrefs(next)
   }
 
-  function filterVisibleTags<T extends { source?: string | null }>(tags?: T[] | null): T[] {
+  function filterVisibleTags<T extends { source?: string | null; category?: string | null; confidence?: number | null; name: string }>(
+    tags?: T[] | null,
+  ): T[] {
     if (!tags?.length) return []
-    const buckets: Record<TagSourceKey, T[]> = {
-      manual: [],
-      pixiv: [],
-      ai: [],
-    }
-    for (const tag of tags) {
-      const key = normalizeTagSource(tag.source)
-      if (!visibleSources.value[key]) continue
-      buckets[key].push(tag)
-    }
-    return [...buckets.manual, ...buckets.pixiv, ...buckets.ai]
+    const visible = tags.filter(tag => visibleSources.value[normalizeTagSource(tag.source)])
+    const sourceRank: Record<TagSourceKey, number> = { manual: 0, pixiv: 1, ai: 2 }
+
+    return [...visible].sort((a, b) => {
+      const catA = getTagCategoryRank(a.category)
+      const catB = getTagCategoryRank(b.category)
+      const isTopA = catA <= 1
+      const isTopB = catB <= 1
+      // Place character (0) and copyright (1) at the very top across all sources
+      if (isTopA !== isTopB) return isTopA ? -1 : 1
+      if (isTopA && isTopB && catA !== catB) return catA - catB
+
+      if (isTopA && isTopB) {
+        const confA = typeof a.confidence === 'number' ? a.confidence : -1
+        const confB = typeof b.confidence === 'number' ? b.confidence : -1
+        if (confA !== confB) return confB - confA
+        const srcA = sourceRank[normalizeTagSource(a.source)]
+        const srcB = sourceRank[normalizeTagSource(b.source)]
+        if (srcA !== srcB) return srcA - srcB
+        return a.name.localeCompare(b.name)
+      }
+
+      const srcA = sourceRank[normalizeTagSource(a.source)]
+      const srcB = sourceRank[normalizeTagSource(b.source)]
+      if (srcA !== srcB) return srcA - srcB
+      if (catA !== catB) return catA - catB
+      const confA = typeof a.confidence === 'number' ? a.confidence : -1
+      const confB = typeof b.confidence === 'number' ? b.confidence : -1
+      if (confA !== confB) return confB - confA
+      return a.name.localeCompare(b.name)
+    })
   }
 
   function countTagsBySource<T extends { source?: string | null }>(tags?: T[] | null): Record<TagSourceKey, number> {
@@ -156,21 +196,11 @@ export function useTagDisplayPrefs() {
       buckets[key].push(tag)
     }
 
-    buckets.ai.sort((a, b) => {
-      const catA = AI_CATEGORY_ORDER[a.category?.toLowerCase() ?? ''] ?? 99
-      const catB = AI_CATEGORY_ORDER[b.category?.toLowerCase() ?? ''] ?? 99
-      if (catA !== catB) return catA - catB
-      const confA = typeof a.confidence === 'number' ? a.confidence : -1
-      const confB = typeof b.confidence === 'number' ? b.confidence : -1
-      if (confA !== confB) return confB - confA
-      return a.name.localeCompare(b.name)
-    })
-
     return TAG_SOURCE_ORDER
       .filter(source => buckets[source].length > 0)
       .map(source => ({
         source,
-        tags: buckets[source],
+        tags: sortTagsByPriority(buckets[source]),
       }))
   }
 

@@ -25,6 +25,7 @@ public class TagQueryParameters
     public bool? UntranslatedOnly { get; set; }
     public string? SortBy { get; set; } = "name";
     public string? SortDirection { get; set; } = "asc";
+    public List<Guid>? Ids { get; set; }
 }
 
 public class CreateTagRequest

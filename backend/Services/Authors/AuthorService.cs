@@ -22,10 +22,19 @@ public class AuthorService : IAuthorService
         AuthorQueryParameters query,
         CancellationToken cancellationToken = default)
     {
+        var hasIds = query.Ids is { Count: > 0 };
         var page = query.Page <= 0 ? 1 : query.Page;
-        var pageSize = query.PageSize <= 0 ? DefaultPageSize : Math.Min(query.PageSize, MaxPageSize);
+        var pageSize = hasIds
+            ? Math.Min(Math.Max(query.PageSize <= 0 ? DefaultPageSize : query.PageSize, query.Ids!.Count), 500)
+            : (query.PageSize <= 0 ? DefaultPageSize : Math.Min(query.PageSize, MaxPageSize));
 
         var authors = _dbContext.Authors.AsQueryable();
+
+        if (hasIds)
+        {
+            var idSet = query.Ids!;
+            authors = authors.Where(a => idSet.Contains(a.Id));
+        }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {

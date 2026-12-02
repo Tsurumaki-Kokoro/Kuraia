@@ -7,4 +7,5 @@ public class AuthorQueryParameters
     public string? Search { get; set; }
     public string? SortBy { get; set; } = "name";
     public string? SortDirection { get; set; } = "asc";
+    public List<Guid>? Ids { get; set; }
 }
