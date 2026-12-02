@@ -558,9 +558,11 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { get, post } = useApi()
 const route = useRoute()
+const router = useRouter()
 const toast = useToast()
 
 const startModalOpen = ref(false)
+const consumedInitRoot = ref<string | null>(null)
 const acting = ref<string | null>(null)
 const preset = ref<'safe50k' | 'fastLocal' | 'custom'>('safe50k')
 
@@ -605,10 +607,22 @@ function toggleTargetRoot(name: string) {
 }
 
 watch(
-  () => [route.query.initRoot, props.overview?.hasActiveRun, availableRoots.value.length] as const,
-  ([initRoot, hasActive]) => {
-    if (typeof initRoot !== 'string' || !initRoot || hasActive || startModalOpen.value) return
-    openStartModal(initRoot)
+  () => [route.query.initRoot, props.overview] as const,
+  ([initRoot, overview]) => {
+    if (typeof initRoot !== 'string' || !initRoot.trim()) {
+      consumedInitRoot.value = null
+      return
+    }
+    if (!overview) return
+    if (consumedInitRoot.value === initRoot) return
+
+    consumedInitRoot.value = initRoot
+    const { initRoot: _removed, ...restQuery } = route.query
+    void router.replace({ query: restQuery })
+
+    if (!overview.hasActiveRun && !startModalOpen.value) {
+      openStartModal(initRoot)
+    }
   },
   { immediate: true },
 )
@@ -745,6 +759,10 @@ async function submitStartRun() {
     }
     await post<InitializationRunDto>('/api/initialization/runs', payload)
     startModalOpen.value = false
+    if (route.query.initRoot !== undefined) {
+      const { initRoot: _removed, ...restQuery } = route.query
+      void router.replace({ query: restQuery })
+    }
     toast.add({ title: t('import.init.startedToast'), color: 'success' })
     emit('changed')
   } finally {
