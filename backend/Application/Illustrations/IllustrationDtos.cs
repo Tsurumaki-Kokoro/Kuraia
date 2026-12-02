@@ -112,6 +112,8 @@ public class IllustrationTimelineItemDto
 {
     public Guid Id { get; set; }
     public bool IsFavorite { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public int TotalTagCount { get; set; }
     public IllustrationTimelineFileDto? MainFile { get; set; }
     public List<IllustrationTimelineTagDto> Tags { get; set; } = new();
 }
@@ -130,6 +132,7 @@ public class IllustrationTimelineTagDto
     public string Name { get; set; } = null!;
     public string? Category { get; set; }
     public string? Source { get; set; }
+    public float? Confidence { get; set; }
     public string? DisplayNamesJson { get; set; }
 }
 
@@ -175,6 +178,12 @@ public class IllustrationTimelineWindowDto
     public int? NextCursorYear { get; set; }
     public int? NextCursorMonth { get; set; }
     public bool HasMore { get; set; }
+    public bool HasOlder { get; set; }
+    public DateTimeOffset? OlderCursorCreatedAt { get; set; }
+    public Guid? OlderCursorId { get; set; }
+    public bool HasNewer { get; set; }
+    public DateTimeOffset? NewerCursorCreatedAt { get; set; }
+    public Guid? NewerCursorId { get; set; }
 }
 
 public class IllustrationTimelineWindowMonthDto

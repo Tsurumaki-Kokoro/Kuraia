@@ -46,4 +46,8 @@ public class IllustrationQueryParameters
     public int? CursorYear { get; set; }
     public int? CursorMonth { get; set; }
     public int? TakeMonths { get; set; }
+    public string? Direction { get; set; } // "older" | "newer"
+    public DateTimeOffset? CursorCreatedAt { get; set; }
+    public Guid? CursorId { get; set; }
+    public int? Limit { get; set; }
 }
