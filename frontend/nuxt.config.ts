@@ -69,4 +69,11 @@ export default defineNuxtConfig({
   },
 
   compatibilityDate: '2025-04-01',
+
+  nitro: {
+    prerender: {
+      concurrency: 1,
+      crawlLinks: false,
+    },
+  },
 })

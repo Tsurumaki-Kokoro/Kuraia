@@ -137,8 +137,8 @@
       </header>
 
       <!-- Page -->
-      <main class="flat-scroll flex-1 overflow-y-auto px-4 py-4 md:px-6 md:py-6">
-        <NuxtPage />
+      <main id="app-scroll-container" class="flat-scroll flex-1 overflow-y-auto px-4 py-4 md:px-6 md:py-6">
+        <slot />
       </main>
     </div>
   </div>
