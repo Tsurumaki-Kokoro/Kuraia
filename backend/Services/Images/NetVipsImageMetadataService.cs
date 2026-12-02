@@ -12,9 +12,9 @@ public class NetVipsImageMetadataService : IImageMetadataService
 {
     private readonly IThumbnailPathService _thumbnailPathService;
 
-    // 最大缩略图边长与 JPEG 质量可以后续抽到配置，这里先用常量集中管理
-    private const int MaxThumbnailSize = 512;
-    private const int JpegQuality = 80;
+    // 最大缩略图边长与 WebP 质量可以后续抽到配置，这里先用常量集中管理
+    private const int MaxThumbnailSize = 440;
+    private const int WebpQuality = 78;
 
     public NetVipsImageMetadataService(IThumbnailPathService thumbnailPathService)
     {
@@ -48,7 +48,7 @@ public class NetVipsImageMetadataService : IImageMetadataService
         var thumbRelative = _thumbnailPathService.GetThumbnailRelativePath(
             fileInfo.RootName,
             fileInfo.RelativePath,
-            extensionOverride: "jpg");
+            extensionOverride: "webp");
 
         var thumbPhysical = _thumbnailPathService.GetPhysicalPath(thumbRelative);
 
@@ -76,10 +76,10 @@ public class NetVipsImageMetadataService : IImageMetadataService
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        // 写入 JPEG（只写入 DataRoot/ThumbnailRoot 下的路径），保留 ICC 色彩配置并剥离大体积 XMP/EXIF
+        // 写入 WebP（只写入 DataRoot/ThumbnailRoot 下的路径），保留 ICC 色彩配置并剥离大体积 XMP/EXIF
         thumb.WriteToFile(thumbPhysical, new VOption
         {
-            { "Q", JpegQuality },
+            { "Q", WebpQuality },
             { "keep", Enums.ForeignKeep.Icc }
         });
 

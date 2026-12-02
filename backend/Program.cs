@@ -37,6 +37,10 @@ public class Program
 
         // Health checks
         builder.Services.AddHealthChecks();
+        builder.Services.AddResponseCompression(o =>
+        {
+            o.EnableForHttps = true;
+        });
 
         // register EF Core + PostgreSQL provider
         builder.Services.AddDbContext<AppDbContext>(options =>
@@ -148,6 +152,7 @@ public class Program
             app.UseHttpsRedirection();
         }
 
+        app.UseResponseCompression();
         app.MapControllers();
         app.MapHealthChecks("/health");
 

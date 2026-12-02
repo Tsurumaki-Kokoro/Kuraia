@@ -5,6 +5,7 @@ using Kuraia.Backend.Infrastructure.Persistence;
 using Kuraia.Backend.Services.Paths;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 
 namespace Kuraia.Backend.Controllers;
 
@@ -67,25 +68,37 @@ public class ImagesController : ControllerBase
         }
 
         var contentType = GetContentTypeFromExtension(file.FileExtension) ?? "image/jpeg";
-        return PhysicalFile(physicalPath, contentType);
+        var fileInfo = new System.IO.FileInfo(physicalPath);
+        var etag = new EntityTagHeaderValue($"\"{fileInfo.Length:x}-{fileInfo.LastWriteTimeUtc.Ticks:x}\"");
+        Response.Headers.CacheControl = "private, max-age=86400";
+        return PhysicalFile(
+            physicalPath,
+            contentType,
+            lastModified: new DateTimeOffset(fileInfo.LastWriteTimeUtc),
+            entityTag: etag,
+            enableRangeProcessing: true);
     }
 
     /// <summary>
-    /// 获取插图文件的缩略图，返回 image/jpeg。
+    /// 获取插图文件的缩略图（支持 WebP 与历史 JPEG）。
     /// </summary>
     [HttpGet("{fileId:guid}/thumbnail")]
     public async Task<IActionResult> GetThumbnail(Guid fileId, CancellationToken cancellationToken)
     {
-        var file = await _dbContext.IllustrationFiles
+        var thumbnailPath = await _dbContext.IllustrationFiles
             .AsNoTracking()
-            .FirstOrDefaultAsync(f => f.Id == fileId, cancellationToken);
+            .Where(f => f.Id == fileId)
+            .Select(f => f.ThumbnailPath)
+            .FirstOrDefaultAsync(cancellationToken);
 
-        if (file == null)
+        if (thumbnailPath == null)
         {
+            // Distinguish between file not found vs missing thumbnail path is not needed for 404,
+            // or check existence if needed; returning NotFound covers both cleanly.
             return NotFound();
         }
 
-        if (string.IsNullOrWhiteSpace(file.ThumbnailPath))
+        if (string.IsNullOrWhiteSpace(thumbnailPath))
         {
             return NotFound("Thumbnail not available for this file.");
         }
@@ -95,7 +108,7 @@ public class ImagesController : ControllerBase
         // ThumbnailPath 当前设计为相对于 ThumbnailRoot 的路径，直接用 ThumbnailPathService 解析
         try
         {
-            physicalPath = _thumbnailPathService.GetPhysicalPath(file.ThumbnailPath);
+            physicalPath = _thumbnailPathService.GetPhysicalPath(thumbnailPath);
         }
         catch (Exception ex)
         {
@@ -107,9 +120,16 @@ public class ImagesController : ControllerBase
             return NotFound();
         }
 
-        // 缩略图统一按 jpeg 输出
-        const string contentType = "image/jpeg";
-        return PhysicalFile(physicalPath, contentType);
+        var contentType = GetContentTypeFromExtension(Path.GetExtension(physicalPath)) ?? "image/jpeg";
+        var fileInfo = new System.IO.FileInfo(physicalPath);
+        var etag = new EntityTagHeaderValue($"\"{fileInfo.Length:x}-{fileInfo.LastWriteTimeUtc.Ticks:x}\"");
+        Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        return PhysicalFile(
+            physicalPath,
+            contentType,
+            lastModified: new DateTimeOffset(fileInfo.LastWriteTimeUtc),
+            entityTag: etag,
+            enableRangeProcessing: false);
     }
 
     private static string? GetContentTypeFromExtension(string extension)
