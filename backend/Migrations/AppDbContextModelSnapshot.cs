@@ -480,6 +480,10 @@ namespace Kuraia.Backend.Migrations
 
                     b.HasIndex("TagId", "IsRejected");
 
+                    b.HasIndex("TagId", "Source")
+                        .HasDatabaseName("IX_IllustrationTags_TagId_Source_Active")
+                        .HasFilter("\"IsRejected\" = false");
+
                     b.ToTable("IllustrationTags");
                 });
 

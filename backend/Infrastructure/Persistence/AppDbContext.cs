@@ -67,6 +67,11 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<IllustrationTag>()
             .HasIndex(it => new { it.TagId, it.IsRejected });
 
+        modelBuilder.Entity<IllustrationTag>()
+            .HasIndex(it => new { it.TagId, it.Source })
+            .HasFilter("\"IsRejected\" = false")
+            .HasDatabaseName("IX_IllustrationTags_TagId_Source_Active");
+
         modelBuilder.Entity<Tag>()
             .Property(t => t.DisplayNamesJson)
             .HasColumnType("jsonb");

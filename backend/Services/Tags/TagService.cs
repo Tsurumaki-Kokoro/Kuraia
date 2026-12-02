@@ -13,11 +13,13 @@ public class TagService : ITagService
 
     private readonly AppDbContext _dbContext;
     private readonly ITagGlossaryService _glossaryService;
+    private readonly ITagUsageCache _tagUsageCache;
 
-    public TagService(AppDbContext dbContext, ITagGlossaryService glossaryService)
+    public TagService(AppDbContext dbContext, ITagGlossaryService glossaryService, ITagUsageCache tagUsageCache)
     {
         _dbContext = dbContext;
         _glossaryService = glossaryService;
+        _tagUsageCache = tagUsageCache;
     }
 
     public async Task<PagedResult<TagListItemDto>> GetTagsAsync(
@@ -30,7 +32,7 @@ public class TagService : ITagService
             ? Math.Min(Math.Max(query.PageSize <= 0 ? DefaultPageSize : query.PageSize, query.Ids!.Count), 500)
             : (query.PageSize <= 0 ? DefaultPageSize : Math.Min(query.PageSize, MaxPageSize));
 
-        var tags = _dbContext.Tags.AsQueryable();
+        var tags = _dbContext.Tags.AsNoTracking().AsQueryable();
 
         if (hasIds)
         {
@@ -64,77 +66,97 @@ public class TagService : ITagService
             _ => null
         };
 
-        if (sourceFilter is "ai" or "pixiv")
+        var matchedTags = await tags
+            .Select(t => new TagProjection(t.Id, t.Name, t.Category, t.DisplayNamesJson))
+            .ToListAsync(cancellationToken);
+
+        var countsById = await _tagUsageCache.GetCountsAsync(cancellationToken);
+
+        IEnumerable<TagProjection> filtered = matchedTags;
+        if (sourceFilter == "ai")
         {
-            tags = tags.Where(t => t.IllustrationTags.Any(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == sourceFilter));
+            filtered = filtered.Where(t => countsById.TryGetValue(t.Id, out var c) && c.Ai > 0);
+        }
+        else if (sourceFilter == "pixiv")
+        {
+            filtered = filtered.Where(t => countsById.TryGetValue(t.Id, out var c) && c.Pixiv > 0);
         }
         else if (sourceFilter == "manual")
         {
-            tags = tags.Where(t =>
-                t.IllustrationTags.Any(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "manual") ||
-                (!t.IllustrationTags.Any(it => !it.IsRejected && !it.Illustration.IsDeleted) && t.Category != "pixiv"));
+            filtered = filtered.Where(t =>
+            {
+                countsById.TryGetValue(t.Id, out var c);
+                return c.Manual > 0 || (c.Total == 0 && !string.Equals(t.Category, "pixiv", StringComparison.OrdinalIgnoreCase));
+            });
         }
 
-        var sortDirection = (query.SortDirection ?? "asc").ToLowerInvariant();
-        tags = (query.SortBy ?? "name").ToLowerInvariant() switch
+        int GetUsageForSort(Guid id)
         {
-            "usagecount" or "priority" => sourceFilter != null
-                ? (sortDirection == "asc"
-                    ? tags
-                        .OrderBy(t => t.Category != null && t.Category.ToLower() == "character"
-                            ? 0
-                            : (t.Category != null && t.Category.ToLower() == "copyright" ? 1 : 2))
-                        .ThenBy(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == sourceFilter))
-                        .ThenBy(t => t.Name)
-                    : tags
-                        .OrderBy(t => t.Category != null && t.Category.ToLower() == "character"
-                            ? 0
-                            : (t.Category != null && t.Category.ToLower() == "copyright" ? 1 : 2))
-                        .ThenByDescending(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == sourceFilter))
-                        .ThenBy(t => t.Name))
-                : (sortDirection == "asc"
-                    ? tags
-                        .OrderBy(t => t.Category != null && t.Category.ToLower() == "character"
-                            ? 0
-                            : (t.Category != null && t.Category.ToLower() == "copyright" ? 1 : 2))
-                        .ThenBy(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted))
-                        .ThenBy(t => t.Name)
-                    : tags
-                        .OrderBy(t => t.Category != null && t.Category.ToLower() == "character"
-                            ? 0
-                            : (t.Category != null && t.Category.ToLower() == "copyright" ? 1 : 2))
-                        .ThenByDescending(t => t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted))
-                        .ThenBy(t => t.Name)),
+            if (!countsById.TryGetValue(id, out var c)) return 0;
+            return sourceFilter switch
+            {
+                "ai" => c.Ai,
+                "pixiv" => c.Pixiv,
+                "manual" => c.Manual,
+                _ => c.Total
+            };
+        }
+
+        static int GetCategoryPriority(string? category) =>
+            category?.Trim().ToLowerInvariant() switch
+            {
+                "character" => 0,
+                "copyright" => 1,
+                _ => 2
+            };
+
+        var sortDirection = (query.SortDirection ?? "asc").ToLowerInvariant();
+        var sortBy = (query.SortBy ?? "name").ToLowerInvariant();
+        IOrderedEnumerable<TagProjection> ordered = sortBy switch
+        {
+            "usagecount" or "priority" => sortDirection == "asc"
+                ? filtered
+                    .OrderBy(t => GetCategoryPriority(t.Category))
+                    .ThenBy(t => GetUsageForSort(t.Id))
+                    .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                : filtered
+                    .OrderBy(t => GetCategoryPriority(t.Category))
+                    .ThenByDescending(t => GetUsageForSort(t.Id))
+                    .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase),
             "category" => sortDirection == "asc"
-                ? tags.OrderBy(t => t.Category).ThenBy(t => t.Name)
-                : tags.OrderByDescending(t => t.Category).ThenBy(t => t.Name),
+                ? filtered.OrderBy(t => t.Category, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                : filtered.OrderByDescending(t => t.Category, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase),
             _ => sortDirection == "asc"
-                ? tags.OrderBy(t => t.Name)
-                : tags.OrderByDescending(t => t.Name)
+                ? filtered.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                : filtered.OrderByDescending(t => t.Name, StringComparer.OrdinalIgnoreCase)
         };
 
-        var totalItems = await tags.LongCountAsync(cancellationToken);
+        var orderedList = ordered.ToList();
+        var totalItems = (long)orderedList.Count;
         var totalPages = totalItems == 0
             ? 0
             : (int)Math.Ceiling(totalItems / (double)pageSize);
 
         var skip = (page - 1) * pageSize;
-
-        var items = await tags
+        var items = orderedList
             .Skip(skip)
             .Take(pageSize)
-            .Select(t => new TagListItemDto
+            .Select(t =>
             {
-                Id = t.Id,
-                Name = t.Name,
-                Category = t.Category,
-                DisplayNamesJson = t.DisplayNamesJson,
-                UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted),
-                AiUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "ai"),
-                PixivUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "pixiv"),
-                ManualUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "manual")
+                countsById.TryGetValue(t.Id, out var c);
+                return new TagListItemDto
+                {
+                    Id = t.Id,
+                    Name = t.Name,
+                    Category = t.Category,
+                    DisplayNamesJson = t.DisplayNamesJson,
+                    UsageCount = c.Total,
+                    AiUsageCount = c.Ai,
+                    PixivUsageCount = c.Pixiv,
+                    ManualUsageCount = c.Manual
+                };
             })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         return new PagedResult<TagListItemDto>
         {
@@ -145,6 +167,8 @@ public class TagService : ITagService
             Items = items
         };
     }
+
+    private sealed record TagProjection(Guid Id, string Name, string? Category, string? DisplayNamesJson);
 
     public async Task<List<string>> GetCategoriesAsync(CancellationToken cancellationToken = default)
     {
@@ -243,20 +267,20 @@ public class TagService : ITagService
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        return await _dbContext.Tags
-            .Where(t => t.Id == id)
-            .Select(t => new TagListItemDto
-            {
-                Id = t.Id,
-                Name = t.Name,
-                Category = t.Category,
-                DisplayNamesJson = t.DisplayNamesJson,
-                UsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted),
-                AiUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "ai"),
-                PixivUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "pixiv"),
-                ManualUsageCount = t.IllustrationTags.Count(it => !it.IsRejected && !it.Illustration.IsDeleted && it.Source == "manual")
-            })
-            .FirstOrDefaultAsync(cancellationToken);
+        var countsById = await _tagUsageCache.GetCountsAsync(cancellationToken);
+        countsById.TryGetValue(id, out var counts);
+
+        return new TagListItemDto
+        {
+            Id = tag.Id,
+            Name = tag.Name,
+            Category = tag.Category,
+            DisplayNamesJson = tag.DisplayNamesJson,
+            UsageCount = counts.Total,
+            AiUsageCount = counts.Ai,
+            PixivUsageCount = counts.Pixiv,
+            ManualUsageCount = counts.Manual
+        };
     }
 
     private static string NormalizeTagName(string name)
@@ -271,6 +295,7 @@ public class TagService : ITagService
 
         _dbContext.Tags.Remove(tag);
         await _dbContext.SaveChangesAsync(cancellationToken);
+        _tagUsageCache.Invalidate();
         return true;
     }
 }
