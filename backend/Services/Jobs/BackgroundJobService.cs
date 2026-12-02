@@ -3,6 +3,7 @@ using Kuraia.Backend.Application.Illustrations;
 using Kuraia.Backend.Application.Jobs;
 using Kuraia.Backend.Domain;
 using Kuraia.Backend.Infrastructure.Persistence;
+using Kuraia.Backend.Services.Initialization;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kuraia.Backend.Services.Jobs;
@@ -13,11 +14,16 @@ public sealed class BackgroundJobService : IBackgroundJobService
 
     private readonly AppDbContext _dbContext;
     private readonly BackgroundJobCoordinator _coordinator;
+    private readonly InitializationSignal _initSignal;
 
-    public BackgroundJobService(AppDbContext dbContext, BackgroundJobCoordinator coordinator)
+    public BackgroundJobService(
+        AppDbContext dbContext,
+        BackgroundJobCoordinator coordinator,
+        InitializationSignal initSignal)
     {
         _dbContext = dbContext;
         _coordinator = coordinator;
+        _initSignal = initSignal;
     }
 
     public async Task<BackgroundJobDto> EnqueueAsync(
@@ -138,10 +144,35 @@ public sealed class BackgroundJobService : IBackgroundJobService
             entity.UpdatedAt = now;
             entity.ErrorMessage = "Cancelled before execution.";
             await _dbContext.SaveChangesAsync(cancellationToken);
+            _initSignal.Notify();
         }
         else if (entity.Status == BackgroundJobStatuses.Running)
         {
-            _coordinator.TryCancelRunning(entity.Id);
+            var signalled = _coordinator.TryCancelRunning(entity.Id);
+            if (!signalled)
+            {
+                var now = DateTimeOffset.UtcNow;
+                var updated = await _dbContext.BackgroundJobs
+                    .Where(j => j.Id == entity.Id &&
+                                (j.Status == BackgroundJobStatuses.Running || j.Status == BackgroundJobStatuses.Queued))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(j => j.Status, BackgroundJobStatuses.Cancelled)
+                        .SetProperty(j => j.CurrentItemLabel, (string?)null)
+                        .SetProperty(j => j.ErrorMessage, "Cancelled by user.")
+                        .SetProperty(j => j.CompletedAt, now)
+                        .SetProperty(j => j.UpdatedAt, now),
+                        cancellationToken);
+
+                if (updated > 0)
+                {
+                    _initSignal.Notify();
+                }
+
+                var refreshed = await _dbContext.BackgroundJobs
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
+                return refreshed is null ? null : ToDto(refreshed);
+            }
         }
 
         return ToDto(entity);

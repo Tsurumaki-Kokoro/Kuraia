@@ -78,6 +78,7 @@ public sealed class LibraryInitializationHostedService : BackgroundService
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var run = await db.LibraryInitializationRuns
+            .AsNoTracking()
             .Where(r => InitializationRunStatuses.Active.Contains(r.Status))
             .OrderByDescending(r => r.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
@@ -90,20 +91,57 @@ public sealed class LibraryInitializationHostedService : BackgroundService
         if (run.Status == InitializationRunStatuses.Importing)
         {
             var advanced = await HandleImportingPhaseAsync(scope.ServiceProvider, db, run, cancellationToken);
-            if (!advanced)
+            if (advanced)
             {
-                return;
+                _signal.Notify();
             }
+            return;
         }
 
         if (run.Status == InitializationRunStatuses.Preparing)
         {
-            await HandlePreparingPhaseAsync(scope.ServiceProvider, db, run, cancellationToken);
+            var advanced = await HandlePreparingPhaseAsync(scope.ServiceProvider, db, run, cancellationToken);
+            if (advanced)
+            {
+                _signal.Notify();
+            }
+            return;
         }
 
         if (run.Status == InitializationRunStatuses.Running)
         {
             await HandleRunningPhaseAsync(scope.ServiceProvider, db, run, cancellationToken);
+        }
+    }
+
+    private static Task<bool> IsRunStillCurrentAsync(
+        AppDbContext db,
+        Guid runId,
+        string expectedStatus,
+        DateTimeOffset expectedUpdatedAt,
+        CancellationToken cancellationToken)
+    {
+        return db.LibraryInitializationRuns
+            .AsNoTracking()
+            .AnyAsync(r =>
+                r.Id == runId &&
+                r.Status == expectedStatus &&
+                r.UpdatedAt == expectedUpdatedAt,
+                cancellationToken);
+    }
+
+    private static async Task TryCancelJobQuietlyAsync(
+        IBackgroundJobService jobService,
+        Guid jobId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await jobService.CancelJobAsync(jobId, cancellationToken);
+        }
+        catch
+        {
+            // Best-effort cancellation when a concurrent status change invalidated the tick.
         }
     }
 
@@ -114,9 +152,15 @@ public sealed class LibraryInitializationHostedService : BackgroundService
         CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
+        var expectedUpdatedAt = run.UpdatedAt;
 
         if (!run.ImportJobId.HasValue)
         {
+            if (!await IsRunStillCurrentAsync(db, run.Id, InitializationRunStatuses.Importing, expectedUpdatedAt, cancellationToken))
+            {
+                return false;
+            }
+
             var jobService = serviceProvider.GetRequiredService<IBackgroundJobService>();
             var targetRoots = LibraryInitializationService.DeserializeTargetRoots(run.TargetRootsJson);
             var payload = targetRoots is { Count: > 0 }
@@ -125,9 +169,20 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             try
             {
                 var job = await jobService.EnqueueAsync(BackgroundJobTypes.Import, payload, cancellationToken);
-                run.ImportJobId = job.Id;
-                run.UpdatedAt = now;
-                await db.SaveChangesAsync(cancellationToken);
+                var updated = await db.LibraryInitializationRuns
+                    .Where(r => r.Id == run.Id &&
+                                r.Status == InitializationRunStatuses.Importing &&
+                                r.UpdatedAt == expectedUpdatedAt &&
+                                r.ImportJobId == null)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(r => r.ImportJobId, job.Id)
+                        .SetProperty(r => r.UpdatedAt, now),
+                        cancellationToken);
+
+                if (updated == 0)
+                {
+                    await TryCancelJobQuietlyAsync(jobService, job.Id, cancellationToken);
+                }
             }
             catch (InvalidOperationException ex)
             {
@@ -142,66 +197,117 @@ public sealed class LibraryInitializationHostedService : BackgroundService
 
         if (importJob == null)
         {
-            run.ImportJobId = null;
-            run.UpdatedAt = now;
-            await db.SaveChangesAsync(cancellationToken);
+            await db.LibraryInitializationRuns
+                .Where(r => r.Id == run.Id &&
+                            r.Status == InitializationRunStatuses.Importing &&
+                            r.UpdatedAt == expectedUpdatedAt)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.ImportJobId, (Guid?)null)
+                    .SetProperty(r => r.UpdatedAt, now),
+                    cancellationToken);
             return false;
         }
 
         if (importJob.Status is BackgroundJobStatuses.Completed or BackgroundJobStatuses.CompletedWithErrors)
         {
-            run.ImportCompleted = true;
-            run.Status = InitializationRunStatuses.Preparing;
-            run.UpdatedAt = now;
-            await db.SaveChangesAsync(cancellationToken);
-            _logger.LogInformation("Initialization run {RunId} finished import stage; advancing to pre-check.", run.Id);
-            return true;
+            var updated = await db.LibraryInitializationRuns
+                .Where(r => r.Id == run.Id &&
+                            r.Status == InitializationRunStatuses.Importing &&
+                            r.UpdatedAt == expectedUpdatedAt)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.ImportCompleted, true)
+                    .SetProperty(r => r.Status, InitializationRunStatuses.Preparing)
+                    .SetProperty(r => r.UpdatedAt, now),
+                    cancellationToken);
+
+            if (updated > 0)
+            {
+                _logger.LogInformation("Initialization run {RunId} finished import stage; advancing to pre-check.", run.Id);
+                return true;
+            }
+            return false;
         }
 
         if (importJob.Status is BackgroundJobStatuses.Failed or BackgroundJobStatuses.Cancelled)
         {
-            run.Status = InitializationRunStatuses.Paused;
-            run.PauseReason = importJob.ErrorMessage ?? $"Import job ended with status '{importJob.Status}'.";
-            run.ImportJobId = null;
-            run.UpdatedAt = now;
-            await db.SaveChangesAsync(cancellationToken);
-            _logger.LogWarning("Initialization run {RunId} paused because import job failed/cancelled: {Reason}", run.Id, run.PauseReason);
+            var pauseReason = importJob.ErrorMessage ?? $"Import job ended with status '{importJob.Status}'.";
+            var updated = await db.LibraryInitializationRuns
+                .Where(r => r.Id == run.Id &&
+                            r.Status == InitializationRunStatuses.Importing &&
+                            r.UpdatedAt == expectedUpdatedAt)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.Status, InitializationRunStatuses.Paused)
+                    .SetProperty(r => r.PauseReason, pauseReason)
+                    .SetProperty(r => r.ImportJobId, (Guid?)null)
+                    .SetProperty(r => r.UpdatedAt, now),
+                    cancellationToken);
+
+            if (updated > 0)
+            {
+                _logger.LogWarning("Initialization run {RunId} paused because import job failed/cancelled: {Reason}", run.Id, pauseReason);
+            }
         }
 
         return false;
     }
 
-    private async Task HandlePreparingPhaseAsync(
+    private async Task<bool> HandlePreparingPhaseAsync(
         IServiceProvider serviceProvider,
         AppDbContext db,
         LibraryInitializationRun run,
         CancellationToken cancellationToken)
     {
+        var expectedUpdatedAt = run.UpdatedAt;
+
         if (run.EnableAutoTag)
         {
-            await BuildOnnxPrecheckAsync(serviceProvider, db, run, cancellationToken);
+            await BuildOnnxPrecheckAsync(serviceProvider, db, run, expectedUpdatedAt, cancellationToken);
+            if (!await IsRunStillCurrentAsync(db, run.Id, InitializationRunStatuses.Preparing, expectedUpdatedAt, cancellationToken))
+            {
+                return false;
+            }
         }
 
         if (run.EnablePixivSync)
         {
-            await BuildPixivPrecheckAsync(serviceProvider, db, run, cancellationToken);
+            await BuildPixivPrecheckAsync(serviceProvider, db, run, expectedUpdatedAt, cancellationToken);
+            if (!await IsRunStillCurrentAsync(db, run.Id, InitializationRunStatuses.Preparing, expectedUpdatedAt, cancellationToken))
+            {
+                return false;
+            }
         }
 
         var now = DateTimeOffset.UtcNow;
-        run.PrecheckCompleted = true;
-        run.Status = InitializationRunStatuses.Running;
-        run.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
+        var updated = await db.LibraryInitializationRuns
+            .Where(r => r.Id == run.Id &&
+                        r.Status == InitializationRunStatuses.Preparing &&
+                        r.UpdatedAt == expectedUpdatedAt)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.AutoTagFilteredOutCount, run.AutoTagFilteredOutCount)
+                .SetProperty(r => r.AutoTagTotal, run.AutoTagTotal)
+                .SetProperty(r => r.PixivFilteredOutCount, run.PixivFilteredOutCount)
+                .SetProperty(r => r.PixivTotal, run.PixivTotal)
+                .SetProperty(r => r.PrecheckCompleted, true)
+                .SetProperty(r => r.Status, InitializationRunStatuses.Running)
+                .SetProperty(r => r.UpdatedAt, now),
+                cancellationToken);
+
+        if (updated == 0)
+        {
+            return false;
+        }
 
         _logger.LogInformation(
             "Initialization run {RunId} pre-check complete. ONNX: {OnnxTotal} queued ({OnnxFiltered} filtered), Pixiv: {PixivTotal} queued ({PixivFiltered} filtered).",
             run.Id, run.AutoTagTotal, run.AutoTagFilteredOutCount, run.PixivTotal, run.PixivFilteredOutCount);
+        return true;
     }
 
     private async Task BuildOnnxPrecheckAsync(
         IServiceProvider serviceProvider,
         AppDbContext db,
         LibraryInitializationRun run,
+        DateTimeOffset expectedUpdatedAt,
         CancellationToken cancellationToken)
     {
         var taggingService = serviceProvider.GetRequiredService<IAutoTaggingService>();
@@ -293,6 +399,10 @@ public sealed class LibraryInitializationHostedService : BackgroundService
                     await db.SaveChangesAsync(cancellationToken);
                     db.ChangeTracker.Clear();
                     itemsToInsert.Clear();
+                    if (!await IsRunStillCurrentAsync(db, run.Id, InitializationRunStatuses.Preparing, expectedUpdatedAt, cancellationToken))
+                    {
+                        return;
+                    }
                 }
             }
 
@@ -308,8 +418,6 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             db.ChangeTracker.AutoDetectChangesEnabled = previousAutoDetect;
         }
 
-        // Re-attach run since ChangeTracker.Clear() detached it.
-        db.Attach(run);
         run.AutoTagFilteredOutCount = filteredOut;
         run.AutoTagTotal = await db.LibraryInitializationItems
             .AsNoTracking()
@@ -320,6 +428,7 @@ public sealed class LibraryInitializationHostedService : BackgroundService
         IServiceProvider serviceProvider,
         AppDbContext db,
         LibraryInitializationRun run,
+        DateTimeOffset expectedUpdatedAt,
         CancellationToken cancellationToken)
     {
         var runtimeSettings = serviceProvider.GetRequiredService<IRuntimeSettingsService>();
@@ -417,6 +526,10 @@ public sealed class LibraryInitializationHostedService : BackgroundService
                     await db.SaveChangesAsync(cancellationToken);
                     db.ChangeTracker.Clear();
                     itemsToInsert.Clear();
+                    if (!await IsRunStillCurrentAsync(db, run.Id, InitializationRunStatuses.Preparing, expectedUpdatedAt, cancellationToken))
+                    {
+                        return;
+                    }
                 }
             }
 
@@ -432,7 +545,6 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             db.ChangeTracker.AutoDetectChangesEnabled = previousAutoDetect;
         }
 
-        db.Attach(run);
         run.PixivFilteredOutCount = filteredOut;
         run.PixivTotal = await db.LibraryInitializationItems
             .AsNoTracking()
@@ -446,6 +558,17 @@ public sealed class LibraryInitializationHostedService : BackgroundService
         CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
+        var expectedUpdatedAt = run.UpdatedAt;
+        var origQuotaDate = run.PixivQuotaDate;
+        var origQuotaUsed = run.PixivQuotaUsedToday;
+        var origAutoTagJobId = run.ActiveAutoTagJobId;
+        var origAutoTagLastRunAt = run.AutoTagLastRunAt;
+        var origAutoTagPausedReason = run.AutoTagPausedReason;
+        var origPixivJobId = run.ActivePixivJobId;
+        var origPixivLastRunAt = run.PixivLastRunAt;
+        var origPixivCooldownUntil = run.PixivCooldownUntil;
+        var origPixivPausedReason = run.PixivPausedReason;
+
         var tz = LibraryInitializationService.ResolveTimeZone(run.TimeZoneId, out _);
         var localNow = TimeZoneInfo.ConvertTime(now, tz);
         var localDate = localNow.ToString("yyyy-MM-dd");
@@ -459,10 +582,15 @@ public sealed class LibraryInitializationHostedService : BackgroundService
         await ReconcileActiveOnnxJobAsync(db, run, cancellationToken);
         await ReconcileActivePixivJobAsync(db, run, now, cancellationToken);
 
+        if (!await IsRunStillCurrentAsync(db, run.Id, InitializationRunStatuses.Running, expectedUpdatedAt, cancellationToken))
+        {
+            return;
+        }
+
         var jobService = serviceProvider.GetRequiredService<IBackgroundJobService>();
 
-        await TryScheduleOnnxBatchAsync(db, jobService, run, now, localNow.Hour, cancellationToken);
-        await TrySchedulePixivBatchAsync(db, jobService, run, now, cancellationToken);
+        var newlyEnqueuedOnnxJobId = await TryScheduleOnnxBatchAsync(db, jobService, run, expectedUpdatedAt, now, localNow.Hour, cancellationToken);
+        var newlyEnqueuedPixivJobId = await TrySchedulePixivBatchAsync(db, jobService, run, expectedUpdatedAt, now, cancellationToken);
 
         var onnxPending = run.EnableAutoTag
             ? await db.LibraryInitializationItems.AsNoTracking()
@@ -479,10 +607,37 @@ public sealed class LibraryInitializationHostedService : BackgroundService
 
         if (onnxDone && pixivDone)
         {
-            run.Status = InitializationRunStatuses.Completed;
-            run.CompletedAt = now;
-            run.UpdatedAt = now;
-            await db.SaveChangesAsync(cancellationToken);
+            var updatedCompleted = await db.LibraryInitializationRuns
+                .Where(r => r.Id == run.Id &&
+                            r.Status == InitializationRunStatuses.Running &&
+                            r.UpdatedAt == expectedUpdatedAt)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.Status, InitializationRunStatuses.Completed)
+                    .SetProperty(r => r.CompletedAt, now)
+                    .SetProperty(r => r.PixivQuotaDate, run.PixivQuotaDate)
+                    .SetProperty(r => r.PixivQuotaUsedToday, run.PixivQuotaUsedToday)
+                    .SetProperty(r => r.ActiveAutoTagJobId, run.ActiveAutoTagJobId)
+                    .SetProperty(r => r.AutoTagLastRunAt, run.AutoTagLastRunAt)
+                    .SetProperty(r => r.AutoTagPausedReason, run.AutoTagPausedReason)
+                    .SetProperty(r => r.ActivePixivJobId, run.ActivePixivJobId)
+                    .SetProperty(r => r.PixivLastRunAt, run.PixivLastRunAt)
+                    .SetProperty(r => r.PixivCooldownUntil, run.PixivCooldownUntil)
+                    .SetProperty(r => r.PixivPausedReason, run.PixivPausedReason)
+                    .SetProperty(r => r.UpdatedAt, now),
+                    cancellationToken);
+
+            if (updatedCompleted == 0)
+            {
+                if (newlyEnqueuedOnnxJobId.HasValue)
+                {
+                    await TryCancelJobQuietlyAsync(jobService, newlyEnqueuedOnnxJobId.Value, cancellationToken);
+                }
+                if (newlyEnqueuedPixivJobId.HasValue)
+                {
+                    await TryCancelJobQuietlyAsync(jobService, newlyEnqueuedPixivJobId.Value, cancellationToken);
+                }
+                return;
+            }
 
             _logger.LogInformation("Initialization run {RunId} completed.", run.Id);
 
@@ -507,8 +662,50 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             return;
         }
 
-        run.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
+        var hasChanges =
+            !string.Equals(run.PixivQuotaDate, origQuotaDate, StringComparison.Ordinal) ||
+            run.PixivQuotaUsedToday != origQuotaUsed ||
+            run.ActiveAutoTagJobId != origAutoTagJobId ||
+            run.AutoTagLastRunAt != origAutoTagLastRunAt ||
+            !string.Equals(run.AutoTagPausedReason, origAutoTagPausedReason, StringComparison.Ordinal) ||
+            run.ActivePixivJobId != origPixivJobId ||
+            run.PixivLastRunAt != origPixivLastRunAt ||
+            run.PixivCooldownUntil != origPixivCooldownUntil ||
+            !string.Equals(run.PixivPausedReason, origPixivPausedReason, StringComparison.Ordinal);
+
+        if (!hasChanges)
+        {
+            return;
+        }
+
+        var updatedRunning = await db.LibraryInitializationRuns
+            .Where(r => r.Id == run.Id &&
+                        r.Status == InitializationRunStatuses.Running &&
+                        r.UpdatedAt == expectedUpdatedAt)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.PixivQuotaDate, run.PixivQuotaDate)
+                .SetProperty(r => r.PixivQuotaUsedToday, run.PixivQuotaUsedToday)
+                .SetProperty(r => r.ActiveAutoTagJobId, run.ActiveAutoTagJobId)
+                .SetProperty(r => r.AutoTagLastRunAt, run.AutoTagLastRunAt)
+                .SetProperty(r => r.AutoTagPausedReason, run.AutoTagPausedReason)
+                .SetProperty(r => r.ActivePixivJobId, run.ActivePixivJobId)
+                .SetProperty(r => r.PixivLastRunAt, run.PixivLastRunAt)
+                .SetProperty(r => r.PixivCooldownUntil, run.PixivCooldownUntil)
+                .SetProperty(r => r.PixivPausedReason, run.PixivPausedReason)
+                .SetProperty(r => r.UpdatedAt, now),
+                cancellationToken);
+
+        if (updatedRunning == 0)
+        {
+            if (newlyEnqueuedOnnxJobId.HasValue)
+            {
+                await TryCancelJobQuietlyAsync(jobService, newlyEnqueuedOnnxJobId.Value, cancellationToken);
+            }
+            if (newlyEnqueuedPixivJobId.HasValue)
+            {
+                await TryCancelJobQuietlyAsync(jobService, newlyEnqueuedPixivJobId.Value, cancellationToken);
+            }
+        }
     }
 
     private async Task ReconcileActiveOnnxJobAsync(
@@ -536,7 +733,11 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             return;
         }
 
-        if (job.Status == BackgroundJobStatuses.Failed && job.ProcessedItems == 0 && !string.IsNullOrWhiteSpace(job.ErrorMessage))
+        if (job.Status == BackgroundJobStatuses.Cancelled)
+        {
+            run.AutoTagPausedReason = "Paused because the active ONNX tagging job was cancelled by user.";
+        }
+        else if (job.Status == BackgroundJobStatuses.Failed && job.ProcessedItems == 0 && !string.IsNullOrWhiteSpace(job.ErrorMessage))
         {
             run.AutoTagPausedReason = job.ErrorMessage;
         }
@@ -588,26 +789,34 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             run.PixivQuotaUsedToday += summary.UniquePidsRequested;
         }
 
-        var earlyReason = summary?.StoppedEarlyReason ?? (job.Status == BackgroundJobStatuses.Failed ? job.ErrorMessage : null);
-        if (!string.IsNullOrWhiteSpace(earlyReason))
+        if (job.Status == BackgroundJobStatuses.Cancelled)
         {
-            if (IsAuthFailureReason(earlyReason))
+            run.PixivPausedReason = "Paused because the active Pixiv sync job was cancelled by user.";
+        }
+        else
+        {
+            var earlyReason = summary?.StoppedEarlyReason ?? (job.Status == BackgroundJobStatuses.Failed ? job.ErrorMessage : null);
+            if (!string.IsNullOrWhiteSpace(earlyReason))
             {
-                run.PixivPausedReason = earlyReason;
-            }
-            else
-            {
-                run.PixivCooldownUntil = now.AddHours(Math.Clamp(run.PixivCooldownHours, 1, 48));
+                if (IsAuthFailureReason(earlyReason))
+                {
+                    run.PixivPausedReason = earlyReason;
+                }
+                else
+                {
+                    run.PixivCooldownUntil = now.AddHours(Math.Clamp(run.PixivCooldownHours, 1, 48));
+                }
             }
         }
 
         run.ActivePixivJobId = null;
     }
 
-    private async Task TryScheduleOnnxBatchAsync(
+    private async Task<Guid?> TryScheduleOnnxBatchAsync(
         AppDbContext db,
         IBackgroundJobService jobService,
         LibraryInitializationRun run,
+        DateTimeOffset expectedUpdatedAt,
         DateTimeOffset now,
         int localHour,
         CancellationToken cancellationToken)
@@ -616,18 +825,18 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             run.ActiveAutoTagJobId.HasValue ||
             !string.IsNullOrWhiteSpace(run.AutoTagPausedReason))
         {
-            return;
+            return null;
         }
 
         if (!LibraryInitializationService.IsHourWithinWindow(localHour, run.AutoTagWindowStartHour, run.AutoTagWindowEndHour))
         {
-            return;
+            return null;
         }
 
         if (run.AutoTagLastRunAt.HasValue &&
             now - run.AutoTagLastRunAt.Value < TimeSpan.FromMinutes(Math.Clamp(run.AutoTagIntervalMinutes, 1, 1440)))
         {
-            return;
+            return null;
         }
 
         var batchIds = await db.LibraryInitializationItems
@@ -641,7 +850,12 @@ public sealed class LibraryInitializationHostedService : BackgroundService
 
         if (batchIds.Count == 0)
         {
-            return;
+            return null;
+        }
+
+        if (!await IsRunStillCurrentAsync(db, run.Id, InitializationRunStatuses.Running, expectedUpdatedAt, cancellationToken))
+        {
+            return null;
         }
 
         var payload = JsonSerializer.Serialize(new RunAutoTaggingJobRequest
@@ -657,17 +871,20 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             var job = await jobService.EnqueueAsync(BackgroundJobTypes.PixaiTag, payload, cancellationToken);
             run.ActiveAutoTagJobId = job.Id;
             run.AutoTagLastRunAt = now;
+            return job.Id;
         }
         catch (InvalidOperationException ex)
         {
             _logger.LogDebug("Initialization ONNX track deferred because slot is busy: {Message}", ex.Message);
+            return null;
         }
     }
 
-    private async Task TrySchedulePixivBatchAsync(
+    private async Task<Guid?> TrySchedulePixivBatchAsync(
         AppDbContext db,
         IBackgroundJobService jobService,
         LibraryInitializationRun run,
+        DateTimeOffset expectedUpdatedAt,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -675,24 +892,24 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             run.ActivePixivJobId.HasValue ||
             !string.IsNullOrWhiteSpace(run.PixivPausedReason))
         {
-            return;
+            return null;
         }
 
         if (run.PixivCooldownUntil.HasValue && now < run.PixivCooldownUntil.Value)
         {
-            return;
+            return null;
         }
 
         var remainingQuota = run.PixivDailyQuota - run.PixivQuotaUsedToday;
         if (remainingQuota <= 0)
         {
-            return;
+            return null;
         }
 
         if (run.PixivLastRunAt.HasValue &&
             now - run.PixivLastRunAt.Value < TimeSpan.FromMinutes(Math.Clamp(run.PixivIntervalMinutes, 1, 1440)))
         {
-            return;
+            return null;
         }
 
         var pidLimit = Math.Min(Math.Clamp(run.PixivBatchSize, 1, 200), remainingQuota);
@@ -712,7 +929,7 @@ public sealed class LibraryInitializationHostedService : BackgroundService
 
         if (nextPids.Count == 0)
         {
-            return;
+            return null;
         }
 
         // Pull all pending pages sharing the selected PIDs so multi-page works sync in 1 API request.
@@ -730,7 +947,12 @@ public sealed class LibraryInitializationHostedService : BackgroundService
 
         if (batchIds.Count == 0)
         {
-            return;
+            return null;
+        }
+
+        if (!await IsRunStillCurrentAsync(db, run.Id, InitializationRunStatuses.Running, expectedUpdatedAt, cancellationToken))
+        {
+            return null;
         }
 
         var payload = JsonSerializer.Serialize(new RunPixivSyncJobRequest
@@ -747,10 +969,12 @@ public sealed class LibraryInitializationHostedService : BackgroundService
             var job = await jobService.EnqueueAsync(BackgroundJobTypes.PixivSync, payload, cancellationToken);
             run.ActivePixivJobId = job.Id;
             run.PixivLastRunAt = now;
+            return job.Id;
         }
         catch (InvalidOperationException ex)
         {
             _logger.LogDebug("Initialization Pixiv track deferred because slot is busy: {Message}", ex.Message);
+            return null;
         }
     }
 

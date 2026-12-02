@@ -32,6 +32,7 @@
       :auto-tag-ready="Boolean(taggingStatus?.enabled && taggingStatus?.isReady)"
       :pixiv-ready="Boolean(pixivStatus?.enabled && pixivStatus?.isConfigured)"
       @changed="refreshAll"
+      @job-started="handleExternalJobStarted"
     />
 
     <Panel
@@ -630,6 +631,13 @@ async function startJob(type: 'import' | 'missing-scan') {
   }
 }
 
+function handleExternalJobStarted(job: BackgroundJobDto) {
+  selectedJob.value = job
+  jobs.value = [job, ...jobs.value.filter(j => j.id !== job.id)]
+  void refreshActiveJobs()
+  ensurePolling()
+}
+
 async function cancelSelectedJob() {
   if (!selectedJob.value) return
   cancelling.value = true
@@ -638,6 +646,7 @@ async function cancelSelectedJob() {
     selectedJob.value = updated
     jobs.value = jobs.value.map(j => (j.id === updated.id ? updated : j))
     await refreshActiveJobs()
+    await loadInitOverview()
   } finally {
     cancelling.value = false
   }

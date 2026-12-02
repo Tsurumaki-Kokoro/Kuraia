@@ -779,7 +779,12 @@
       "pausedToast": "已暂停图库初始化。",
       "resumedToast": "已恢复图库初始化。",
       "cancelledToast": "已取消图库初始化。",
-      "retriedToast": "已将失败项重置为待处理，等待调度重试。"
+      "retriedToast": "已将失败项重置为待处理，等待调度重试。",
+      "activeRunNewRootTitle": "检测到待导入的新图库",
+      "activeRunNewRootCanImportDesc": "当前有一条处于暂停或双轨阶段的初始化流水线，你可以直接单独导入图库「{root}」的图片文件；如需使用完整初始化流水线，请先取消当前任务。",
+      "activeRunNewRootBlockedDesc": "当前初始化流水线正在执行导入或预检，请等待阶段完成后再导入「{root}」，或先取消当前任务。",
+      "importRootNowBtn": "立即导入图库 {root}",
+      "importRootStartedToast": "已开始导入图库 {root}。"
     },
     "title": "任务与导入中心",
     "eyebrow": "运维",

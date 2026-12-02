@@ -779,7 +779,12 @@
       "pausedToast": "Initialization paused.",
       "resumedToast": "Initialization resumed.",
       "cancelledToast": "Initialization cancelled.",
-      "retriedToast": "Failed items re-queued as pending."
+      "retriedToast": "Failed items re-queued as pending.",
+      "activeRunNewRootTitle": "New library ready to import",
+      "activeRunNewRootCanImportDesc": "An initialization run is currently paused or tagging/syncing. You can import files for \"{root}\" directly now, or cancel the current run to launch a full initialization pipeline for it.",
+      "activeRunNewRootBlockedDesc": "The current initialization run is still importing or pre-checking. Wait until pre-check finishes or cancel the current run before importing \"{root}\".",
+      "importRootNowBtn": "Import {root} Now",
+      "importRootStartedToast": "Started importing library {root}."
     },
     "title": "Jobs & Import Center",
     "eyebrow": "Operations",

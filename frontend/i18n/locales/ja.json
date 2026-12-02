@@ -779,7 +779,12 @@
       "pausedToast": "初期化を一時停止しました。",
       "resumedToast": "初期化を再開しました。",
       "cancelledToast": "初期化をキャンセルしました。",
-      "retriedToast": "失敗アイテムを待機中に戻しました。"
+      "retriedToast": "失敗アイテムを待機中に戻しました。",
+      "activeRunNewRootTitle": "新しいライブラリのインポート準備完了",
+      "activeRunNewRootCanImportDesc": "現在の初期化パイプラインは一時停止中またはタグ付け・同期フェーズです。「{root}」のファイルだけを今すぐインポートするか、現在のタスクをキャンセルしてフル初期化を開始できます。",
+      "activeRunNewRootBlockedDesc": "現在の初期化パイプラインはインポートまたは事前チェックを実行中です。完了を待つか現在のタスクをキャンセルしてから「{root}」をインポートしてください。",
+      "importRootNowBtn": "{root} を今すぐインポート",
+      "importRootStartedToast": "ライブラリ {root} のインポートを開始しました。"
     },
     "title": "ジョブ・インポートセンター",
     "eyebrow": "運用",

@@ -60,17 +60,20 @@ public sealed class LibraryInitializationService : ILibraryInitializationService
                 : await BuildRunDtoAsync(latestRunEntity, cancellationToken);
 
         var hasActive = activeDto != null;
+        var blocksManualImport = activeDto?.Status is InitializationRunStatuses.Importing or InitializationRunStatuses.Preparing;
         var blocksMissingScan = activeDto?.Status == InitializationRunStatuses.Importing;
-        var gateMessage = hasActive
-            ? $"Library initialization is currently '{activeDto!.Status}'. Manual full import and competing full-library runs are paused."
-            : null;
+        var gateMessage = blocksManualImport
+            ? $"Library initialization is currently '{activeDto!.Status}'. Manual import is temporarily paused until pre-check completes."
+            : hasActive
+                ? $"Library initialization is currently '{activeDto!.Status}'. Manual library import is available; cancel the current run to start a new initialization pipeline."
+                : null;
 
         return new InitializationOverviewDto
         {
             ActiveRun = activeDto,
             LatestRun = latestDto,
             HasActiveRun = hasActive,
-            BlocksManualImport = hasActive,
+            BlocksManualImport = blocksManualImport,
             BlocksMissingScan = blocksMissingScan,
             GateMessage = gateMessage
         };
@@ -263,13 +266,28 @@ public sealed class LibraryInitializationService : ILibraryInitializationService
             throw new InvalidOperationException($"Cannot pause initialization run in '{run.Status}' state.");
         }
 
+        var importJobIdToCancel = !run.ImportCompleted ? run.ImportJobId : null;
+        var autoTagJobIdToCancel = run.ActiveAutoTagJobId;
+        var pixivJobIdToCancel = run.ActivePixivJobId;
+
         if (run.Status != InitializationRunStatuses.Paused)
         {
             run.Status = InitializationRunStatuses.Paused;
             run.PauseReason = "Paused by user.";
+            if (!run.ImportCompleted)
+            {
+                run.ImportJobId = null;
+            }
+
+            run.ActiveAutoTagJobId = null;
+            run.ActivePixivJobId = null;
             run.UpdatedAt = DateTimeOffset.UtcNow;
             await _dbContext.SaveChangesAsync(cancellationToken);
         }
+
+        await TryCancelLinkedJobAsync(importJobIdToCancel, cancellationToken);
+        await TryCancelLinkedJobAsync(autoTagJobIdToCancel, cancellationToken);
+        await TryCancelLinkedJobAsync(pixivJobIdToCancel, cancellationToken);
 
         return await BuildRunDtoAsync(run, cancellationToken);
     }
@@ -324,15 +342,21 @@ public sealed class LibraryInitializationService : ILibraryInitializationService
             return await BuildRunDtoAsync(run, cancellationToken);
         }
 
+        var importJobId = run.ImportJobId;
+        var autoTagJobId = run.ActiveAutoTagJobId;
+        var pixivJobId = run.ActivePixivJobId;
+
         var now = DateTimeOffset.UtcNow;
         run.Status = InitializationRunStatuses.Cancelled;
+        run.ActiveAutoTagJobId = null;
+        run.ActivePixivJobId = null;
         run.CompletedAt = now;
         run.UpdatedAt = now;
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        await TryCancelLinkedJobAsync(run.ImportJobId, cancellationToken);
-        await TryCancelLinkedJobAsync(run.ActiveAutoTagJobId, cancellationToken);
-        await TryCancelLinkedJobAsync(run.ActivePixivJobId, cancellationToken);
+        await TryCancelLinkedJobAsync(importJobId, cancellationToken);
+        await TryCancelLinkedJobAsync(autoTagJobId, cancellationToken);
+        await TryCancelLinkedJobAsync(pixivJobId, cancellationToken);
 
         return await BuildRunDtoAsync(run, cancellationToken);
     }
@@ -409,17 +433,17 @@ public sealed class LibraryInitializationService : ILibraryInitializationService
 
     public async Task EnsureManualImportAllowedAsync(CancellationToken cancellationToken = default)
     {
-        var activeStatus = await _dbContext.LibraryInitializationRuns
+        var blockingStatus = await _dbContext.LibraryInitializationRuns
             .AsNoTracking()
-            .Where(r => InitializationRunStatuses.ActiveOrPaused.Contains(r.Status))
+            .Where(r => r.Status == InitializationRunStatuses.Importing || r.Status == InitializationRunStatuses.Preparing)
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => r.Status)
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (activeStatus != null)
+        if (blockingStatus != null)
         {
             throw new InvalidOperationException(
-                $"Manual import is blocked while library initialization is '{activeStatus}'. Manage the run from the Initialization panel.");
+                $"Manual import is blocked while library initialization is in the '{blockingStatus}' stage. Wait for pre-check to finish or cancel the run.");
         }
     }
 

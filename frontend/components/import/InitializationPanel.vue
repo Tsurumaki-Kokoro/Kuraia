@@ -113,6 +113,37 @@
 
     <div v-else class="space-y-4">
       <UAlert
+        v-if="pendingInitRoot && activeRun"
+        color="info"
+        variant="soft"
+        :title="t('import.init.activeRunNewRootTitle')"
+        :description="overview?.blocksManualImport
+          ? t('import.init.activeRunNewRootBlockedDesc', { root: pendingInitRoot })
+          : t('import.init.activeRunNewRootCanImportDesc', { root: pendingInitRoot })"
+      >
+        <template #actions>
+          <div class="flex flex-wrap items-center gap-2">
+            <UButton
+              v-if="!overview?.blocksManualImport"
+              :label="t('import.init.importRootNowBtn', { root: pendingInitRoot })"
+              icon="i-heroicons-arrow-up-tray"
+              color="primary"
+              size="xs"
+              :loading="importingRoot"
+              @click="importPendingRoot"
+            />
+            <UButton
+              :label="t('common.cancel')"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              @click="pendingInitRoot = null"
+            />
+          </div>
+        </template>
+      </UAlert>
+
+      <UAlert
         v-if="displayRun.pauseReason"
         :title="t('import.init.statuses.paused')"
         :description="displayRun.pauseReason"
@@ -533,6 +564,7 @@
 
 <script setup lang="ts">
 import type {
+  BackgroundJobDto,
   InitializationItemDto,
   InitializationOverviewDto,
   InitializationRunDto,
@@ -543,6 +575,7 @@ import type {
   StorageRootStatDto,
 } from '~/types/api'
 import { formatDate } from '~/utils/format'
+import { buildQuery } from '~/utils/query'
 
 const props = defineProps<{
   overview: InitializationOverviewDto | null
@@ -553,6 +586,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   changed: []
+  'job-started': [job: BackgroundJobDto]
 }>()
 
 const { t } = useI18n()
@@ -563,6 +597,8 @@ const toast = useToast()
 
 const startModalOpen = ref(false)
 const consumedInitRoot = ref<string | null>(null)
+const pendingInitRoot = ref<string | null>(null)
+const importingRoot = ref(false)
 const acting = ref<string | null>(null)
 const preset = ref<'safe50k' | 'fastLocal' | 'custom'>('safe50k')
 
@@ -621,11 +657,40 @@ watch(
     void router.replace({ query: restQuery })
 
     if (!overview.hasActiveRun && !startModalOpen.value) {
+      pendingInitRoot.value = null
       openStartModal(initRoot)
+    } else if (overview.hasActiveRun) {
+      pendingInitRoot.value = initRoot.trim()
     }
   },
   { immediate: true },
 )
+
+watch(
+  activeRun,
+  (run) => {
+    if (!run && pendingInitRoot.value && !startModalOpen.value) {
+      const root = pendingInitRoot.value
+      pendingInitRoot.value = null
+      openStartModal(root)
+    }
+  },
+)
+
+async function importPendingRoot() {
+  if (!pendingInitRoot.value) return
+  const targetRoot = pendingInitRoot.value
+  importingRoot.value = true
+  try {
+    const job = await post<BackgroundJobDto>(`/api/import/run${buildQuery({ targetRoots: [targetRoot] })}`)
+    pendingInitRoot.value = null
+    toast.add({ title: t('import.init.importRootStartedToast', { root: targetRoot }), color: 'success' })
+    emit('job-started', job)
+    emit('changed')
+  } finally {
+    importingRoot.value = false
+  }
+}
 
 const hasTrackPauseOrCooldown = computed(() => {
   if (!activeRun.value) return false

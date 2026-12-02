@@ -552,7 +552,7 @@ public sealed class PixivSyncService : IPixivSyncService
             finally
             {
                 _dbContext.ChangeTracker.Clear();
-                if (progressReporter != null)
+                if (progressReporter != null && !cancellationToken.IsCancellationRequested)
                 {
                     await progressReporter.ReportAsync(
                         new JobProgressSnapshot(
