@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Kuraia.Backend.Application.Tagging;
 using Kuraia.Backend.Configuration;
+using Kuraia.Backend.Services.Images;
 using Kuraia.Backend.Services.Settings;
 using Microsoft.Extensions.Logging;
 using NetVips;
@@ -381,7 +382,7 @@ public sealed class HttpAutoTaggerProvider : IMultiNodeAutoTaggerProvider
         try
         {
             var info = new FileInfo(physicalFilePath);
-            using (var probe = Image.NewFromFile(physicalFilePath, access: Enums.Access.Sequential))
+            using (var probe = ResilientVipsLoader.LoadImage(physicalFilePath, Enums.Access.Sequential))
             {
                 if (probe.Width <= maxEdge && probe.Height <= maxEdge && info.Length <= 512 * 1024)
                 {
@@ -389,15 +390,15 @@ public sealed class HttpAutoTaggerProvider : IMultiNodeAutoTaggerProvider
                 }
             }
 
-            using var thumb = Image.Thumbnail(physicalFilePath, maxEdge, size: Enums.Size.Down);
-            using var prepared = thumb.HasAlpha()
-                ? thumb.Flatten(background: new[] { 255.0, 255.0, 255.0 })
-                : thumb;
-
-            var jpegBytes = prepared.WriteToBuffer(".jpg", new VOption
-            {
-                { "Q", 95 }
-            });
+            var jpegBytes = ResilientVipsLoader.EncodeThumbnailBuffer(
+                physicalFilePath,
+                maxEdge,
+                ".jpg",
+                new VOption
+                {
+                    { "Q", 95 }
+                },
+                flattenWhite: true);
             var jpgName = Path.ChangeExtension(originalFileName, ".jpg");
             return (jpegBytes, jpgName);
         }

@@ -37,7 +37,7 @@ public class NetVipsImageMetadataService : IImageMetadataService
         cancellationToken.ThrowIfCancellationRequested();
 
         // 先读取原图以获取精确的元数据（宽高、色彩空间、格式）
-        using var image = Image.NewFromFile(sourcePath, access: Enums.Access.Sequential);
+        using var image = ResilientVipsLoader.LoadImage(sourcePath, Enums.Access.Sequential);
 
         var width = image.Width;
         var height = image.Height;
@@ -70,27 +70,27 @@ public class NetVipsImageMetadataService : IImageMetadataService
             return (metadata, thumbRelative);
         }
 
-        // 使用 NetVips Thumbnail 在解码阶段做降采样，避免先完整解码再缩放
-        // 这里使用最长边 MaxThumbnailSize，并保持纵横比
-        using var thumb = Image.Thumbnail(sourcePath, MaxThumbnailSize, size: Enums.Size.Down);
+        // 使用 ResilientVipsLoader 生成 WebP 缩略图（支持 FailOn.None、Buffer/偏移回退与 BMP 解码）
+        var webpBytes = ResilientVipsLoader.EncodeThumbnailBuffer(
+            sourcePath,
+            MaxThumbnailSize,
+            ".webp",
+            new VOption
+            {
+                { "Q", WebpQuality },
+                { "keep", Enums.ForeignKeep.Icc }
+            });
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        // 写入 WebP（只写入 DataRoot/ThumbnailRoot 下的路径），保留 ICC 色彩配置并剥离大体积 XMP/EXIF
-        thumb.WriteToFile(thumbPhysical, new VOption
-        {
-            { "Q", WebpQuality },
-            { "keep", Enums.ForeignKeep.Icc }
-        });
+        // 先编码完成再原子写盘，避免解码失败留下 0 字节损坏缩略图
+        await File.WriteAllBytesAsync(thumbPhysical, webpBytes, cancellationToken);
 
         var resultMetadata = new ImageMetadata(
             width,
             height,
             colorSpace,
             format);
-
-        // 模拟异步
-        await Task.CompletedTask;
 
         return (resultMetadata, thumbRelative);
     }

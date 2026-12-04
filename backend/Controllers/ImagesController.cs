@@ -147,6 +147,10 @@ public class ImagesController : ControllerBase
             "png" => "image/png",
             "gif" => "image/gif",
             "webp" => "image/webp",
+            "bmp" => "image/bmp",
+            "avif" => "image/avif",
+            "heic" => "image/heic",
+            "heif" => "image/heif",
             _ => null
         };
     }

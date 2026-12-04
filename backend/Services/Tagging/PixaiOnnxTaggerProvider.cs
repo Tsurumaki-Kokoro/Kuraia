@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Kuraia.Backend.Configuration;
+using Kuraia.Backend.Services.Images;
 using Kuraia.Backend.Services.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.ML.OnnxRuntime;
@@ -320,7 +321,7 @@ public sealed class PixaiOnnxTaggerProvider : IAutoTaggerProvider, IDisposable
     /// </summary>
     private static void PreprocessImageToNchwBuffer(string filePath, int targetSize, float[] buffer)
     {
-        using var raw = Image.NewFromFile(filePath, access: Enums.Access.Sequential);
+        using var raw = ResilientVipsLoader.LoadImage(filePath, Enums.Access.Sequential);
         using var oriented = raw.Autorot();
 
         Image? flattened = null;
