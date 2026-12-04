@@ -195,7 +195,6 @@ const navGroups = computed(() => [
   {
     label: t('nav.groups.library'),
     items: [
-      { to: '/', label: t('nav.items.overview'), icon: 'i-heroicons-squares-2x2' },
       { to: '/illustrations', label: t('nav.items.illustrations'), icon: 'i-heroicons-photo' },
       { to: '/duplicates', label: t('nav.items.duplicates'), icon: 'i-heroicons-document-duplicate' },
     ],
@@ -212,6 +211,7 @@ const navGroups = computed(() => [
   {
     label: t('nav.groups.operations'),
     items: [
+      { to: '/overview', label: t('nav.items.overview'), icon: 'i-heroicons-squares-2x2' },
       { to: '/import', label: t('nav.items.import'), icon: 'i-heroicons-arrow-up-tray' },
       { to: '/settings', label: t('nav.items.settings'), icon: 'i-heroicons-cog-6-tooth' },
     ],
@@ -220,7 +220,8 @@ const navGroups = computed(() => [
 
 const pageTitle = computed(() => {
   const labels: Record<string, string> = {
-    '/': t('nav.items.overview'),
+    '/': t('nav.items.illustrations'),
+    '/overview': t('nav.items.overview'),
     '/illustrations': t('nav.items.illustrations'),
     '/illustrations/timeline': t('nav.items.illustrations'),
     '/tags': t('nav.items.tags'),
