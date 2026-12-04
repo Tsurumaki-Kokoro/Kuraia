@@ -197,6 +197,7 @@ const navGroups = computed(() => [
     items: [
       { to: '/illustrations', label: t('nav.items.illustrations'), icon: 'i-heroicons-photo' },
       { to: '/duplicates', label: t('nav.items.duplicates'), icon: 'i-heroicons-document-duplicate' },
+      { to: '/trash', label: t('nav.items.trash'), icon: 'i-heroicons-trash' },
     ],
   },
   {
@@ -204,8 +205,6 @@ const navGroups = computed(() => [
     items: [
       { to: '/tags', label: t('nav.items.tags'), icon: 'i-heroicons-tag' },
       { to: '/authors', label: t('nav.items.authors'), icon: 'i-heroicons-user-group' },
-      { to: '/storage', label: t('nav.items.storage'), icon: 'i-heroicons-folder' },
-      { to: '/trash', label: t('nav.items.trash'), icon: 'i-heroicons-trash' },
     ],
   },
   {
@@ -213,6 +212,7 @@ const navGroups = computed(() => [
     items: [
       { to: '/overview', label: t('nav.items.overview'), icon: 'i-heroicons-squares-2x2' },
       { to: '/import', label: t('nav.items.import'), icon: 'i-heroicons-arrow-up-tray' },
+      { to: '/storage', label: t('nav.items.storage'), icon: 'i-heroicons-folder' },
       { to: '/settings', label: t('nav.items.settings'), icon: 'i-heroicons-cog-6-tooth' },
     ],
   },
